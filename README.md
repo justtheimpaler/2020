@@ -2,27 +2,29 @@
 
 # 20/20 Interactive Querying &amp; Scheduled Reporting
 
-20/20 is an app that offers a simple interface for end users to run predefined queries. End users see their assigned queries separated by database, and can choose to run any of them interactively to preview their results or to download their result in CSV or XLSX formats.
+20/20 is an app that offers a simple web interface for end users to run predefined queries.
 
-Maintainer users define new queries and assign these to end users. Maintainers have SQL knowledge to craft these queries and to define the necessary parameters they need, if any.
+End users see their assigned queries grouped by database, and can choose to run any of them interactively to preview their results or to download their result in CSV or XLSX formats.
 
-Admin users define users and define new databases, as needed.
+A second type of user, the maintainer users, define new queries and assign these to the end users. Maintainers have SQL knowledge to craft these queries and to define the necessary parameters they need, if any.
 
-The web interface of this app offers a simle way for end users to get the information they need without resorting to installing any app locally in their computers. Moreover, new queries can be added and scheduled by a maintainer without the assistance of IT personnel, making it much faster to deploy.
+Finally, admin users define users and define new databases, as needed.
+
+The web interface of this app offers a simple solution for end users to get the information they need without resorting to installing any app locally in their computers. Moreover, new queries can be added and scheduled by a maintainer without the assistance of IT personnel, making it much faster to deploy.
 
 ## Features
 
-- Simple Query Library interface for end users that show the available queries per database so they can run them with a few clicks
-- Queries can alse be scheduled to send emails according to flexible scheduling
-- Defines three roles:
-    - *End Users* run queries
-    - *Maintainers* define queries and also assign queries to users
-    - *Admin* manage users and define new databases
-- The authentication mechanism include SSO (Single-Sign-On) and also simple credentials
-- All user changes are logged in the database
-- Can add databases dynamically at runtime just by indicating the connection details in the admin pages
-- Can add any number of queries. Queries include a title, description, a color for simple identification, their SQL, and parameters if any.
-- Queries can be run interactively to Preview their result, to generate CSV, or to generate XLSX files. Previewed results can also be copied to the clipboard
+1. A simple Query Library interface for end users that show the available queries per database so they can run them with just a few clicks
+- Queries can be scheduled to send automated emails with the query result as an attachment
+- Three user roles:
+    - *End Users*: run queries
+    - *Maintainers*: define queries and also assign queries to users
+    - *Admin Users*: manage users and define new databases
+- The authentication mechanism include SSO (Single-Sign-On) and also traditional credentials
+- All user changes events (creation, enabling/disabling, grants) are logged in the database
+- Can add databases dynamically just by indicating the connection details in the admin pages
+- Can add any number of queries. Queries include a title, description, a color for simple identification, their SQL, and their parameter definitions, if any.
+- Queries can be run interactively to preview their result, to generate CSV, or to generate XLSX files. Previewed results can also be copied to the clipboard
 - Parameters are fully safe from SQL Injection since they are always applied and never concatenated
 - The built-in parameter types include:
     - STRING
@@ -46,9 +48,9 @@ The web interface of this app offers a simle way for end users to get the inform
     - NUMERIC_SELECT_MANY
 - Queries can be scheduled to send emails with attachments. Each query can configure the email subject, the email recipients (To and CCs), and a simple body
 - The scheduling interface uses a simple interface that can define complex scheduling
-- It's Open Source with Apache 2.0 license so it can be used by commercial and non-commercial organizations
 - All query executions are logged in the query history
 - Built for Java 25 embedding Spring Boot 4, and Angular 21 interface producing a single deployable JAR file
+- Open source with Apache 2.0 license so it can be used by commercial and non-commercial organizations
 
 ## Sample Interface
 
