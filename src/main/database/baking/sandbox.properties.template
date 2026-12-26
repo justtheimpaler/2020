@@ -1,0 +1,5 @@
+jdbcdriverclass=org.postgresql.Driver
+jdbcurl=jdbc:postgresql://<host>:<port>/baking
+jdbcusername=
+jdbcpassword=
+jdbcschema=public

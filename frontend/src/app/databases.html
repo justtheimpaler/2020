@@ -1,0 +1,73 @@
+<section class="admin-panel" aria-labelledby="databases-title">
+  <h1 id="databases-title">Manage databases</h1>
+  <p class="muted">Only administrators can manage database connections. Disabling a database blocks all its interactive and scheduled queries without removing queries or assignments.</p>
+  @if (error()) {
+    <div class="notice error" role="alert">{{ error() }}
+      @if (validationErrors().length) {
+        <ul>@for (entry of validationErrors(); track entry[0]) { <li><strong>{{ entry[0] }}:</strong> {{ entry[1] }}</li> }</ul>
+      }
+    </div>
+  }
+  @if (message()) { <p class="notice success" role="status">{{ message() }}</p> }
+  @if (busy()) { <p class="muted" role="status">Working…</p> }
+  <button type="button" (click)="load()" [disabled]="busy()">{{ loaded() ? 'Refresh databases' : 'Retry loading databases' }}</button>
+
+  <label for="manage-database">Create or edit a database</label>
+  <select #databaseSelect id="manage-database" [value]="selected()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectDatabase(+databaseSelect.value)">
+    <option value="">New database</option>
+    @for (database of databases(); track database.id) {
+      <option [value]="database.id">{{ database.title }} · {{ database.enabled ? 'Enabled' : 'Disabled' }}</option>
+    }
+  </select>
+
+  @if (selected(); as database) {
+    <p id="database-status">Database #{{ database.id }} · {{ database.enabled ? 'Enabled' : 'Disabled' }}</p>
+    <div class="database-status-actions">
+      <button type="button" (click)="setEnabled(!database.enabled)" [disabled]="busy()" aria-describedby="database-status database-status-hint">
+        {{ database.enabled ? 'Disable database' : 'Enable database' }}
+      </button>
+      @if (enabling()) { <span id="database-enabling-status" role="status">Enabling database…</span> }
+    </div>
+    <p id="database-status-hint" class="field-hint">Status changes save immediately using the saved connection details, not unsaved edits. Save connection changes before enabling. Already-running work may finish; no new query connections are allowed while disabled.</p>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <fieldset [disabled]="busy() || !loaded()">
+      <legend>{{ selected() ? 'Edit connection' : 'New database (disabled on creation)' }}</legend>
+      <div class="admin-fields">
+        <div><label for="database-title">Title *</label><input id="database-title" formControlName="title" required maxlength="100"></div>
+        <div><label for="database-code">Database code *</label><input id="database-code" formControlName="configCode" [readOnly]="!!selected()" required maxlength="100" autocomplete="off" aria-describedby="database-code-hint"></div>
+      </div>
+      <p class="field-hint" id="database-code-hint">Unique lowercase letters, digits and hyphens, starting with a letter. The code cannot be changed after creation.</p>
+      <label for="database-url">JDBC URL *</label>
+      <input id="database-url" formControlName="url" required maxlength="4000" autocomplete="off" placeholder="jdbc:postgresql://host:5432/database">
+      <p class="field-hint">Use a read-only database account. Keep passwords in the password field, not in the URL.</p>
+      <label for="database-username">Database username *</label>
+      <input id="database-username" formControlName="username" required maxlength="200" autocomplete="off">
+      <label for="database-password">{{ selected() ? 'Password (leave empty to keep the current password)' : 'Password' }}</label>
+      <input id="database-password" type="password" formControlName="password" maxlength="4096" autocomplete="new-password">
+      @if (selected()) { <label class="checkbox-label"><input type="checkbox" formControlName="clearPassword">Clear the saved password (passwordless connection)</label> }
+      <label for="database-driver">JDBC driver path relative to lib *</label>
+      <select id="database-driver" formControlName="driverLocation" required aria-describedby="database-driver-hint">
+        <option value="" disabled>Select a JDBC driver JAR</option>
+        @if (form.controls.driverLocation.value && !driverLocations().includes(form.controls.driverLocation.value)) {
+          <option [value]="form.controls.driverLocation.value" disabled>{{ form.controls.driverLocation.value }} (unavailable)</option>
+        }
+        @for (location of driverLocations(); track location) {
+          <option [value]="location">{{ location }}</option>
+        }
+      </select>
+      @if (loaded() && !driverLocations().length) {
+        <p class="notice error" role="status">No JDBC driver JARs found. Install a trusted JAR under lib or one of its subfolders, then refresh databases.</p>
+      }
+      @if (loaded() && form.controls.driverLocation.hasError('unavailable')) {
+        <p class="notice error" role="alert">The selected driver JAR is unavailable. Select an installed JAR, or restore the file under lib and refresh databases.</p>
+      }
+      <p class="field-hint" id="database-driver-hint">Select a JAR from the backend working directory's lib folder or any of its subfolders. Paths are relative to lib, such as postgresql-42.7.15.jar or postgres/postgresql.jar (without lib/). Refresh databases after installing a JAR. Absolute paths, classpath references, . / .. segments, and symlinks escaping lib are not allowed. JARs must be trusted, installed read-only by the operator. The configured driver class is loaded directly; a JDBC service declaration is not required. Drivers load only for enabled databases and are shared between connections using the same JAR and class. Restart the backend after replacing a loaded JAR.</p>
+      <label for="database-driver-class">JDBC driver class *</label>
+      <input id="database-driver-class" formControlName="driverClass" required maxlength="300" autocomplete="off" aria-describedby="database-driver-class-hint">
+      <p class="field-hint" id="database-driver-class-hint">Enter the fully qualified java.sql.Driver implementation class supplied by the selected JAR.</p>
+      <button type="submit" class="primary" [disabled]="form.controls.driverLocation.invalid">{{ selected() ? 'Save database' : 'Add database' }}</button>
+    </fieldset>
+  </form>
+</section>

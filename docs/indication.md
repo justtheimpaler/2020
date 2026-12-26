@@ -1,0 +1,176 @@
+# Indication
+
+Please create a project with title "20/20" using an Angular 21 frontend and a Spring Boot 4 with Java 25 backend, that has a primary PostgreSQL database (at jdbc:postgresql://192.168.56.200:5418/data with username user1 and password pass1) that stores queries, and also a variable number of secondary databases where those queries will be run. The two initial secondary databases are at jdbc:postgresql://192.168.56.200:5418/accounting with username user2 and pass2 and at jdbc:postgresql://192.168.56.200:5418/sales with username user3 and password pass3. Consider that more database can be added in the future.
+
+Once a user is logged in, the list of queries he has access to shows up. They are separated in groups per database, and in three columns within each group. Each query includes the buttons to preview, produce a CSV, produce an XLSX, or to send an email, that could be present or absent according to the query configuration. Use FastExcel to generate XLSX.
+
+Once an interactive query is selected, please ask for the list of parameters to the user. Once the user clicks on "run" validate the parameters according to the validation rules, and if it passes, then run the query by applying parameters to it; never implement SQL Injection to add the parameters.
+
+Add three more queries in each secondary database. Add a user with zero queries. Add a user with three queries in one database, and another with 4 queries in the other database.
+
+Add a search box to search queries by title or description. Include a "reset" icon to clear this filter.
+
+Please use a more compact web design to save screen real state. Use border colors that are more visible. The current ones are too faint. In the main page remove the database icon and use the database title with the foreground, background, and accent colors speficied in the query_database table; add some fancy design to it with shadow and/or embossing, if possible.
+
+Add all the queries to the demo user.
+
+Please replace the email sending functionality. Instead save the emails to be sent in the "email" database located at jdbc:postgresql://192.168.56.200:5418/email with username emailuser1 and password emailpass1.
+
+Please add icons to the buttons to preview, CSV, XLSX, and queue emails.
+
+Please add distinct colors to the icons in the buttons, so it's easier to spot them.
+
+Use orange for the CSV icon.
+
+Change the button from "Queue email" to "Send email".
+
+Please change the Preview section art so it's easy to see that it's a separate section.
+
+Please include the version number of the app in the screen.
+
+Please make the CSV icon less red and more orange.
+
+---
+
+I added the column "automated" to the saved_query table and the column query_automated to the query_parameter table. Please adapt the app
+
+Please rename the column automated and query_automated to scheduled and query_scheduled. Also, please add the column cron_schedule in the saved_query table that will have a cron expression that can be used by the Quartz library to run the query automatically and send emails.
+
+Please change the "Interactive" badge with a "Parameters" badge. Use orange color for the parameters badge. The Parameters badge should only show up for queries that have parameters. Query 204 in the database does not have parameters, so it shouldn't have the parameters badge.
+
+## Admin Users
+
+Please add an boolean admin property in the user table to identify which users are administrators. Add the parameter type boolean, represented by a checkbox in the screen.
+
+For the admin users, add a screen where they can assign and remove queries to users. Also, add a screen to create a new query; it should include the ability to add parameters to it.
+
+Add the ability for admins to edit existing queries. Admins should also be able to disable queries only if they are not in use. Admins should be able to add enabled queries to users; disabled queries cannot be added to users.
+
+When in the admin pages, use a light red background instead of the plain light blue to ensure the user knows these operations are risky.
+
+The light red is good, but I want it only in the furthermost background are, not the rest of the pages.
+
+In the admin pages the main border of the work area should be red as well.
+
+To configure the scheduling instead of offering the cron pattern as an open field, please add simpler fields to choose the scheduling including a selection or range for each of: day of the month, hour, minute, weekday (starting on Monday), and month. For the hour and minute, also consider periodic scheduling every N units. Change the database field to accommodate these options as necessary.
+
+
+To configure the scheduling instead of offering the cron pattern as an open field, please add simpler fields to choose the scheduling including a selection or range for each of: day of the month, hour, minute, weekday (starting on Monday), and month. For the hour and minute, also consider periodic scheduling every N units. Change the database field to accommodate these options as necessary.
+
+When selecting specific values in the scheduling section, use a list of checkboxes with all the possible options. For the day of the month, arrange them in three columns; for the hour of the day arrange them in 4 columns; for the minute arrange them in 4 columns; for the weekday arrange them in one column.
+
+In the scheduling section remove the range option for day of the month, hour, minute, month, and weekday. When selecting minutes use 5 columns.
+
+Remove the allow_email column from the saved_query table. If a saved query is scheduled it's assumed it will be sent over email. Add an extra column to specify the attachment type (CSV or XLSX).
+
+Remove the columns allow_preview, allow_csv, allow_xlsx, allow_email from the table saved_query. It's assumed that preview, CSV, and XLSX are always allowed. Send email is only allowed when the query is scheduled.
+
+If the query is scheduled it must have a valid cron_schedule. Also, change the minute selection to multiple of 5 minutes only and remove the other ones; use 4 columns for the minutes.
+
+Remove the "Email automation" field; the schedule should always be set if the query is scheduled.
+
+In the month, hour and minute selection arrange the values in down columns first and then in the next columns. Add an English summary of the cron schedule right after the schedule definition.
+
+Highlight the "Schedule summary" with a bigger font and color. In the days of the month, implement an extra option that reads "Last day of the month".
+
+## Managers and Admins
+
+Please add the page so admins can add, modify, disable and enable users. Include tracking of enabling and disabling users, so it's possible to find out when a user was active and inactive.
+
+Please also consider users of type manager that cannot add, modify, disable and/or enable users. Admin users can assign a set of databases to managers, that in turn can define queries and define which users can access which queries. Admins can also do all that managers can do.
+
+In the login page place the cursor in the username field so the user can type immediately the username.
+
+In the query library show the English summary of the scheduled queries.
+
+The English summary of the scheduled queries in the query library is wrong. It differs from the summary in the query editor.
+
+Please rename the manager role as maintainer.
+
+Change the minimum length of the username and password to 6 characters instead of 12.
+
+Please create a third secondary database inside the src/main/database folder with the theme of research and developement. It should have projects, goals, tasks, time lines and asignees. Include at least 3000 rows of data in total.
+
+Please create a fourth secondary database inside the src/main/database folder with the theme of "baking". It should have bakeries, bakers, baking products, and baking orders. Include at least 3000 rows of data in total.
+
+Add 4 queries for the research and development database, and 7 for the baking database in the database scripts.
+
+Please add the missing schedules for all queries that are marked as scheduled.
+
+Make sure the defined schedule for a query is always a valid Quartz expression.
+
+Validate that the email recipients is a comma-separated list of email addresses. Add an extra field "CC" with second (possibly empty) list of comma-separated email addresses. Add the extra field "body" to include a short body in the email.
+
+Please change the page that creates and edits queries so the email attributes show up only for scheduled queries.
+
+Do not display the query parameters dialog when a query does not have query parameters.
+
+Add the following parameter types: DATE_RANGE, DATE_TIME_RANGE, YEAR, YEAR_MONTH, YEAR_RANGE, YEAR_MONTH_RANGE, SET_OF_WEEKDAYS,HOUR, HOUR_RANGE.
+
+Add a "Preview" button to run the query in the edit screen for saved and unsaved queries. Verify the parameters are well defined before running it. If the query reports an execution error, show this error with light yellow background instead of the data preview.
+
+Please create a bash script that will build the whole application (frontend and backend) into a single spring boot jar deployable. Just focus in the Bash script creation.
+
+In the Query Library page add a clock icon to the email schedule for queries that are scheduled.
+
+Add a new column called query_color in the saved_query table and add an icon that precedes each query with a query icon of that color. Set different colors for each query. When creating a query offer a color that hasn't been used in that database but allow the maintainer to change it from a palette of 40 colors.
+
+Please change the query_column in the saved_query table to be an id that references the table color. The latter has the color spec as a rbg with hexa values.
+
+For the query color selection use a dropdown instead. Place the actual color in the dropdown alongside the rgb value.
+
+Keep the light blue background color for the Query Library page, but change the other three background colors so they are clearly distinctive.
+
+When running a preview in the query library page add a message to indicate the preview is at the bottom of the page.
+
+Put the message right by the Preview button since it's not visible at the top of the page.
+
+Show a message while the query is running for the buttons that run the query.
+
+Place the messages for the Preview, CSV, XLSX, and Run Now buttons below the buttons.
+
+Show the message while running for at least 1 second.
+
+Create a table to log all query executions, including sucessful and failed ones. If a query does not complete, it should be saved anyway as "in progress". Include the start timestamp, the end timestamp (if any), the user that ran it, and if it's an interactive execution or a scheduled one.
+
+Change the database_code in the query_execution_log table to database_id (as a foreign key) and username to user_id, also as a foreign key. Add indexes to all foreign keys in the database.
+
+Make the secondary databases configurable and discoverable in the query_database table. Move the database URL, username, and password properties from the configuration file to the query_database table. Also add the JDBC driver location as an extra column in that table. Load the JDBC driver if the database is active, but do not load a driver twice if multiple databases use the same one. Add an extra page to add, disable, and enable databases that only the admin user can use. If a database is disabled all its queries should not be allowed to run interactively nor scheduled.
+
+Consider that the JDBC driver can only be available in the "lib" subfolder (or any of its subfolders) and the driver_location column should be a path relative to the "lib" subfolder.
+
+Please add the driver_class column for each database in the query_database table, that should be used when loading the corresponding JDBC driver. Use 'org.postgresql.Driver' for PostgreSQL and 'com.mysql.cj.jdbc.Driver' for MySQL.
+
+When creating and editing a database, please use a dropdown with the relative paths of the JDBC driver jar files instead of typing the specific locations. Again, these locations are relative to the "lib" folder and jar files can be located in subfolders.
+
+Do not suggest a driver class when creating and editing databases.
+
+
+When in the admin pages, use a light red background instead of the plain light blue to ensure the user knows these operations are risky.
+
+Use orange color in the furthermost background for the "user access" and "manage queries" pages. Use dark mode for the furthermost background of the "Users" and "Databases" pages.
+
+Please write the user manual for all three roles on how they would normally do their operation and use. Write a separate installation manual that assumes the application is already built; this one is for a person who will be installing and preparing the application to be used.
+
+Please change the user page so it doesn't ask for the user password when creating or editing a user, if the property "SSO_ENABLED" is set to false.
+
+Show the error details in the console and in the page when a database cannot be enabled. Will help diagnosing bad URLs, usernames, or passwords. When in SSO_ENABLED mode set the password of new users behind the scenes to "a".
+
+When going back to the login page, please clear the username.
+
+Add a servlet that responds to the url "/ssologin" that receives the parameter "username", authenticates it by initiating a new session, and redirects to the main page. This servlet only operates when SSO is enabled. Focus only on creating the code and exclude other tasks such as documentation. The endpoint verification will be done later using SAML authentication. For now, just add the servlet.
+
+Add a badge next to the tagline in the page header. Get the value for that badge from the property 'APP_BADGE' in the table property.
+
+Please log an error when a database connection fails. When enabling a database, please check the connection to it is successful.
+
+Add two new types of parameters: STRING_SELECT_ONE_RADIO and NUMERIC_SELECT_ONE_RADIO. They will allow the user to select one value from a list of values using a radio button. The list of values is specified as a comma-separated list of values when defining the parameter. Add two more parameter types STRING_SELECT_ONE_DROPDOWN and NUMERIC_SELECT_ONE_DROPDOWN similar to the ones before but in this case using a dropdown instead of a radio button.
+
+Please display the query preview as an overlay.
+
+In the preview add a button to copy the data, including headers, to the clipboard with tabular format. Use the typical copy icon instead of the button with the "Copy Data" text. For the copy icon, remove the button border and just keetp the icon. Apart from copying the data in TSV format to the clipboard, please also copy it in HTML format.
+
+Add two new types of parameters: STRING_SELECT_MANY and NUMERIC_SELECT_MANY. They will allow the user to select one or more values from a list of values using a checkbox for each value. The list of values is specified as a comma-separated list of values when defining the parameter.
+
+
+

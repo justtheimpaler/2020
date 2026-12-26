@@ -1,0 +1,88 @@
+<section class="admin-panel" aria-labelledby="users-title">
+  <h1 id="users-title">Manage users</h1>
+  <p class="muted">Administrators manage accounts and assign databases to maintainers. Maintainers can manage queries and query access only in their assigned databases; they cannot manage accounts.</p>
+  @if (error()) {
+    <div class="notice error" role="alert">{{ error() }}
+      @if (validationErrors().length) {
+        <ul>@for (entry of validationErrors(); track entry[0]) { <li><strong>{{ entry[0] }}:</strong> {{ entry[1] }}</li> }</ul>
+      }
+    </div>
+  }
+  @if (message()) { <p class="notice success" role="status">{{ message() }}</p> }
+  @if (busy()) { <p class="muted" role="status">Working…</p> }
+  @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading users</button> }
+
+  <label for="manage-user">Create or edit a user</label>
+  <select #userSelect id="manage-user" [value]="selected()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectUser(+userSelect.value)">
+    <option value="">New user</option>
+    @for (user of users(); track user.id) {
+      <option [value]="user.id">{{ user.username }} · {{ user.role }} · {{ user.enabled ? 'Enabled' : 'Disabled' }}</option>
+    }
+  </select>
+
+  @if (selected(); as user) {
+    <p id="user-status">User #{{ user.id }} · {{ user.enabled ? 'Enabled (active)' : 'Disabled (inactive)' }}</p>
+    <button type="button" (click)="setEnabled(!user.enabled)" [disabled]="busy() || (user.enabled && user.username === currentUsername())" aria-describedby="user-status user-status-hint">
+      {{ user.enabled ? 'Disable user' : 'Enable user' }}
+    </button>
+    <p id="user-status-hint" class="field-hint">Status changes save immediately without saving form edits. Disabling blocks login and invalidates existing sessions. Query assignments are retained. You cannot disable your own account.</p>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <fieldset [disabled]="busy() || !loaded()">
+      <legend>{{ selected() ? 'Edit account' : 'New account (enabled on creation)' }}</legend>
+      <div class="admin-fields">
+        <div><label for="managed-username">Username *</label><input id="managed-username" formControlName="username" autocomplete="off" required minlength="6" maxlength="100"></div>
+        <div><label for="managed-role">User type *</label>
+          <select id="managed-role" formControlName="role" (change)="changeRole()">
+            <option value="USER" [disabled]="selected()?.username === currentUsername()">User</option>
+            <option value="MAINTAINER" [disabled]="selected()?.username === currentUsername()">Maintainer</option>
+            <option value="ADMIN">Administrator</option>
+          </select>
+        </div>
+      </div>
+      @if (passwordEditable()) {
+        <label for="managed-password">{{ selected() ? 'Reset password (leave empty to keep current password)' : 'Password *' }}</label>
+        <input id="managed-password" type="password" formControlName="password" autocomplete="new-password" [required]="!selected()" minlength="6" maxlength="72" aria-describedby="managed-password-hint">
+        <p class="field-hint" id="managed-password-hint">New passwords require at least 6 characters and at most 72 UTF-8 bytes. Changing a password invalidates existing sessions.</p>
+      }
+      <p class="field-hint">Usernames require 6–100 characters. Changing a username, role, or enabled status invalidates existing sessions. Changes to your own credentials require signing in again.</p>
+      @if (form.controls.role.value === 'MAINTAINER') {
+        <fieldset>
+          <legend>Assigned databases</legend>
+          <p class="field-hint">A maintainer can define and edit queries and grant or remove query access in these databases only. Assignments do not automatically grant report execution access.</p>
+          @for (database of databases(); track database.id) {
+            <label class="checkbox-label"><input #databaseGrant type="checkbox" [checked]="databaseIds().includes(database.id)" (change)="toggleDatabase(database.id, databaseGrant)">
+              {{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}
+            </label>
+          } @empty { <p class="muted">No databases are registered.</p> }
+        </fieldset>
+      } @else if (form.controls.role.value === 'ADMIN') {
+        <p class="field-hint">Administrators can manage all users, databases' queries, and query access. Report execution still requires an individual query grant.</p>
+      }
+      <button type="submit" class="primary">{{ selected() ? 'Save user' : 'Create user' }}</button>
+    </fieldset>
+  </form>
+
+  @if (selected()) {
+    <section aria-labelledby="user-history-title">
+      <div class="group-heading"><h2 id="user-history-title">Active / inactive history</h2><button type="button" (click)="reloadHistory()" [disabled]="busy()">Refresh history</button></div>
+      <p class="field-hint">All timestamps are UTC. Each interval starts at the recorded event and ends at the next event; “Present” is the current state. Migration baselines only establish the known state from the migration onward; earlier history is unknown.</p>
+      @if (historyLoaded()) {
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">State</th><th scope="col">From (UTC)</th><th scope="col">Until (UTC)</th><th scope="col">Changed by</th><th scope="col">Event</th></tr></thead>
+          <tbody>
+            @for (period of history(); track period.id) {
+              <tr><td>{{ period.enabled ? 'Active' : 'Inactive' }}</td>
+                <td>{{ period.from | date:'yyyy-MM-dd HH:mm:ss.SSS':'UTC' }}</td>
+                <td>{{ period.until ? (period.until | date:'yyyy-MM-dd HH:mm:ss.SSS':'UTC') : 'Present' }}</td>
+                <td>{{ period.changedBy ?? 'System / database operator' }}</td>
+                <td>{{ period.source === 'MIGRATION' ? 'Migration baseline (earlier history unknown)' : period.source === 'CREATED' ? 'Account created' : 'Status changed' }}</td>
+              </tr>
+            } @empty { <tr><td colspan="5">No recorded history.</td></tr> }
+          </tbody>
+        </table></div>
+      } @else if (!busy()) { <p class="muted">History is unavailable. Use Refresh history to retry.</p> }
+    </section>
+  }
+</section>

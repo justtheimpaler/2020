@@ -1,0 +1,203 @@
+package app.twentytwenty;
+
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import jakarta.annotation.PreDestroy;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayDeque;
+import java.util.IdentityHashMap;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Properties;
+import javax.sql.DataSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.AbstractDataSource;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+@Component
+public class SecondaryDatabases {
+    private static final org.slf4j.Logger log = LoggerFactory.getLogger(SecondaryDatabases.class);
+    private final JdbcTemplate jdbc;
+    private final JdbcDrivers drivers;
+    private final AppProperties properties;
+    private final Map<String, Pool> pools = new HashMap<>();
+
+    record Definition(String code, String url, String username, String password, String driverLocation, String driverClass) {
+        @Override public String toString() { return "Database[" + code + "]"; }
+    }
+    private record Pool(Definition definition, HikariDataSource source) {}
+
+    static final class ConnectionFailure extends RuntimeException {
+        private final String databaseMessage;
+
+        ConnectionFailure(String databaseMessage) {
+            super("Database connection check failed");
+            this.databaseMessage = databaseMessage;
+        }
+
+        String databaseMessage() { return databaseMessage; }
+    }
+
+    public SecondaryDatabases(JdbcTemplate jdbc, JdbcDrivers drivers, AppProperties properties) {
+        this.jdbc = jdbc;
+        this.drivers = drivers;
+        this.properties = properties;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void discover() {
+        for (String code : jdbc.queryForList("select config_code from query_database where enabled order by id", String.class)) {
+            try { get(code); }
+            catch (RuntimeException exception) {
+                LoggerFactory.getLogger(getClass()).warn("Could not initialize an active secondary database driver");
+            }
+        }
+    }
+
+    public synchronized DataSource get(String code) {
+        pool(active(code));
+        // Never hand out an unguarded cached pool. Even a previously obtained DataSource
+        // must recheck the catalog, including scheduled jobs and unsaved author previews.
+        return new AbstractDataSource() {
+            @Override public Connection getConnection() throws SQLException { return open(code); }
+            @Override public Connection getConnection(String username, String password) throws SQLException {
+                throw new SQLException("Use the configured database credentials");
+            }
+        };
+    }
+
+    private synchronized Connection open(String code) throws SQLException {
+        try {
+            return pool(active(code)).getConnection();
+        } catch (SQLException exception) {
+            log.error("Failed to connect to database {}", code, exception);
+            throw exception;
+        }
+    }
+
+    private Definition active(String code) {
+        var matches = jdbc.query("""
+                select config_code, url, username, password, driver_location, driver_class from query_database
+                where config_code = ? and enabled
+                """, (rs, row) -> new Definition(rs.getString("config_code"), rs.getString("url"),
+                rs.getString("username"), rs.getString("password"), rs.getString("driver_location"), rs.getString("driver_class")), code);
+        if (matches.isEmpty()) {
+            invalidate(code);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Database is disabled or not configured");
+        }
+        return matches.getFirst();
+    }
+
+    void prepare(Definition definition) {
+        drivers.resolve(definition.driverLocation(), definition.driverClass(), definition.url());
+    }
+
+    void checkConnection(Definition definition) {
+        var source = createPool(definition);
+        try {
+            try (var connection = source.getConnection()) {
+                // Opening the connection validates reachability and credentials before activation.
+            }
+        } catch (SQLException exception) {
+            log.error("Database connection check failed for {}", definition.code(), exception);
+            throw new ConnectionFailure(safeConnectionMessage(definition, databaseErrorMessage(exception)));
+        } finally {
+            source.close();
+        }
+    }
+
+    private String safeConnectionMessage(Definition definition, String message) {
+        if (message == null || message.isBlank()) return "The JDBC driver did not provide an error message.";
+        var safe = message.replace(definition.url(), "[database URL]");
+        if (definition.password() != null && !definition.password().isEmpty())
+            safe = safe.replace(definition.password(), "[redacted]");
+        return safe;
+    }
+
+    private String databaseErrorMessage(SQLException exception) {
+        record Pending(Throwable failure, int depth) {}
+        var pending = new ArrayDeque<Pending>();
+        var visited = new IdentityHashMap<Throwable, Integer>();
+        pending.add(new Pending(exception, 0));
+        String message = null;
+        int messageDepth = -1;
+        while (!pending.isEmpty()) {
+            var current = pending.removeFirst();
+            var previousDepth = visited.get(current.failure());
+            if (previousDepth != null && previousDepth >= current.depth()) continue;
+            visited.put(current.failure(), current.depth());
+            if (current.failure() instanceof SQLException sqlException) {
+                if (sqlException.getMessage() != null && !sqlException.getMessage().isBlank()
+                        && current.depth() >= messageDepth) {
+                    message = sqlException.getMessage();
+                    messageDepth = current.depth();
+                }
+                if (sqlException.getNextException() != null)
+                    pending.addLast(new Pending(sqlException.getNextException(), current.depth() + 1));
+            }
+            if (current.failure().getCause() != null)
+                pending.addLast(new Pending(current.failure().getCause(), current.depth() + 1));
+        }
+        return message == null ? "The JDBC driver did not provide an error message." : message;
+    }
+
+    private HikariDataSource pool(Definition definition) {
+        var existing = pools.get(definition.code());
+        if (existing != null && existing.definition().equals(definition)) return existing.source();
+        invalidate(definition.code());
+        var source = createPool(definition);
+        pools.put(definition.code(), new Pool(definition, source));
+        return source;
+    }
+
+    private HikariDataSource createPool(Definition definition) {
+        var driver = drivers.resolve(definition.driverLocation(), definition.driverClass(), definition.url());
+        var config = new HikariConfig();
+        // Pass the Driver directly: DriverManager cannot see services in isolated JAR loaders.
+        config.setDataSource(new AbstractDataSource() {
+            @Override public Connection getConnection() throws SQLException {
+                return connect(definition, driver);
+            }
+            @Override public Connection getConnection(String username, String password) throws SQLException {
+                return getConnection();
+            }
+        });
+        config.setPoolName("query-" + definition.code());
+        config.setMaximumPoolSize(4);
+        config.setMinimumIdle(0);
+        config.setConnectionTimeout(5000);
+        config.setInitializationFailTimeout(-1);
+        config.setReadOnly(true);
+        return new HikariDataSource(config);
+    }
+
+    private Connection connect(Definition definition, java.sql.Driver driver) throws SQLException {
+        var credentials = new Properties();
+        credentials.setProperty("user", definition.username());
+        credentials.setProperty("password", definition.password());
+        if (definition.url().startsWith("jdbc:postgresql:")) {
+            credentials.setProperty("connectTimeout", "5");
+            credentials.setProperty("socketTimeout", Integer.toString(properties.timeoutSeconds() + 5));
+        }
+        var connection = driver.connect(definition.url(), credentials);
+        if (connection == null) throw new SQLException("Driver does not support the configured database");
+        return connection;
+    }
+
+    public synchronized void invalidate(String code) {
+        var pool = pools.remove(code);
+        if (pool != null) pool.source().close();
+    }
+
+    @PreDestroy
+    public synchronized void close() {
+        pools.values().forEach(pool -> pool.source().close());
+        pools.clear();
+    }
+}

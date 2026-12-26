@@ -1,0 +1,231 @@
+<section class="admin-panel" [attr.aria-labelledby]="mode() === 'access' ? 'access-title' : 'create-title'">
+  @if (error()) {
+    <div class="notice error" role="alert">
+      {{ error() }}
+      @if (validationErrors().length) {
+        <ul>@for (entry of validationErrors(); track entry[0]) { <li><strong>{{ entry[0] }}:</strong> {{ entry[1] }}</li> }</ul>
+      }
+    </div>
+  }
+  @if (message()) { <p class="notice success" role="status">{{ message() }}</p> }
+  @if (busy()) { <p class="muted" role="status">Working…</p> }
+  @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading administration data</button> }
+
+  @if (mode() === 'access') {
+    <h1 id="access-title">User query access</h1>
+    <p class="muted">Choose a user, then check or uncheck queries to save each access change immediately. Maintainers see only queries in their assigned databases. Only enabled queries can be added. Existing grants for disabled queries can still be removed.</p>
+    <label for="access-user">User</label>
+    <select #userSelect id="access-user" [value]="selectedUser() ?? ''" [disabled]="busy() || !loaded()" (change)="selectUser(+userSelect.value)">
+      <option value="">Select a user</option>
+      @for (user of catalog().users; track user.id) {
+        <option [value]="user.id">{{ user.username }}{{ user.admin ? ' (administrator)' : user.maintainer ? ' (maintainer)' : '' }}{{ user.enabled ? '' : ' (disabled)' }}</option>
+      }
+    </select>
+    @if (selectedUser() && !assignmentsLoaded() && !busy()) {
+      <button class="admin-retry" type="button" (click)="selectUser(selectedUser()!)">Retry loading assignments</button>
+    }
+    @if (assignmentsLoaded()) {
+      <div class="table-scroll access-table">
+        <table>
+          <thead><tr><th scope="col">Access</th><th scope="col">Database</th><th scope="col">Query</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            @for (query of catalog().queries; track query.id) {
+              <tr>
+                <td><input #grant type="checkbox" [attr.aria-label]="'Assign ' + query.databaseTitle + ' / ' + query.title"
+                  [checked]="assigned().includes(query.id)" [disabled]="busy() || (!query.enabled && !assigned().includes(query.id))" (change)="toggleAssignment(query.id, grant)"></td>
+                <td>{{ query.databaseTitle }}</td><td>{{ query.title }} <span class="muted">#{{ query.id }}</span></td>
+                <td>{{ query.enabled ? 'Enabled' : 'Disabled' }}</td>
+              </tr>
+            } @empty { <tr><td colspan="4">No queries have been created yet.</td></tr> }
+          </tbody>
+        </table>
+      </div>
+    }
+  } @else {
+    <h1 id="create-title">{{ editingQuery() ? 'Edit query' : 'Create query' }}</h1>
+    <p class="muted">Trusted administrators and maintainers can author SQL. Maintainers can manage queries only in databases assigned by an administrator. Queries execute through the existing read-only report connection. Creation does not assign access automatically.</p>
+    <label for="edit-query">Create or edit a query</label>
+    <select #querySelect id="edit-query" [value]="editingQuery()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectQuery(+querySelect.value); querySelect.value = (editingQuery()?.id ?? '').toString()">
+      <option value="">New query</option>
+      @for (query of catalog().queries; track query.id) {
+        <option [value]="query.id">{{ query.databaseTitle }} / {{ query.title }} #{{ query.id }}{{ query.enabled ? '' : ' (disabled)' }}</option>
+      }
+    </select>
+    @if (editingQuery(); as query) {
+      <p class="muted" id="query-status">Query #{{ query.id }} · {{ query.enabled ? 'Enabled' : 'Disabled' }} · Assigned to {{ query.assignedUsers }} user(s).</p>
+      <button type="button" class="admin-retry" (click)="setQueryEnabled(!query.enabled)" [disabled]="busy() || (query.enabled && query.assignedUsers > 0)" aria-describedby="query-status disable-hint">
+        {{ query.enabled ? 'Disable query' : 'Enable query' }}
+      </button>
+      <p class="field-hint" id="disable-hint">A query is in use while assigned to any user, including disabled users. Remove every assignment before disabling it. Status changes save immediately and do not save form edits.</p>
+      <button type="button" (click)="selectQuery(query.id)" [disabled]="busy()">Reload query (discard unsaved edits)</button>
+    }
+    <form [formGroup]="form" (ngSubmit)="createQuery()">
+      <fieldset [disabled]="busy() || !loaded()">
+        <legend>Query definition</legend>
+        <div class="admin-fields">
+          <div>
+            <label for="query-database">Database *</label>
+            <select id="query-database" formControlName="databaseId" required>
+              <option [ngValue]="null">Select a database</option>
+              @for (database of catalog().databases; track database.id) {
+                <option [ngValue]="database.id" [disabled]="!database.enabled">{{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}</option>
+              }
+            </select>
+          </div>
+          <div><label for="new-query-title">Title *</label><input id="new-query-title" formControlName="title" required maxlength="200"></div>
+        </div>
+        <label id="query-color-label" for="query-color">Query icon color *</label>
+        <app-color-select [id]="'query-color'" [colors]="queryColors()" [control]="form.controls.colorId"
+          [disabled]="busy() || !loaded()" describedBy="query-color-hint" />
+        @if (!queryColors().length) {
+          <p id="query-color-error" class="field-error">No query colors are configured.</p>
+        }
+        <p id="query-color-hint" class="field-hint">Selected: {{ selectedQueryColor() }}. New queries are offered an unused color in the selected database when available. Choose any color to override; reusing colors is allowed.</p>
+        <label for="query-description">Description</label>
+        <textarea id="query-description" formControlName="description" rows="2" maxlength="10000"></textarea>
+        <label for="query-sql">SQL *</label>
+        <textarea id="query-sql" class="sql-editor" formControlName="sql" rows="8" maxlength="100000" spellcheck="false" required aria-describedby="sql-hint"></textarea>
+        <p id="sql-hint" class="field-hint">Use SELECT or WITH and named value placeholders such as :minimum_amount. Ranges use :name_from and :name_to for one parameter definition named name. Weekday sets use IN (:name), with Monday=1 through Sunday=7. Do not use parameters for table names or SQL fragments.</p>
+        <p class="field-hint">Preview, CSV and XLSX are always available to users with query access. Send email is available only for scheduled queries.</p>
+        <label for="preview-limit">Preview row limit *</label>
+        <input id="preview-limit" type="number" formControlName="previewLimit" min="1" max="20000" required>
+        <label class="checkbox-label"><input type="checkbox" formControlName="scheduled" [attr.aria-describedby]="'schedule-hint'"> Scheduled query (no parameters)</label>
+        <p id="schedule-hint" class="field-hint">Scheduled queries are sent over email and cannot contain parameters. Supply recipients, choose an attachment type, and configure a valid schedule below before saving. Times use the server's configured scheduling time zone (UTC by default).</p>
+        @if (form.controls.scheduled.value) {
+          <div class="admin-fields">
+            <div><label for="query-email-to">Email recipients *</label>
+              <input id="query-email-to" formControlName="emailTo" inputmode="email" maxlength="200" placeholder="one@example.com, two@example.com"
+                aria-required="true" aria-describedby="email-list-hint email-to-error">
+              @if (form.controls.emailTo.touched && (form.controls.emailTo.invalid || form.hasError('emailToRequired'))) {
+                <p id="email-to-error" class="field-error" role="alert">Enter a comma-separated list of valid email addresses. Recipients are required for scheduled queries.</p>
+              }
+            </div>
+            <div><label for="query-email-cc">CC</label>
+              <input id="query-email-cc" formControlName="emailCc" inputmode="email" maxlength="200" placeholder="Optional: copy@example.com"
+                aria-describedby="email-list-hint email-cc-error">
+              @if (form.controls.emailCc.touched && form.controls.emailCc.invalid) {
+                <p id="email-cc-error" class="field-error" role="alert">Enter a comma-separated list of valid email addresses, or leave CC empty.</p>
+              }
+            </div>
+            <div><label for="query-email-subject">Email subject</label><input id="query-email-subject" formControlName="emailSubject" maxlength="200"></div>
+          </div>
+          <p id="email-list-hint" class="field-hint">Use plain email addresses separated by commas, up to 200 characters per list. Spaces around addresses are allowed; display names and empty entries are not.</p>
+          <label for="query-email-body">Email body</label>
+          <textarea id="query-email-body" formControlName="emailBody" rows="3" maxlength="1000" aria-describedby="email-body-hint email-body-error"></textarea>
+          <p id="email-body-hint" class="field-hint">Optional plain-text message, up to 1,000 characters. The report summary and any truncation warning are appended automatically.</p>
+          @if (form.controls.emailBody.touched && form.controls.emailBody.invalid) {
+            <p id="email-body-error" class="field-error" role="alert">Keep the email body within 1,000 characters.</p>
+          }
+          <label for="query-attachment-type">Email attachment type</label>
+          <select id="query-attachment-type" formControlName="attachmentType">
+            <option value="CSV">CSV</option>
+            <option value="XLSX">XLSX</option>
+          </select>
+          @if (legacyCron()) {
+            <p class="notice warning">Existing schedule: <code>{{ legacyCron() }}</code>. It will be preserved unchanged unless replaced. Scheduled queries must keep a valid schedule.</p>
+            <p id="schedule-summary" class="schedule-summary" role="status" aria-live="polite" aria-atomic="true"><strong>Schedule summary:</strong> {{ cronDescription(legacyCron()) }}. Times use the server's configured scheduling time zone.</p>
+            <button type="button" (click)="replaceLegacySchedule()">Replace schedule</button>
+          } @else {
+            <app-schedule-editor [form]="scheduleForm" [missingSavedSchedule]="missingSavedSchedule()" />
+          }
+        }
+      </fieldset>
+      <fieldset [disabled]="busy() || !loaded()">
+        <legend>Parameters</legend>
+        <p class="muted">Parameters appear in the order added. Ranges have From/To inputs; weekday and multi-choice types have checkboxes; single-choice types use radio buttons or dropdowns. Multi-choice types bind lists for SQL such as IN (:name). YEAR_MONTH values bind to the first day of the selected month. HOUR values are local times (HH:mm). BOOLEAN checkboxes submit false when unchecked.</p>
+        @if (form.controls.scheduled.value && parameters.length) {
+          <p class="notice warning">Remove the parameters below or turn off Scheduled query before saving.</p>
+        }
+        <div formArrayName="parameters">
+          @for (parameter of parameters.controls; track parameter; let index = $index) {
+            <section class="parameter-editor" [formGroupName]="index" [attr.aria-label]="'Parameter ' + (index + 1)">
+              <div class="group-heading"><h2>Parameter {{ index + 1 }}</h2><button type="button" (click)="removeParameter(index)" [attr.aria-label]="'Remove parameter ' + (index + 1)">Remove</button></div>
+              <div class="admin-fields">
+                <div><label [for]="'parameter-name-' + index">SQL name *</label><input [id]="'parameter-name-' + index" formControlName="name" required maxlength="100" placeholder="minimum_amount"></div>
+                <div><label [for]="'parameter-label-' + index">Label *</label><input [id]="'parameter-label-' + index" formControlName="label" required maxlength="200"></div>
+                <div><label [for]="'parameter-type-' + index">Type</label>
+                  <select [id]="'parameter-type-' + index" formControlName="type" (change)="changeType(index)">
+                    @for (type of types; track type) { <option [value]="type">{{ type }}</option> }
+                  </select>
+                </div>
+                <label class="checkbox-label"><input type="checkbox" formControlName="required"> Required value (false is valid for BOOLEAN)</label>
+              </div>
+              @if (isRange(parameter.controls.type.value)) {
+                <p class="field-hint">SQL bindings: :{{ parameter.controls.name.value || 'name' }}_from and :{{ parameter.controls.name.value || 'name' }}_to. Both endpoints are required together and From must not exceed To.</p>
+              }
+              @if (parameter.controls.type.value === 'SET_OF_WEEKDAYS') {
+                <p class="field-hint">SQL binding: IN (:{{ parameter.controls.name.value || 'name' }}). ISO weekdays: Monday=1 through Sunday=7.</p>
+              }
+              @if (isChoice(parameter.controls.type.value)) {
+                <label [for]="'parameter-options-' + index">Comma-separated choices *</label>
+                <input [id]="'parameter-options-' + index" formControlName="optionValues" maxlength="4096"
+                  placeholder="{{ parameter.controls.type.value.startsWith('NUMERIC_') ? '1,2.5,10' : 'Open,Closed,Pending' }}">
+                <p class="field-hint">Enter 1–100 distinct values separated by commas. Commas cannot be part of an individual choice. Multi-choice parameters let users check one or more listed values.</p>
+                @if (parameter.controls.optionValues.touched && parameter.controls.optionValues.errors?.['choiceValues']) {
+                  <p class="field-error" role="alert">{{ parameter.controls.optionValues.getError('choiceValues') }}</p>
+                }
+              }
+              @if (parameter.controls.type.value !== 'BOOLEAN') {
+                <div class="admin-fields">
+                  <div><label [for]="'parameter-pattern-' + index">Java validation regex (optional)</label><input [id]="'parameter-pattern-' + index" formControlName="pattern" maxlength="200"></div>
+                  <div><label [for]="'parameter-length-' + index">Maximum length (optional)</label><input [id]="'parameter-length-' + index" formControlName="maxLength" type="number" min="1" max="4096"></div>
+                </div>
+              }
+              @if (parameter.controls.type.value === 'NUMERIC') {
+                <div class="admin-fields">
+                  <div><label [for]="'parameter-min-' + index">Minimum (optional)</label><input [id]="'parameter-min-' + index" formControlName="minimum" type="number" step="any"></div>
+                  <div><label [for]="'parameter-max-' + index">Maximum (optional)</label><input [id]="'parameter-max-' + index" formControlName="maximum" type="number" step="any"></div>
+                </div>
+              }
+            </section>
+          } @empty { <p class="muted">No parameters.</p> }
+        </div>
+        <button type="button" (click)="addParameter()" [disabled]="form.controls.scheduled.value || parameters.length >= 100">Add parameter</button>
+      </fieldset>
+      <div class="actions">
+        <button type="submit" class="primary" [disabled]="busy() || !loaded()">{{ busy() && !previewing() ? 'Saving…' : editingQuery() ? 'Save changes' : 'Create query' }}</button>
+        <button id="preview-query" type="button" class="secondary" (click)="preview()" [disabled]="busy() || !loaded()">{{ previewing() ? 'Previewing…' : 'Preview' }}</button>
+      </div>
+      <p class="field-hint">Preview uses the current SQL and parameter definitions without saving changes or sending email.</p>
+    </form>
+
+    @if (previewParameters().length) {
+      <form [formGroup]="previewForm" (ngSubmit)="runPreview()" aria-labelledby="editor-parameter-title">
+        <fieldset [disabled]="busy()">
+          <legend id="editor-parameter-title">Preview parameter values</legend>
+          @for (parameter of previewParameters(); track parameter.name) {
+            <app-parameter-input [parameter]="parameter" [control]="previewForm.controls[parameter.name]"
+              [error]="previewParameterError(parameter.name)" [disabled]="busy()" />
+          }
+          <div class="dialog-actions">
+            <button type="button" class="secondary" (click)="closePreview()" [disabled]="busy()">Cancel preview</button>
+            <button type="submit" class="primary" [disabled]="busy()">{{ previewing() ? 'Running…' : 'Run preview' }}</button>
+          </div>
+        </fieldset>
+      </form>
+    }
+
+    @if (previewError()) {
+      <div class="notice warning preview-execution-error" role="alert"><strong>Query execution failed</strong><p>{{ previewError() }}</p></div>
+    } @else if (previewResult(); as result) {
+      <section class="results" aria-labelledby="editor-preview-label editor-preview-title">
+        <div class="results-heading">
+          <div class="results-title">
+            <p class="eyebrow" id="editor-preview-label">Query preview</p>
+            <h2 id="editor-preview-title">{{ previewTitle() }}</h2>
+          </div>
+          <span class="count">{{ result.rows.length }} {{ result.rows.length === 1 ? 'row' : 'rows' }}</span>
+          <button type="button" class="secondary" (click)="closePreview()" [disabled]="busy()">Close preview</button>
+        </div>
+        <div class="results-body">
+          @if (result.truncated) { <p class="notice warning">Preview row limit reached. More rows may be available.</p> }
+          <div class="table-scroll"><table>
+            <thead><tr>@for (column of result.columns; track $index) { <th scope="col">{{ column }}</th> }</tr></thead>
+            <tbody>@for (row of result.rows; track $index) { <tr>@for (cell of row; track $index) { <td>{{ cell === null ? '—' : cell }}</td> }</tr> }</tbody>
+          </table></div>
+          @if (!result.rows.length) { <p class="empty">The query returned no rows.</p> }
+        </div>
+      </section>
+    }
+  }
+</section>

@@ -1,0 +1,410 @@
+package app.twentytwenty;
+
+import static app.twentytwenty.QueryModels.*;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.math.BigDecimal;
+import java.security.Principal;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/admin")
+public class AdminController {
+    private final JdbcTemplate jdbc;
+    private final AdministrationAccess access;
+
+    public record ManagedUser(long id, String username, boolean enabled, boolean admin, boolean maintainer) {}
+    public record ManagedDatabase(long id, String title, boolean enabled) {}
+    public record ManagedQuery(long id, long databaseId, String databaseTitle, String title, boolean enabled, long colorId) {}
+    public record Catalog(List<ManagedUser> users, List<ManagedDatabase> databases, List<ManagedQuery> queries, List<Color> queryColors) {}
+    public record NewParameter(String name, String label, ParameterType type, boolean required,
+                               String pattern, Integer maxLength, BigDecimal minimum, BigDecimal maximum, String optionValues) {
+        public NewParameter(String name, String label, ParameterType type, boolean required,
+                            String pattern, Integer maxLength, BigDecimal minimum, BigDecimal maximum) {
+            this(name, label, type, required, pattern, maxLength, minimum, maximum, null);
+        }
+    }
+    public record NewQuery(long databaseId, String title, String description, String sql,
+                           @JsonProperty(access = JsonProperty.Access.READ_ONLY) Actions actions,
+                           boolean scheduled, String cronSchedule, Integer previewLimit, String emailTo,
+                           String emailSubject, List<NewParameter> parameters, QuerySchedule schedule, AttachmentType attachmentType,
+                           String emailCc, String emailBody, Long colorId) {
+        public NewQuery {
+            actions = Actions.forSchedule(scheduled);
+            attachmentType = attachmentType == null ? AttachmentType.XLSX : attachmentType;
+        }
+        public NewQuery(long databaseId, String title, String description, String sql, Actions actions,
+                        boolean scheduled, String cronSchedule, Integer previewLimit, String emailTo,
+                        String emailSubject, List<NewParameter> parameters, QuerySchedule schedule, AttachmentType attachmentType,
+                        String emailCc, String emailBody) {
+            this(databaseId, title, description, sql, actions, scheduled, cronSchedule, previewLimit,
+                    emailTo, emailSubject, parameters, schedule, attachmentType, emailCc, emailBody, null);
+        }
+        public NewQuery(long databaseId, String title, String description, String sql, Actions actions,
+                        boolean scheduled, String cronSchedule, Integer previewLimit, String emailTo,
+                        String emailSubject, List<NewParameter> parameters, QuerySchedule schedule, AttachmentType attachmentType) {
+            this(databaseId, title, description, sql, actions, scheduled, cronSchedule, previewLimit,
+                    emailTo, emailSubject, parameters, schedule, attachmentType, null, null);
+        }
+        public NewQuery(long databaseId, String title, String description, String sql, Actions actions,
+                        boolean scheduled, String cronSchedule, Integer previewLimit, String emailTo,
+                        String emailSubject, List<NewParameter> parameters) {
+            this(databaseId, title, description, sql, actions, scheduled, cronSchedule, previewLimit,
+                    emailTo, emailSubject, parameters, null, AttachmentType.XLSX);
+        }
+        public String effectiveCron() { return schedule == null ? blankToNull(cronSchedule) : schedule.cron(); }
+        public String scheduleJson() { return schedule == null ? null : schedule.toJson(); }
+    }
+    public record QueryDetails(long id, boolean enabled, long assignedUsers, NewQuery definition) {}
+    public record QueryStatus(boolean enabled) {}
+
+    public AdminController(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+        this.access = new AdministrationAccess(jdbc);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<?> administrationError(ResponseStatusException exception) {
+        return ResponseEntity.status(exception.getStatusCode()).body(Map.of("message",
+                exception.getReason() == null ? "Unable to complete the administration request" : exception.getReason()));
+    }
+
+    @GetMapping("/catalog")
+    public Catalog catalog(Principal principal) {
+        boolean admin = access.requireManagement(principal);
+        return new Catalog(jdbc.query("select id, username, enabled, admin, maintainer from app_user order by username",
+                (rs, row) -> new ManagedUser(rs.getLong("id"), rs.getString("username"),
+                        rs.getBoolean("enabled"), rs.getBoolean("admin"), rs.getBoolean("maintainer"))),
+                jdbc.query("""
+                        select id, title, enabled from query_database d where ? or exists (
+                          select 1 from maintainer_database m join app_user u on u.id = m.user_id
+                          where m.database_id = d.id and u.username = ? and u.enabled and u.maintainer)
+                        order by title
+                        """, (rs, row) -> new ManagedDatabase(rs.getLong("id"), rs.getString("title"), rs.getBoolean("enabled")),
+                        admin, principal.getName()),
+                jdbc.query("""
+                        select q.id, q.database_id, d.title as database_title, q.title, q.enabled and d.enabled as enabled, q.color_id
+                        from saved_query q join query_database d on d.id = q.database_id
+                        where ? or exists (select 1 from maintainer_database m join app_user u on u.id = m.user_id
+                          where m.database_id = q.database_id and u.username = ? and u.enabled and u.maintainer)
+                        order by d.title, q.title
+                        """, (rs, row) -> new ManagedQuery(rs.getLong("id"), rs.getLong("database_id"),
+                        rs.getString("database_title"), rs.getString("title"), rs.getBoolean("enabled"), rs.getLong("color_id")),
+                        admin, principal.getName()), jdbc.query("select id, rbg from color order by id",
+                        (rs, row) -> new Color(rs.getLong("id"), rs.getString("rbg"))));
+    }
+
+    @GetMapping("/users/{userId}/queries")
+    public List<Long> assignments(Principal principal, @PathVariable long userId) {
+        boolean admin = access.requireManagement(principal);
+        requireUser(userId);
+        if (admin) return jdbc.queryForList("select query_id from query_access where user_id = ? order by query_id", Long.class, userId);
+        return jdbc.queryForList("""
+                select a.query_id from query_access a join saved_query q on q.id = a.query_id
+                where a.user_id = ? and exists (
+                  select 1 from maintainer_database m join app_user u on u.id = m.user_id
+                  where m.database_id = q.database_id and u.username = ? and u.enabled and u.maintainer)
+                order by a.query_id
+                """, Long.class, userId, principal.getName());
+    }
+
+    @PutMapping("/users/{userId}/queries/{queryId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void assign(Principal principal, @PathVariable long userId, @PathVariable long queryId) {
+        boolean admin = access.requireManagement(principal);
+        requireUser(userId);
+        access.requireQuery(principal, admin, queryId);
+        if (!lockQuery(queryId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Disabled queries or databases cannot be assigned to users");
+        access.requireQuery(principal, admin, queryId);
+        jdbc.update("insert into query_access(user_id, query_id) values (?, ?) on conflict do nothing", userId, queryId);
+    }
+
+    @DeleteMapping("/users/{userId}/queries/{queryId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void remove(Principal principal, @PathVariable long userId, @PathVariable long queryId) {
+        boolean admin = access.requireManagement(principal);
+        requireUser(userId);
+        requireQuery(queryId);
+        access.requireQuery(principal, admin, queryId);
+        lockQuery(queryId);
+        access.requireQuery(principal, admin, queryId);
+        jdbc.update("delete from query_access where user_id = ? and query_id = ?", userId, queryId);
+    }
+
+    private void requireUser(long id) {
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from app_user where id = ?)", Boolean.class, id)))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+    }
+
+    private void requireQuery(long id) {
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from saved_query where id = ?)", Boolean.class, id)))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Query not found");
+    }
+
+    private boolean lockQuery(long id) {
+        // All assignment/status/edit operations serialize on the same saved_query row.
+        var states = jdbc.queryForList("""
+                select q.enabled and d.enabled as enabled from saved_query q
+                join query_database d on d.id = q.database_id where q.id = ? for update of q, d
+                """, Boolean.class, id);
+        if (states.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Query not found");
+        return Boolean.TRUE.equals(states.getFirst());
+    }
+
+    @GetMapping("/queries/{queryId}")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public QueryDetails detail(Principal principal, @PathVariable long queryId) {
+        boolean admin = access.requireManagement(principal);
+        access.requireQuery(principal, admin, queryId);
+        var matches = jdbc.query("""
+                select q.*, (select count(*) from query_access a where a.query_id = q.id) as assigned_users
+                from saved_query q where q.id = ?
+                """, (rs, row) -> new QueryDetails(rs.getLong("id"), rs.getBoolean("enabled"), rs.getLong("assigned_users"),
+                new NewQuery(rs.getLong("database_id"), rs.getString("title"), rs.getString("description"), rs.getString("sql_text"),
+                        Actions.forSchedule(rs.getBoolean("scheduled")),
+                        rs.getBoolean("scheduled"), rs.getString("cron_schedule"), rs.getInt("preview_limit"),
+                        rs.getString("email_to"), rs.getString("email_subject"), List.of(),
+                        QuerySchedule.fromJson(rs.getString("schedule_options")), AttachmentType.valueOf(rs.getString("attachment_type")),
+                        rs.getString("email_cc"), rs.getString("email_body"), rs.getLong("color_id"))), queryId);
+        if (matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Query not found");
+        var details = matches.getFirst();
+        var parameters = jdbc.query("select * from query_parameter where query_id = ? order by position, id",
+                (rs, row) -> new NewParameter(rs.getString("name"), rs.getString("label"), ParameterType.valueOf(rs.getString("type")),
+                        rs.getBoolean("required"), rs.getString("validation_pattern"), rs.getObject("max_length", Integer.class),
+                        rs.getBigDecimal("minimum"), rs.getBigDecimal("maximum"), rs.getString("option_values")), queryId);
+        var query = details.definition();
+        return new QueryDetails(details.id(), details.enabled(), details.assignedUsers(), new NewQuery(query.databaseId(), query.title(),
+                query.description(), query.sql(), query.actions(), query.scheduled(), query.cronSchedule(), query.previewLimit(),
+                query.emailTo(), query.emailSubject(), parameters, query.schedule(), query.attachmentType(),
+                query.emailCc(), query.emailBody(), query.colorId()));
+    }
+
+    @PutMapping("/queries/{queryId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void update(Principal principal, @PathVariable long queryId, @RequestBody NewQuery query) {
+        boolean admin = access.requireManagement(principal);
+        access.requireQuery(principal, admin, queryId);
+        validate(query);
+        lockQuery(queryId);
+        access.requireQuery(principal, admin, queryId);
+        access.requireDatabase(principal, admin, query.databaseId());
+        requireEnabledDatabase(query.databaseId());
+        // Delete before changing scheduled: parameters reference the composite (id, scheduled) key.
+        // The entire replacement rolls back if any update or parameter insert fails.
+        jdbc.update("delete from query_parameter where query_id = ?", queryId);
+        jdbc.update("""
+                update saved_query set database_id = ?, title = ?, description = ?, sql_text = ?,
+                  scheduled = ?, cron_schedule = ?, preview_limit = ?,
+                  email_to = ?, email_subject = ?, schedule_options = cast(? as jsonb), attachment_type = ?,
+                  email_cc = ?, email_body = ?, color_id = coalesce(?, color_id) where id = ?
+                """, query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(), query.sql(),
+                query.scheduled(), query.effectiveCron(),
+                query.previewLimit() == null ? 1000 : query.previewLimit(), blankToNull(EmailRecipients.normalize(query.emailTo(), query.scheduled())), blankToNull(query.emailSubject()),
+                query.scheduleJson(), query.attachmentType().name(), blankToNull(EmailRecipients.normalize(query.emailCc(), false)),
+                blankToNull(query.emailBody()), query.colorId(), queryId);
+        saveParameters(queryId, query);
+    }
+
+    @PutMapping("/queries/{queryId}/enabled")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void status(Principal principal, @PathVariable long queryId, @RequestBody QueryStatus status) {
+        boolean admin = access.requireManagement(principal);
+        access.requireQuery(principal, admin, queryId);
+        lockQuery(queryId);
+        access.requireQuery(principal, admin, queryId);
+        if (!status.enabled() && Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists(select 1 from query_access where query_id = ?)", Boolean.class, queryId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Query is in use. Remove all user assignments before disabling it");
+        jdbc.update("update saved_query set enabled = ? where id = ?", status.enabled(), queryId);
+    }
+
+    private void requireEnabledDatabase(long databaseId) {
+        if (!Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists(select 1 from query_database where id = ? and enabled)", Boolean.class, databaseId)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an enabled database");
+    }
+
+    @PostMapping("/queries")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public Map<String, Long> create(Principal principal, @RequestBody NewQuery query) {
+        boolean admin = access.requireManagement(principal);
+        validate(query);
+        access.requireDatabase(principal, admin, query.databaseId());
+        requireEnabledDatabase(query.databaseId());
+        Long colorId = query.colorId();
+        if (colorId == null) {
+            var suggestions = jdbc.queryForList("""
+                    select c.id from color c
+                    left join saved_query q on q.color_id = c.id and q.database_id = ?
+                    group by c.id order by count(q.id), c.id limit 1
+                    """, Long.class, query.databaseId());
+            if (suggestions.isEmpty()) throw new ParameterValidator.InvalidParameters(
+                    Map.of("colorId", "No query colors are configured"));
+            colorId = suggestions.getFirst();
+        }
+        Long id = jdbc.queryForObject("""
+                insert into saved_query(database_id, title, description, sql_text,
+                  scheduled, cron_schedule, preview_limit, email_to, email_subject, schedule_options, attachment_type, email_cc, email_body, color_id)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?) returning id
+                """, Long.class, query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(),
+                query.sql(), query.scheduled(),
+                query.effectiveCron(), query.previewLimit() == null ? 1000 : query.previewLimit(),
+                blankToNull(EmailRecipients.normalize(query.emailTo(), query.scheduled())), blankToNull(query.emailSubject()),
+                query.scheduleJson(), query.attachmentType().name(), blankToNull(EmailRecipients.normalize(query.emailCc(), false)),
+                blankToNull(query.emailBody()), colorId);
+        if (id == null) throw new IllegalStateException("Query ID was not returned");
+        saveParameters(id, query);
+        // Creation does not implicitly grant report access to anyone, including the administrator.
+        return Map.of("id", id);
+    }
+
+    private void saveParameters(long id, NewQuery query) {
+        if (query.parameters() != null) {
+            int position = 0;
+            for (var parameter : query.parameters()) {
+                jdbc.update("""
+                        insert into query_parameter(query_id, query_scheduled, position, name, label, type, required,
+                          validation_pattern, max_length, minimum, maximum, option_values) values (?, false, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """, id, ++position, parameter.name(), parameter.label().trim(), parameter.type().name(),
+                        parameter.required(), patternOrNull(parameter.pattern()), parameter.maxLength(),
+                        parameter.minimum(), parameter.maximum(), ParameterChoices.normalize(parameter.type(), parameter.optionValues()));
+            }
+        }
+    }
+
+    private void validate(NewQuery query) {
+        validate(query, false);
+        if (query.colorId() != null && !Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists(select 1 from color where id = ?)", Boolean.class, query.colorId())))
+            throw new ParameterValidator.InvalidParameters(Map.of("colorId", "Choose a color from the query palette"));
+    }
+
+    static void validatePreview(NewQuery query) {
+        validate(query, true);
+    }
+
+    private static void validate(NewQuery query, boolean preview) {
+        var errors = new LinkedHashMap<String, String>();
+        if (query == null) throw new ParameterValidator.InvalidParameters(Map.of("definition", "Query definition is required"));
+        if (query.databaseId() <= 0) errors.put("databaseId", "Select a database");
+        if (!preview) {
+            text(errors, "title", query.title(), 200, true);
+            text(errors, "description", query.description(), 10000, false);
+            if (query.colorId() != null && query.colorId() <= 0)
+                errors.put("colorId", "Choose a color from the query palette");
+        }
+        text(errors, "sql", query.sql(), 100000, true);
+        if (query.sql() != null && !query.sql().stripLeading().matches("(?is)^(SELECT|WITH)\\b.*"))
+            errors.put("sql", "Only read-only SELECT or WITH queries are supported");
+        if (query.previewLimit() != null && (query.previewLimit() < 1 || query.previewLimit() > 20000))
+            errors.put("previewLimit", "Preview limit must be between 1 and 20000");
+        if (!preview) {
+            recipients(errors, "emailTo", query.emailTo(), query.scheduled());
+            recipients(errors, "emailCc", query.emailCc(), false);
+            text(errors, "emailBody", query.emailBody(), 1000, false);
+            text(errors, "emailSubject", query.emailSubject(), 200, false);
+            if (query.emailSubject() != null && query.emailSubject().matches("(?s).*[\\r\\n].*"))
+                errors.put("emailSubject", "Email headers must not contain line breaks");
+            String cron = blankToNull(query.cronSchedule());
+            if (query.schedule() != null) {
+                var scheduleErrors = query.schedule().errors();
+                errors.putAll(scheduleErrors);
+                if (!query.scheduled()) errors.put("schedule", "Automation requires a scheduled query");
+                cron = scheduleErrors.isEmpty() ? query.effectiveCron() : null;
+            }
+            if (query.scheduled() && !QuerySchedule.isValidCron(cron))
+                errors.put("cronSchedule", "Scheduled queries require a valid Quartz cron expression");
+            else if (!query.scheduled() && cron != null)
+                errors.put("cronSchedule", "Automation requires a scheduled query");
+        }
+        var parameters = query.parameters() == null ? List.<NewParameter>of() : query.parameters();
+        if (parameters.size() > 100) errors.put("parameters", "At most 100 parameters are allowed");
+        if (query.scheduled() && !parameters.isEmpty()) errors.put("parameters", "Scheduled queries cannot have parameters");
+        var names = new LinkedHashSet<String>();
+        var bindingNames = new LinkedHashSet<String>();
+        for (int i = 0; i < parameters.size() && i < 100; i++) {
+            var parameter = parameters.get(i);
+            String key = "parameters[" + i + "]";
+            if (parameter == null) { errors.put(key, "Parameter definition is required"); continue; }
+            if (parameter.name() == null || !parameter.name().matches("[A-Za-z][A-Za-z0-9_]{0,99}")
+                    || !names.add(parameter.name())) errors.put(key + ".name", "Use a unique SQL parameter name (letters, digits, underscore)");
+            text(errors, key + ".label", parameter.label(), 200, true);
+            if (parameter.type() == null) errors.put(key + ".type", "Select a parameter type");
+            else if (parameter.name() != null) {
+                for (String name : parameter.type().bindingNames(parameter.name())) {
+                    if (!bindingNames.add(name)) errors.put(key + ".name", "SQL binding names must be unique, including range _from/_to names");
+                }
+            }
+            if (parameter.maxLength() != null && (parameter.maxLength() < 1 || parameter.maxLength() > 4096))
+                errors.put(key + ".maxLength", "Maximum length must be between 1 and 4096");
+            if (parameter.minimum() != null && parameter.maximum() != null
+                    && parameter.minimum().compareTo(parameter.maximum()) > 0)
+                errors.put(key + ".minimum", "Minimum must not exceed maximum");
+            if (parameter.type() != ParameterType.NUMERIC && (parameter.minimum() != null || parameter.maximum() != null))
+                errors.put(key + ".minimum", "Only numeric parameters support minimum and maximum");
+            if (parameter.type() != null && parameter.type().selectChoice()) {
+                try { ParameterChoices.parse(parameter.type(), parameter.optionValues()); }
+                catch (IllegalArgumentException exception) { errors.put(key + ".optionValues", exception.getMessage()); }
+            } else if (blankToNull(parameter.optionValues()) != null) {
+                errors.put(key + ".optionValues", "Only choice parameters support a choice list");
+            }
+            if (parameter.type() == ParameterType.BOOLEAN && (blankToNull(parameter.pattern()) != null || parameter.maxLength() != null))
+                errors.put(key + ".type", "Boolean parameters do not use text validation rules");
+            String pattern = patternOrNull(parameter.pattern());
+            if (pattern != null) {
+                if (pattern.length() > 200) errors.put(key + ".pattern", "Pattern must not exceed 200 characters");
+                else try { Pattern.compile(pattern); }
+                catch (PatternSyntaxException ex) { errors.put(key + ".pattern", "Enter a valid Java regular expression"); }
+            }
+        }
+        if (errors.isEmpty()) {
+            try {
+                var parsed = NamedParameterUtils.parseSqlStatement(query.sql());
+                var placeholders = new LinkedHashSet<String>();
+                var named = NamedParameterUtils.buildSqlParameterList(parsed, new MapSqlParameterSource());
+                named.forEach(parameter -> placeholders.add(parameter.getName()));
+                if (!placeholders.equals(bindingNames)) errors.put("parameters", "Parameter definitions must match the named SQL placeholders exactly (ranges use name_from and name_to)");
+                var bindings = new MapSqlParameterSource();
+                bindingNames.forEach(name -> bindings.addValue(name, null));
+                if (NamedParameterUtils.buildValueArray(parsed, bindings, null).length != named.size())
+                    errors.put("sql", "Use named SQL parameters, not positional placeholders");
+            } catch (IllegalArgumentException | org.springframework.dao.InvalidDataAccessApiUsageException ex) {
+                errors.put("sql", "Use named SQL parameters, not positional placeholders");
+            }
+        }
+        if (!errors.isEmpty()) throw new ParameterValidator.InvalidParameters(errors);
+    }
+
+    private static void recipients(Map<String, String> errors, String field, String value, boolean required) {
+        try { EmailRecipients.normalize(value, required); }
+        catch (IllegalArgumentException exception) { errors.put(field, exception.getMessage()); }
+    }
+
+    private static void text(Map<String, String> errors, String field, String value, int limit, boolean required) {
+        if (required && (value == null || value.isBlank())) errors.put(field, "This field is required");
+        else if (value != null && value.length() > limit) errors.put(field, "Maximum length is " + limit);
+    }
+
+    private static String blankToNull(String value) { return value == null || value.isBlank() ? null : value.trim(); }
+    private static String patternOrNull(String value) { return value == null || value.isBlank() ? null : value; }
+}

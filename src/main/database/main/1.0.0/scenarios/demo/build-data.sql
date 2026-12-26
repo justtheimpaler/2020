@@ -1,0 +1,426 @@
+set search_path to twenty_twenty;
+
+insert into property (name, value) values ('APP_BADGE','FULLY FUNCTIONAL DEMO');
+
+insert into app_user (id,username,password_hash,                                  enabled,admin, maintainer,security_version) values
+  (1,'admin',      '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   true,  false,     0),
+  (2,'no-queries', '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0),
+  (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, true,      0),
+  (4,'msal',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, true,      0),
+  (5,'acc',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0),
+  (6,'sal',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0),
+  (7,'mbak',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, true,      0),
+  (8,'bak',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0);
+
+select setval(pg_get_serial_sequence('app_user', 'id'),
+              greatest((select max(id) from app_user),
+                       (select last_value from app_user_id_seq)),
+              (select is_called from app_user_id_seq) or exists(select 1 from app_user));
+              
+insert into user_status_history(user_id, enabled, source)
+select u.id, u.enabled, 'MIGRATION' from app_user u;
+
+insert into query_database(id, title, config_code, foregroung_color, background_color, accent_color, enabled) values
+  (1, 'Accounting', 'accounting', '#30343b','#fff8f0','#f6b26b', false),
+  (2, 'Sales', 'sales', '#172033','#f7f3ea','#168c83', false),
+  (3, 'Research & Development', 'rd', '#30343b','#fff8f0','#86b2fb', false),
+  (4, 'Bakery', 'bakery', '#30343b','#cff8f0','#f90409', false);
+  
+insert into maintainer_database (user_id, database_id) values
+  (3, 1), (4, 2),
+  (7, 3), (7, 4);
+
+insert into saved_query(id, database_id, title, description, sql_text,
+                       scheduled, email_to, email_subject) values
+  (101, 1, 'Account balances', 'Current balances for all accounts.',
+   'select id, name, balance from account order by id',
+   true, 'accounting@example.com', '20/20 — Account balances'),
+  (102, 1, 'Account transactions', 'Filter transactions by minimum amount and optional account name.',
+   'select t.id, a.name as account, t.type, t.amount from tx t join account a on a.id = t.account_id
+    where t.amount >= :minimum_amount and (:account_name is null or a.name = :account_name) order by t.id',
+   false, null, null),
+  (201, 2, 'Client directory', 'All clients and their VIP status.',
+   'select id, name, vip from clients order by name',
+   true, null, null),
+  (202, 2, 'Orders by date', 'Orders purchased on or after your selected date.',
+   'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
+    where o.purchased >= :from_date order by o.purchased, o.id',
+   false, 'sales@example.com', '20/20 — Orders by date');
+
+insert into query_parameter(query_id, query_scheduled, position, name, label, type, required, validation_pattern, max_length, minimum, maximum) values
+  (102, false, 1, 'minimum_amount', 'Minimum amount', 'NUMERIC', true, null, 20, 0, 1000000),
+  (102, false, 2, 'account_name', 'Account name', 'STRING', false, '^[A-Za-z0-9_-]+$', 20, null, null),
+  (202, false, 1, 'from_date', 'Purchased on or after', 'DATE', true, '^\d{4}-\d{2}-\d{2}$', 10, null, null);
+
+select setval(pg_get_serial_sequence('query_database', 'id'), (select max(id) from query_database));
+select setval(pg_get_serial_sequence('saved_query', 'id'), (select max(id) from saved_query));
+-- Users are provisioned with BCrypt hashes. BOOTSTRAP_PASSWORD optionally creates
+-- a development user and grants only these four sample queries on first creation.
+
+insert into saved_query(id, database_id, title, description, sql_text,
+                        scheduled) values
+  (103, 1, 'Transaction totals by account', 'Credit and debit totals, including accounts without transactions.',
+   'select a.id, a.name, coalesce(sum(case when t.type = ''CREDIT'' then t.amount else 0 end), 0) as credits,
+           coalesce(sum(case when t.type = ''DEBIT'' then t.amount else 0 end), 0) as debits
+    from account a left join tx t on t.account_id = a.id group by a.id, a.name order by a.id',
+   true),
+  (104, 1, 'Accounts by minimum balance', 'Accounts whose balance meets your selected minimum.',
+   'select id, name, balance from account where balance >= :minimum_balance order by balance desc, id',
+   false),
+  (105, 1, 'Transactions by type', 'Credit or debit transactions with their account names.',
+   'select t.id, a.name as account, t.type, t.amount from tx t join account a on a.id = t.account_id
+    where t.type = :transaction_type order by t.id',
+   false),
+  (203, 2, 'VIP client orders', 'Orders placed by VIP clients.',
+   'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
+    where c.vip = true order by o.purchased, o.id',
+   true),
+  (204, 2, 'Sales totals by client', 'Order counts and total sales, including clients without orders.',
+   'select c.id, c.name, count(o.id) as order_count, coalesce(sum(o.amount), 0) as total_sales
+    from clients c left join orders o on o.client_id = c.id group by c.id, c.name order by c.name, c.id',
+   false),
+  (205, 2, 'Orders in date range', 'Orders purchased between the selected dates, inclusive.',
+   'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
+    where o.purchased between :from_date and :to_date order by o.purchased, o.id',
+   false)
+on conflict (id) do nothing;
+
+insert into query_parameter(query_id, query_scheduled, position, name, label, type, required,
+                            validation_pattern, max_length, minimum, maximum,option_values) values
+  (104, false, 1, 'minimum_balance', 'Minimum balance', 'NUMERIC', true, null, 20, 0, 1000000, null),
+  (105, false, 1, 'transaction_type', 'Transaction type (CREDIT or DEBIT)','STRING_SELECT_ONE_RADIO',true,null,null,null,null,'CREDIT,DEBIT'),
+  (205, false, 1, 'from_date', 'Purchased from', 'DATE', true, '^\d{4}-\d{2}-\d{2}$', 10, null, null, null),
+  (205, false, 2, 'to_date', 'Purchased through', 'DATE', true, '^\d{4}-\d{2}-\d{2}$', 10, null, null, null)
+on conflict (query_id, name) do nothing;
+
+select setval(pg_get_serial_sequence('saved_query', 'id'),
+              greatest((select max(id) from saved_query),
+                       (select last_value from saved_query_id_seq)));
+                       
+
+do $$
+declare
+  report record;
+  report_id bigint;
+begin
+
+  for report in
+    select * from (values
+      ('rd', 'Research project progress',
+       'Project leads, budgets, goal counts, task counts, effort and average task progress. Optionally filter by project status.',
+       $query$with goal_totals as (
+         select project_id, count(*) as goal_count from goals group by project_id
+       ), task_totals as (
+         select g.project_id, count(t.id) as task_count,
+           count(t.id) filter (where t.status = 'COMPLETED') as completed_tasks,
+           coalesce(sum(t.estimated_hours), 0) as estimated_hours,
+           round(avg(t.progress_percent), 1) as progress_percent
+         from goals g left join tasks t on t.goal_id = g.id group by g.project_id
+       )
+       select p.id as project_id, p.code, p.name as project, p.status,
+         a.name as project_lead, p.starts_on, p.ends_on, p.budget,
+         coalesce(g.goal_count, 0) as goal_count,
+         coalesce(t.task_count, 0) as task_count,
+         coalesce(t.completed_tasks, 0) as completed_tasks,
+         coalesce(t.estimated_hours, 0) as estimated_hours,
+         coalesce(t.progress_percent, 0) as progress_percent
+       from projects p join assignees a on a.id = p.lead_assignee_id
+       left join goal_totals g on g.project_id = p.id
+       left join task_totals t on t.project_id = p.id
+       where cast(:project_status as text) is null or p.status = cast(:project_status as text)
+       order by p.code, p.id$query$,
+       '[{"name":"project_status","label":"Project status (optional)","type":"STRING","required":false,"pattern":"^(PLANNED|ACTIVE|ON_HOLD|COMPLETED)$","maxLength":20}]'::jsonb),
+      ('rd', 'Research goal timelines',
+       'Goals, owners and ordered timeline phases, including goals with no phases. Optionally filter by exact project code, such as RD-001.',
+       $query$select p.code as project_code, p.name as project,
+         g.id as goal_id, g.title as goal, g.status as goal_status,
+         owner.name as goal_owner, g.success_criteria, g.starts_on as goal_starts_on, g.due_on,
+         tl.id as timeline_id, tl.phase_order, tl.title as phase,
+         phase_owner.name as phase_owner, tl.starts_on as phase_starts_on, tl.ends_on as phase_ends_on
+       from projects p join goals g on g.project_id = p.id
+       join assignees owner on owner.id = g.owner_assignee_id
+       left join timelines tl on tl.goal_id = g.id
+       left join assignees phase_owner on phase_owner.id = tl.assignee_id
+       where cast(:project_code as text) is null or p.code = cast(:project_code as text)
+       order by p.code, g.starts_on, g.id, tl.phase_order, tl.id$query$,
+       '[{"name":"project_code","label":"Project code (optional)","type":"STRING","required":false,"maxLength":20}]'::jsonb),
+      ('rd', 'Research task backlog',
+       'Unfinished tasks due on or before the selected date, with their project, goal, phase, assignee, priority and remaining estimated hours.',
+       $query$select t.id as task_id, p.code as project_code, g.title as goal,
+         tl.title as phase, t.title as task, a.name as assignee,
+         t.status, t.priority, t.starts_on, t.due_on, t.estimated_hours, t.progress_percent,
+         round(t.estimated_hours * (100 - t.progress_percent) / 100, 1) as remaining_hours
+       from tasks t join goals g on g.id = t.goal_id
+       join projects p on p.id = g.project_id
+       join timelines tl on tl.id = t.timeline_id and tl.goal_id = t.goal_id
+       join assignees a on a.id = t.assignee_id
+       where t.status <> 'COMPLETED' and t.due_on <= cast(:due_through as date)
+         and (cast(:task_status as text) is null or t.status = cast(:task_status as text))
+       order by t.due_on, p.code, t.id$query$,
+       '[{"name":"due_through","label":"Due on or before","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"task_status","label":"Task status (optional)","type":"STRING","required":false,"pattern":"^(PLANNED|IN_PROGRESS|BLOCKED)$","maxLength":20}]'::jsonb),
+      ('rd', 'Research assignee workload',
+       'All researchers, including those without tasks, with capacity, task counts and remaining estimated effort. Remaining hours are backlog, not weekly utilization.',
+       $query$select a.id as assignee_id, a.name, a.specialty, a.active, a.weekly_capacity_hours,
+         count(t.id) as task_count,
+         count(t.id) filter (where t.status = 'COMPLETED') as completed_tasks,
+         count(t.id) filter (where t.status <> 'COMPLETED') as open_tasks,
+         count(t.id) filter (where t.status = 'BLOCKED') as blocked_tasks,
+         round(coalesce(sum(t.estimated_hours * (100 - t.progress_percent) / 100), 0), 1) as remaining_hours
+       from assignees a left join tasks t on t.assignee_id = a.id
+       group by a.id, a.name, a.specialty, a.active, a.weekly_capacity_hours
+       order by remaining_hours desc, a.name, a.id$query$,
+       '[]'::jsonb),
+      ('bakery', 'Bakery operating summary',
+       'Every bakery with separate baker, product and order counts, open orders and completed-order value. Totals use historical item prices without multiplying orders by their lines.',
+       $query$with baker_totals as (
+         select bakery_id, count(*) as baker_count from bakers group by bakery_id
+       ), product_totals as (
+         select bakery_id, count(*) as product_count from baking_products group by bakery_id
+       ), order_values as (
+         select order_id, sum(line_total) as order_total from baking_order_items group by order_id
+       ), order_totals as (
+         select o.bakery_id, count(o.id) as order_count,
+           count(o.id) filter (where o.status not in ('COMPLETED', 'CANCELLED')) as open_orders,
+           coalesce(sum(v.order_total) filter (where o.status = 'COMPLETED'), 0) as completed_order_value
+         from baking_orders o left join order_values v on v.order_id = o.id group by o.bakery_id
+       )
+       select b.id as bakery_id, b.code, b.name as bakery, b.city, b.active,
+         coalesce(k.baker_count, 0) as baker_count, coalesce(p.product_count, 0) as product_count,
+         coalesce(o.order_count, 0) as order_count, coalesce(o.open_orders, 0) as open_orders,
+         coalesce(o.completed_order_value, 0) as completed_order_value
+       from bakeries b left join baker_totals k on k.bakery_id = b.id
+       left join product_totals p on p.bakery_id = b.id
+       left join order_totals o on o.bakery_id = b.id
+       order by b.name, b.id$query$,
+       '[]'::jsonb),
+      ('bakery', 'Baker order workload',
+       'Bakers and their outstanding order counts, nearest deadlines and order values. Completed and cancelled orders are excluded; bakers with no open orders remain visible.',
+       $query$with order_values as (
+         select order_id, sum(line_total) as order_total from baking_order_items group by order_id
+       )
+       select k.id as baker_id, k.name as baker, b.name as bakery, k.specialty, k.active,
+         count(o.id) as open_orders, min(o.required_by) as next_deadline,
+         coalesce(sum(v.order_total), 0) as open_order_value
+       from bakers k join bakeries b on b.id = k.bakery_id
+       left join baking_orders o on o.assigned_baker_id = k.id and o.bakery_id = k.bakery_id
+         and o.status not in ('COMPLETED', 'CANCELLED')
+       left join order_values v on v.order_id = o.id
+       where cast(:bakery_id as numeric) is null or b.id = cast(:bakery_id as numeric)
+       group by k.id, k.name, b.name, k.specialty, k.active
+       order by open_orders desc, k.name, k.id$query$,
+       '[{"name":"bakery_id","label":"Bakery ID (optional)","type":"NUMERIC","required":false,"pattern":"^[1-9][0-9]{0,8}$","maxLength":9,"minimum":1,"maximum":999999999}]'::jsonb),
+      ('bakery', 'Baking product catalog',
+       'Active products at active bakeries, including their lead baker, price, weight and baking time. Optionally filter by category.',
+       $query$select p.id as product_id, p.sku, p.name as product, p.category,
+         b.name as bakery, b.city, k.name as lead_baker,
+         p.unit_price, p.weight_grams, p.baking_minutes
+       from baking_products p join bakeries b on b.id = p.bakery_id
+       join bakers k on k.id = p.lead_baker_id and k.bakery_id = p.bakery_id
+       where p.active and b.active
+         and (cast(:category as text) is null or p.category = cast(:category as text))
+       order by b.name, p.category, p.name, p.id$query$,
+       '[{"name":"category","label":"Product category (optional)","type":"STRING","required":false,"pattern":"^(BREAD|PASTRY|CAKE|COOKIE|BREAKFAST)$","maxLength":20}]'::jsonb),
+      ('bakery', 'Baking orders by date',
+       'Orders placed within an inclusive UTC date range, optionally filtered by bakery and status. Includes historical order totals and assigned bakers.',
+       $query$with order_values as (
+         select order_id, sum(line_total) as order_total from baking_order_items group by order_id
+       )
+       select o.id as order_id, o.order_number, b.name as bakery, o.customer_name,
+         k.name as assigned_baker, o.status, o.ordered_at, o.required_by, o.completed_at,
+         coalesce(v.order_total, 0) as order_total
+       from baking_orders o join bakeries b on b.id = o.bakery_id
+       join bakers k on k.id = o.assigned_baker_id and k.bakery_id = o.bakery_id
+       left join order_values v on v.order_id = o.id
+       where o.ordered_at >= (cast(cast(:from_date as date) as timestamp) at time zone 'UTC')
+         and o.ordered_at < (cast(cast(:to_date as date) + 1 as timestamp) at time zone 'UTC')
+         and (cast(:bakery_id as numeric) is null or o.bakery_id = cast(:bakery_id as numeric))
+         and (cast(:order_status as text) is null or o.status = cast(:order_status as text))
+       order by o.ordered_at, o.id$query$,
+       '[{"name":"from_date","label":"Placed from (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"to_date","label":"Placed through (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"bakery_id","label":"Bakery ID (optional)","type":"NUMERIC","required":false,"pattern":"^[1-9][0-9]{0,8}$","maxLength":9,"minimum":1,"maximum":999999999},{"name":"order_status","label":"Order status (optional)","type":"STRING","required":false,"pattern":"^(RECEIVED|CONFIRMED|BAKING|READY|COMPLETED|CANCELLED)$","maxLength":20}]'::jsonb),
+      ('bakery', 'Baking order details',
+       'Individual order lines, products, quantities, historical prices and line totals. Leave the order number blank to list all lines.',
+       $query$select o.id as order_id, o.order_number, b.name as bakery, o.customer_name,
+         o.status, o.required_by, p.sku, p.name as product, p.category,
+         i.quantity, i.unit_price, i.line_total
+       from baking_order_items i
+       join baking_orders o on o.id = i.order_id and o.bakery_id = i.bakery_id
+       join bakeries b on b.id = i.bakery_id
+       join baking_products p on p.id = i.product_id and p.bakery_id = i.bakery_id
+       where cast(:order_number as text) is null or o.order_number = cast(:order_number as text)
+       order by o.id, i.id$query$,
+       '[{"name":"order_number","label":"Order number (optional)","type":"STRING","required":false,"maxLength":30}]'::jsonb),
+      ('bakery', 'Baking product sales',
+       'Units sold, completed-order counts and historical revenue by product. Includes products without completed sales; cancelled and unfinished orders are excluded.',
+       $query$with sales as (
+         select i.product_id, count(distinct o.id) as completed_orders,
+           sum(i.quantity) as units_sold, sum(i.line_total) as revenue
+         from baking_order_items i
+         join baking_orders o on o.id = i.order_id and o.bakery_id = i.bakery_id
+         where o.status = 'COMPLETED' group by i.product_id
+       )
+       select p.id as product_id, p.sku, p.name as product, p.category, b.name as bakery,
+         coalesce(s.completed_orders, 0) as completed_orders,
+         coalesce(s.units_sold, 0) as units_sold, coalesce(s.revenue, 0) as revenue
+       from baking_products p join bakeries b on b.id = p.bakery_id
+       left join sales s on s.product_id = p.id
+       where cast(:category as text) is null or p.category = cast(:category as text)
+       order by revenue desc, b.name, p.name, p.id$query$,
+       '[{"name":"category","label":"Product category (optional)","type":"STRING","required":false,"pattern":"^(BREAD|PASTRY|CAKE|COOKIE|BREAKFAST)$","maxLength":20}]'::jsonb),
+      ('bakery', 'Baking daily revenue',
+       'Completed-order counts and historical revenue by bakery and UTC completion date within an inclusive date range. Cancelled and unfinished orders are excluded.',
+       $query$with order_values as (
+         select order_id, sum(line_total) as order_total from baking_order_items group by order_id
+       )
+       select cast(o.completed_at at time zone 'UTC' as date) as completion_date,
+         b.id as bakery_id, b.name as bakery, count(o.id) as completed_orders,
+         coalesce(sum(v.order_total), 0) as revenue
+       from baking_orders o join bakeries b on b.id = o.bakery_id
+       left join order_values v on v.order_id = o.id
+       where o.status = 'COMPLETED'
+         and o.completed_at >= (cast(cast(:from_date as date) as timestamp) at time zone 'UTC')
+         and o.completed_at < (cast(cast(:to_date as date) + 1 as timestamp) at time zone 'UTC')
+       group by cast(o.completed_at at time zone 'UTC' as date), b.id, b.name
+       order by completion_date, b.name, b.id$query$,
+       '[{"name":"from_date","label":"Completed from (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"to_date","label":"Completed through (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10}]'::jsonb)
+    ) as definitions(config_code, title, description, sql_text, parameters)
+  loop
+    insert into saved_query (database_id, title, description, sql_text, scheduled, preview_limit)
+    select d.id, report.title, report.description, report.sql_text, false, 1000
+    from query_database d
+    where d.config_code = report.config_code
+      and not exists (select 1 from saved_query q where q.database_id = d.id and q.title = report.title)
+    returning id into report_id;
+
+    -- Only newly inserted reports receive parameters. Reruns must not reset admin edits.
+    if report_id is not null then
+      insert into query_parameter (query_id, query_scheduled, position, name, label, type, required,
+                                   validation_pattern, max_length, minimum, maximum)
+      select report_id, false, ordinal::int, p->>'name', p->>'label', p->>'type',
+        (p->>'required')::boolean, p->>'pattern', (p->>'maxLength')::int,
+        (p->>'minimum')::numeric, (p->>'maximum')::numeric
+      from jsonb_array_elements(report.parameters) with ordinality as parameters(p, ordinal);
+    end if;
+  end loop;
+end;
+$$;
+  
+update saved_query
+set schedule_options = '{
+      "dayOfMonth": {"mode": "ALL"},
+      "hour": {"mode": "VALUES", "values": [8]},
+      "minute": {"mode": "VALUES", "values": [0]},
+      "weekday": {"mode": "ALL"},
+      "month": {"mode": "ALL"}
+    }'::jsonb,
+    cron_schedule = '0 0 8 * * ?'
+where scheduled
+  and schedule_options is null
+  and (cron_schedule is null or cron_schedule ~ '^[[:space:]]*$');
+
+update saved_query
+set schedule_options = '{"hour": {"to": null, "from": null, "mode": "VALUES", "every": null, "values": [18, 22], "lastDay": false}, "month": {"to": null, "from": null, "mode": "VALUES", "every": null, "values": [3, 6, 9, 12], "lastDay": false}, "minute": {"to": null, "from": null, "mode": "VALUES", "every": null, "values": [0], "lastDay": false}, "weekday": {"to": null, "from": null, "mode": "ALL", "every": null, "values": [], "lastDay": false}, "dayOfMonth": {"to": null, "from": null, "mode": "VALUES", "every": null, "values": [], "lastDay": true}}'::jsonb,
+    cron_schedule = '0 0 18,22 L 3,6,9,12 ?'
+where scheduled
+  and id in (103, 203);
+  
+update query_database set enabled = false
+where enabled and (trim(url) = '' or trim(username) = '' or trim(driver_location) = '');
+
+insert into query_access(user_id, query_id) values
+  (1, 101),
+  (1, 102),
+  (1, 103),
+  (1, 104),
+  (1, 105),
+  (1, 201),
+  (1, 202),
+  (1, 203),
+  (1, 204),
+  (1, 205),
+  (1, 206),
+  (1, 207),
+  (1, 208),
+  (1, 209),
+  (1, 210),
+  (1, 211),
+  (1, 212),
+  (1, 213),
+  (1, 214),
+  (1, 215),
+  (1, 216);
+insert into query_access(user_id, query_id) values
+  (5, 101),
+  (5, 102),
+  (5, 103),
+  (5, 104),
+  (5, 105);
+insert into query_access(user_id, query_id) values
+  (6, 201),
+  (6, 202),
+  (6, 203),
+  (6, 204),
+  (6, 205);
+insert into query_access(user_id, query_id) values
+  (8, 210),
+  (8, 211),
+  (8, 212),
+  (8, 213),
+  (8, 214),
+  (8, 215),
+  (8, 216),
+  (8, 206),
+  (8, 207);
+
+update query_database 
+set enabled = true,
+    url = 'jdbc:postgresql://192.168.56.200:5418/accounting',
+    driver_location = 'postgresql-42.7.15.jar',
+    driver_class = 'org.postgresql.Driver',
+    username = 'user2',
+    password = 'pass2'
+where id = 1;
+
+update query_database 
+set enabled = true,
+    url = 'jdbc:postgresql://192.168.56.200:5418/sales',
+    driver_location = 'postgresql-42.7.15.jar',
+    driver_class = 'org.postgresql.Driver',
+    username = 'user3',
+    password = 'pass3'
+where id = 2;
+
+update query_database 
+set enabled = true,
+    url = 'jdbc:postgresql://192.168.56.200:5418/rd',
+    driver_location = 'postgresql-42.7.15.jar',
+    driver_class = 'org.postgresql.Driver',
+    username = 'user4',
+    password = 'pass4'
+where id = 3;
+
+update query_database 
+set enabled = true,
+    url = 'jdbc:postgresql://192.168.56.200:5418/baking',
+    driver_location = 'postgresql-42.7.15.jar',
+    driver_class = 'org.postgresql.Driver',
+    username = 'user5',
+    password = 'pass5'
+where id = 4;
+    
+with palette as (
+    select array_agg(id order by id) as ids
+    from twenty_twenty.color
+)
+update twenty_twenty.saved_query as q
+set color_id = p.ids[
+    1 + (
+        (hashtextextended(q.id::text, 42) & 9223372036854775807)
+        % cardinality(p.ids)
+    )::integer
+]
+from palette as p
+where cardinality(p.ids) > 0;
+   
+  
+  
+    

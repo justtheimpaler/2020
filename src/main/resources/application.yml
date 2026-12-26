@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: 20-20
+  datasource:
+    url: ${PRIMARY_DB_URL:jdbc:postgresql://192.168.56.200:5418/data}
+    username: ${PRIMARY_DB_USERNAME:user1}
+    password: ${PRIMARY_DB_PASSWORD:pass1}
+    hikari:
+      schema: twenty_twenty
+      maximum-pool-size: 8
+      connection-timeout: 5000
+      data-source-properties:
+        connectTimeout: 5
+        socketTimeout: 35
+  sql:
+    init:
+      mode: never
+  web:
+    error:
+      include-message: always
+      include-stacktrace: never
+
+server:
+  port: ${PORT:8080}
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${SESSION_COOKIE_SECURE:false}
+
+app:
+  max-rows: 10000
+  timeout-seconds: 30
+  bootstrap-username: ${BOOTSTRAP_USERNAME:demo}
+  bootstrap-password: ${BOOTSTRAP_PASSWORD:}
+  email-from: ${EMAIL_FROM:reports@example.com}
+  email-database:
+    url: ${EMAIL_DB_URL:jdbc:postgresql://192.168.56.200:5418/email}
+    username: ${EMAIL_DB_USERNAME:emailuser1}
+    password: ${EMAIL_DB_PASSWORD:emailpass1}

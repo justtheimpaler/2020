@@ -1,0 +1,222 @@
+<header class="topbar">
+  <a class="brand" href="/" aria-label="20/20 home">20<span>/</span>20</a>
+  <span class="tagline">Interactive Queries &amp; Scheduled Reporting</span>
+  @if (appBadge().trim()) { <span class="header-badge">{{ appBadge().trim() }}</span> }
+  @if (user(); as currentUser) {
+    <div class="account"><span>{{ currentUser.username }}</span><button class="secondary" (click)="logout()" [disabled]="busy()">Sign out</button></div>
+  }
+</header>
+
+<main>
+  @if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
+  @if (message()) { <div class="notice success" role="status">{{ message() }}</div> }
+
+  @if (initializing()) {
+    <p class="empty" role="status">Loading 20/20…</p>
+  } @else if (!user()) {
+    <section class="login-panel">
+      <p class="eyebrow">WELCOME TO 20/20</p>
+      <h1>Your queries.<br>Your perspective.</h1>
+      <p class="muted">Sign in to access your database reports.</p>
+      <form [formGroup]="loginForm" (ngSubmit)="login()">
+        <label for="username">Username</label>
+        <input #usernameInput id="username" formControlName="username" autocomplete="username" required maxlength="100" autofocus>
+        <label for="password">Password</label>
+        <input id="password" type="password" formControlName="password" autocomplete="current-password" required maxlength="200">
+        <button type="submit" class="primary wide" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
+      </form>
+    </section>
+  } @else {
+    @if (canManage()) {
+      <nav class="admin-navigation" aria-label="Application sections">
+        <button type="button" [class.primary]="screen() === 'library'" [attr.aria-current]="screen() === 'library' ? 'page' : null" (click)="navigate('library')" [disabled]="busy()">Query Library</button>
+        <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">User access</button>
+        <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Manage queries</button>
+        @if (user()?.admin) {
+          <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
+          <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
+        }
+      </nav>
+    }
+    @if (user()?.admin && screen() === 'users') {
+      <app-users [currentUsername]="user()!.username" (usersChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
+    } @else if (user()?.admin && screen() === 'databases') {
+      <app-databases (databasesChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
+    } @else if (canManage() && (screen() === 'access' || screen() === 'create')) {
+      <app-admin [mode]="screen() === 'access' ? 'access' : 'create'" (catalogChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
+    } @else {
+    <div class="page-heading"><h1>Query Library</h1><span class="muted"></span></div>
+    <div class="library-toolbar">
+    <div class="query-search" role="search" aria-label="Query library">
+      <label for="query-search">Search queries</label>
+      <div class="search-controls">
+        <input #querySearch id="query-search" type="search" placeholder="Search by title or description"
+          autocomplete="off" [value]="searchTerm()" (input)="searchTerm.set(querySearch.value)">
+        <button type="button" class="secondary reset-search" aria-label="Reset query search" title="Reset query search"
+          [disabled]="!searchTerm()" (click)="searchTerm.set(''); querySearch.focus()">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+      <button class="secondary" (click)="refresh()" [disabled]="busy()">Refresh</button>
+    </div>
+    @if (busy() && !runningQuery()) { <p role="status" class="muted">Working…</p> }
+    @for (group of filteredGroups(); track group.id) {
+      <section class="database-group" [attr.aria-labelledby]="'database-' + group.id">
+        <div class="group-heading database-heading"
+          [style.--database-foreground]="group.foregroundColor?.trim() || '#17243f'"
+          [style.--database-background]="group.backgroundColor?.trim() || '#e8eef8'"
+          [style.--database-accent]="group.accentColor?.trim() || '#315fe5'">
+          <h2 [id]="'database-' + group.id">{{ group.title }}</h2><span class="count">{{ group.queries.length }} {{ group.queries.length === 1 ? 'query' : 'queries' }}</span>
+        </div>
+        <div class="query-grid">
+          @for (query of group.queries; track query.id) {
+            @let runningAction = runningQuery()?.id === query.id ? runningQuery()?.action : null;
+            <article class="query-card">
+              <div class="card-heading">
+                <h3><svg class="query-icon" [style.color]="query.queryColor || '#315fe5'" viewBox="0 0 24 24" width="20" height="20"
+                  fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true" focusable="false"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>{{ query.title }}</h3>
+                @if (query.scheduled || query.parameters.length > 0) {
+                  <span class="badge" [class.badge--parameters]="!query.scheduled">{{ query.scheduled ? 'Scheduled' : 'Parameters' }}</span>
+                }
+              </div>
+              <p>{{ query.description }}</p>
+              @if (query.scheduled) {
+                <p class="muted query-schedule">
+                  <svg class="action-icon schedule-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+                  </svg>
+                  <strong>Email schedule:</strong>
+                  {{ query.schedule ? scheduleDescription(query.schedule) : query.cronSchedule?.trim() ? cronDescription(query.cronSchedule!) : 'No schedule configured' }}.
+                  Times use the server's configured scheduling time zone.
+                </p>
+              }
+              <div class="actions">
+                <div class="query-action preview-action">
+                  <button type="button" (click)="choose(query, 'preview')" [disabled]="busy()">
+                    <svg class="action-icon action-icon--preview" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
+                    </svg>
+                    <span>Preview</span>
+                  </button>
+                  @if (runningAction === 'preview') {
+                    <span class="notice success query-running preview-location" role="status">Running preview… Results will open in a preview overlay.</span>
+                  } @else if (result() && resultQueryId() === query.id) {
+                    <span class="notice success preview-location" role="status">Preview ready in the overlay.</span>
+                  }
+                </div>
+                <div class="query-action">
+                  <button type="button" (click)="choose(query, 'csv')" [disabled]="busy()">
+                    <svg class="action-icon action-icon--csv" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M14 3H5v18h14V8l-5-5ZM14 3v5h5M10 11v6m-3-3 3 3 3-3" />
+                    </svg>
+                    <span>CSV</span>
+                  </button>
+                  @if (runningAction === 'csv') {
+                    <span class="notice success query-running" role="status">Running query… Preparing CSV download.</span>
+                  }
+                </div>
+                <div class="query-action">
+                  <button type="button" (click)="choose(query, 'xlsx')" [disabled]="busy()">
+                    <svg class="action-icon action-icon--xlsx" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M3 15h18M9 3v18" />
+                    </svg>
+                    <span>XLSX</span>
+                  </button>
+                  @if (runningAction === 'xlsx') {
+                    <span class="notice success query-running" role="status">Running query… Preparing XLSX download.</span>
+                  }
+                </div>
+                @if (query.scheduled) {
+                  <div class="query-action">
+                    <button type="button" (click)="choose(query, 'email')" [disabled]="busy()">
+                      <svg class="action-icon action-icon--email" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <path d="M3 5h18v14H3zM3 5l9 7 9-7" />
+                      </svg>
+                      <span>Run now</span>
+                    </button>
+                    @if (runningAction === 'email') {
+                      <span class="notice success query-running" role="status">Running query… Preparing email.</span>
+                    }
+                  </div>
+                }
+              </div>
+            </article>
+          }
+        </div>
+      </section>
+    } @empty {
+      <div class="empty" role="status">
+        @if (groups().length) {
+          No queries match your search. Try another title or description, or reset the filter.
+        } @else {
+          No queries have been assigned to your account. Contact an administrator.
+        }
+      </div>
+    }
+
+    @if (result(); as preview) {
+      <div class="modal-backdrop preview-backdrop" (click)="closePreview()">
+      <section #previewPanel id="query-preview" class="results" role="dialog" aria-modal="true" tabindex="-1"
+        aria-labelledby="preview-label preview-title" (click)="$event.stopPropagation()" (keydown)="previewKeydown($event)">
+        <div class="results-heading">
+          <div class="results-title">
+            <p class="eyebrow" id="preview-label">Query preview</p>
+            <h2 id="preview-title">{{ resultTitle() }}</h2>
+          </div>
+          <span class="count">{{ preview.rows.length }} {{ preview.rows.length === 1 ? 'row' : 'rows' }}</span>
+          <button type="button" class="secondary copy-preview-button" aria-label="Copy preview data"
+            title="Copy headers and rows as tab-separated text" (click)="copyPreview()">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+            </svg>
+          </button>
+          <button type="button" class="secondary" (click)="closePreview()">Close preview</button>
+        </div>
+        <div class="results-body">
+          @if (copyStatus()) { <p class="notice success" role="status">{{ copyStatus() }}</p> }
+          @if (preview.truncated) { <p class="notice warning">Preview limit reached. More rows may be available through export.</p> }
+          <div class="table-scroll"><table><thead><tr>@for (column of preview.columns; track $index) { <th scope="col">{{ column }}</th> }</tr></thead>
+            <tbody>@for (row of preview.rows; track $index) { <tr>@for (cell of row; track $index) { <td>{{ cell === null ? '—' : cell }}</td> }</tr> }</tbody>
+          </table></div>
+          @if (!preview.rows.length) { <p class="empty">The query returned no rows.</p> }
+        </div>
+      </section>
+      </div>
+    }
+    }
+  }
+</main>
+
+<footer class="app-footer">20/20 · Version {{ version }}</footer>
+
+@if (selected(); as selection) {
+  @if (!selection.query.scheduled && selection.query.parameters.length > 0) {
+    <div class="modal-backdrop">
+      <section class="parameter-panel" role="dialog" aria-modal="true" aria-labelledby="parameter-title" (keydown.escape)="cancel()">
+        <p class="eyebrow">{{ selection.action }} · QUERY PARAMETERS</p>
+        <h2 id="parameter-title">{{ selection.query.title }}</h2>
+        <p class="muted">Enter the parameters below. Values will be validated before the query runs.</p>
+        @if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
+        <form [formGroup]="parameterForm" (ngSubmit)="run()">
+          @for (parameter of selection.query.parameters; track parameter.id) {
+            <app-parameter-input [parameter]="parameter" [control]="parameterForm.controls[parameter.name]"
+              [error]="parameterError(parameter.name)" [disabled]="busy()" />
+          }
+          @if (runningQuery()) { <p class="notice success parameter-running" role="status">Running query… Please wait.</p> }
+          <div class="dialog-actions"><button type="button" class="secondary" (click)="cancel()" [disabled]="busy()">Cancel</button><button class="primary" type="submit" [disabled]="busy()">{{ busy() ? 'Running…' : 'Run' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
+}

@@ -1,0 +1,128 @@
+import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { firstValueFrom, forkJoin } from 'rxjs';
+
+export interface ManagedDatabase {
+  id: number; title: string; configCode: string; url: string; username: string;
+  driverLocation: string; driverClass: string; enabled: boolean;
+}
+
+@Component({ selector: 'app-databases', imports: [ReactiveFormsModule], templateUrl: './databases.html' })
+export class Databases implements OnInit {
+  private readonly http = inject(HttpClient);
+  readonly sessionExpired = output<void>();
+  readonly databasesChanged = output<void>();
+  readonly databases = signal<ManagedDatabase[]>([]);
+  readonly driverLocations = signal<string[]>([]);
+  readonly selected = signal<ManagedDatabase | null>(null);
+  readonly loaded = signal(false);
+  readonly busy = signal(false);
+  readonly enabling = signal(false);
+  readonly error = signal('');
+  readonly message = signal('');
+  readonly validationErrors = signal<[string, string][]>([]);
+  readonly form = new FormGroup({
+    title: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] }),
+    configCode: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^[a-z][a-z0-9-]{0,99}$/)] }),
+    url: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^jdbc:.+/), Validators.maxLength(4000)] }),
+    username: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(200)] }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(4096)] }),
+    clearPassword: new FormControl(false, { nonNullable: true }),
+    driverClass: new FormControl('', { nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(300), Validators.pattern(/^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$/)] }),
+    driverLocation: new FormControl('', { nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(4000),
+        Validators.pattern(/^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[^/\\:?#\x00-\x1f\x7f]+(?:\/[^/\\:?#\x00-\x1f\x7f]+)*\.jar$/),
+        control => !control.value || this.driverLocations().includes(control.value) ? null : { unavailable: true }] })
+  });
+
+  ngOnInit(): void { void this.load(); }
+
+  async load(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.loaded.set(false);
+    this.clearMessages();
+    try {
+      const { databases, drivers } = await firstValueFrom(forkJoin({
+        databases: this.http.get<ManagedDatabase[]>('/api/admin/databases'),
+        drivers: this.http.get<string[]>('/api/admin/databases/drivers')
+      }));
+      this.databases.set(databases);
+      this.driverLocations.set(drivers);
+      this.form.controls.driverLocation.updateValueAndValidity();
+      this.loaded.set(true);
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  selectDatabase(id: number): void {
+    if (this.busy()) return;
+    this.clearMessages();
+    const database = this.databases().find(item => item.id === id) ?? null;
+    this.selected.set(database);
+    this.resetForm(database);
+  }
+
+  async save(): Promise<void> {
+    if (this.busy() || !this.loaded()) return;
+    this.clearMessages();
+    this.form.markAllAsTouched();
+    if (this.form.invalid) { this.error.set('Enter a title, unique database code, JDBC URL, username, and JDBC driver class, and select an available driver JAR.'); return; }
+    const editing = this.selected();
+    const { clearPassword, ...fields } = this.form.getRawValue();
+    const body = { ...fields, password: clearPassword ? '' : (fields.password || (editing ? null : '')) };
+    this.busy.set(true);
+    try {
+      const saved = await firstValueFrom(editing
+        ? this.http.put<ManagedDatabase>(`/api/admin/databases/${editing.id}`, body)
+        : this.http.post<ManagedDatabase>('/api/admin/databases', body));
+      this.databases.update(items => [...items.filter(item => item.id !== saved.id), saved]
+        .sort((left, right) => left.title.localeCompare(right.title)));
+      this.selected.set(saved);
+      this.resetForm(saved);
+      this.message.set(editing ? 'Database updated.' : 'Database created disabled. Enable it when its driver and connection details are ready.');
+      this.databasesChanged.emit();
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  async setEnabled(enabled: boolean): Promise<void> {
+    const database = this.selected();
+    if (!database || this.busy()) return;
+    this.clearMessages();
+    this.busy.set(true);
+    this.enabling.set(enabled);
+    try {
+      await firstValueFrom(this.http.put<void>(`/api/admin/databases/${database.id}/enabled`, { enabled }));
+      const updated = { ...database, enabled };
+      this.selected.set(updated);
+      this.databases.update(items => items.map(item => item.id === database.id ? updated : item));
+      this.message.set(enabled ? 'Database enabled.' : 'Database disabled. Interactive and scheduled queries are blocked.');
+      this.databasesChanged.emit();
+    } catch (error) { this.showError(error); }
+    finally {
+      this.enabling.set(false);
+      this.busy.set(false);
+    }
+  }
+
+  private resetForm(database: ManagedDatabase | null): void {
+    this.form.reset({ title: database?.title ?? '', configCode: database?.configCode ?? '',
+      url: database?.url ?? '', username: database?.username ?? '', password: '', clearPassword: false,
+      driverLocation: database?.driverLocation ?? '',
+      driverClass: database?.driverClass ?? '' });
+  }
+
+  private clearMessages(): void { this.error.set(''); this.message.set(''); this.validationErrors.set([]); }
+
+  private showError(error: unknown): void {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 401) { this.form.controls.password.reset(); this.sessionExpired.emit(); return; }
+      this.validationErrors.set(Object.entries(error.error?.errors ?? {}));
+      this.error.set(error.error?.message ?? error.error?.detail ?? (error.status === 403
+        ? 'Only administrators can manage databases.' : 'Unable to load or save databases. Please try again.'));
+    } else { this.error.set('Unable to complete the request. Please try again.'); }
+  }
+}

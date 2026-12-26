@@ -1,0 +1,91 @@
+package app.twentytwenty;
+
+import java.io.IOException;
+import java.security.Principal;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+@RestController
+public class SsoLoginController {
+  private static final Logger log = LoggerFactory.getLogger(SsoLoginController.class);
+
+  private final JdbcTemplate jdbc;
+  private final AdministrationAccess access;
+  private final HttpSessionSecurityContextRepository repository;
+
+  private record Target(long id, String username, String passwordHash, boolean admin, boolean maintainer,
+      long securityVersion) {
+  }
+
+  public SsoLoginController(JdbcTemplate jdbc, HttpSessionSecurityContextRepository repository) {
+    this.jdbc = jdbc;
+    this.access = new AdministrationAccess(jdbc);
+    this.repository = repository;
+  }
+
+  @GetMapping("/ssologin")
+  public void login(@RequestParam String username, Principal actor, HttpServletRequest request,
+      HttpServletResponse response) throws IOException {
+    log.info("*** SSO 1 - Login attempt for user {}", username);
+//    access.requireAdmin(actor);
+
+    // --- VERIFY SAML TOKEN HERE ---
+
+    // --- VERIFY SAML TOKEN HERE ---
+
+    log.info("*** SSO 2");
+    var values = jdbc.queryForList("select value from property where name = ?", String.class, "SSO_ENABLED");
+    boolean ssoEnabled = !values.isEmpty() && values.getFirst() != null
+        && "true".equalsIgnoreCase(values.getFirst().trim());
+    log.info("*** SSO 2.5 - ssoEnabled = {}", ssoEnabled);
+    if (!ssoEnabled)
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    log.info("*** SSO 3");
+
+    var targets = jdbc.query("""
+        select id, username, password_hash, admin, maintainer, security_version
+        from app_user where username = ? and enabled
+        """, (rs, row) -> new Target(rs.getLong("id"), rs.getString("username"), rs.getString("password_hash"),
+        rs.getBoolean("admin"), rs.getBoolean("maintainer"), rs.getLong("security_version")), username);
+    if (targets.isEmpty())
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Enabled user not found");
+    log.info("*** SSO 4");
+
+    var target = targets.getFirst();
+    String[] roles = target.admin() ? new String[] { "USER", "MAINTAINER", "ADMIN" }
+        : target.maintainer() ? new String[] { "USER", "MAINTAINER" } : new String[] { "USER" };
+    var details = User.withUsername(target.username()).password(target.passwordHash()).roles(roles).build();
+    var principal = new SecurityConfiguration.AccountUser(details, target.id(), target.securityVersion());
+    var authenticated = org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+        .authenticated(principal, null, principal.getAuthorities());
+
+    log.info("*** SSO 5");
+    if (request.getSession(false) != null)
+      request.changeSessionId();
+    else
+      request.getSession(true);
+    log.info("*** SSO 6");
+    var context = SecurityContextHolder.createEmptyContext();
+    context.setAuthentication(authenticated);
+    SecurityContextHolder.setContext(context);
+    repository.saveContext(context, request, response);
+    CookieCsrfTokenRepository.withHttpOnlyFalse().saveToken(null, request, response);
+
+//    log.warn("Administrator {} started impersonation as {}", actor.getName(), target.username());
+    response.sendRedirect("/");
+  }
+}

@@ -1,0 +1,381 @@
+import { Component, ElementRef, OnInit, PendingTasks, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
+import { version } from '../../package.json';
+import { Admin } from './admin';
+import { Users } from './users';
+import { Databases } from './databases';
+import { QuerySchedule, cronDescription, scheduleDescription } from './schedule';
+import { ParameterInput } from './parameter-input';
+import { ParameterType, parameterInputType, parameterValueValidator } from './parameters';
+
+export type Action = 'preview' | 'csv' | 'xlsx' | 'email';
+export interface Parameter {
+  id: number;
+  name: string;
+  label: string;
+  type: ParameterType;
+  required: boolean;
+  pattern: string | null;
+  maxLength: number | null;
+  minimum: number | null;
+  maximum: number | null;
+  optionValues?: string | null;
+}
+export interface QueryCard {
+  id: number;
+  title: string;
+  queryColor?: string;
+  description: string;
+  actions: Record<Action, boolean>;
+  scheduled: boolean;
+  cronSchedule: string | null;
+  schedule?: QuerySchedule | null;
+  parameters: Parameter[];
+}
+export interface DatabaseGroup {
+  id: number;
+  title: string;
+  queries: QueryCard[];
+  foregroundColor?: string | null;
+  backgroundColor?: string | null;
+  accentColor?: string | null;
+}
+export interface QueryResult { columns: string[]; rows: unknown[][]; truncated: boolean }
+interface User { username: string; admin?: boolean; maintainer?: boolean }
+
+@Component({
+  selector: 'app-root',
+  imports: [ReactiveFormsModule, Admin, Users, Databases, ParameterInput],
+  templateUrl: './app.html'
+})
+export class App implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly pendingTasks = inject(PendingTasks);
+  readonly version = version;
+  readonly scheduleDescription = scheduleDescription;
+  readonly cronDescription = cronDescription;
+  readonly appBadge = signal('');
+  readonly user = signal<User | null>(null);
+  readonly canManage = computed(() => !!(this.user()?.admin || this.user()?.maintainer));
+  readonly screen = signal<'library' | 'access' | 'create' | 'users' | 'databases'>('library');
+  private readonly usernameInput = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
+  private readonly previewPanel = viewChild<ElementRef<HTMLElement>>('previewPanel');
+  private previewTrigger: HTMLElement | null = null;
+  readonly groups = signal<DatabaseGroup[]>([]);
+  readonly searchTerm = signal('');
+  readonly filteredGroups = computed(() => {
+    const term = this.searchTerm().trim().toLowerCase();
+    if (!term) return this.groups();
+    return this.groups()
+      .map(group => ({
+        ...group,
+        queries: group.queries.filter(query =>
+          query.title.toLowerCase().includes(term) || query.description.toLowerCase().includes(term))
+      }))
+      .filter(group => group.queries.length > 0);
+  });
+  readonly busy = signal(false);
+  readonly initializing = signal(true);
+  readonly error = signal('');
+  readonly message = signal('');
+  readonly fieldErrors = signal<Record<string, string>>({});
+  readonly selected = signal<{ query: QueryCard; action: Action } | null>(null);
+  readonly runningQuery = signal<{ id: number; action: Action } | null>(null);
+  readonly result = signal<QueryResult | null>(null);
+  readonly resultTitle = signal('');
+  readonly resultQueryId = signal<number | null>(null);
+  readonly copyStatus = signal('');
+  readonly loginForm = new FormGroup({
+    username: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required] })
+  });
+  parameterForm = new FormGroup<Record<string, FormControl<string | boolean>>>({});
+
+  constructor() {
+    afterRenderEffect(() => this.usernameInput()?.nativeElement.focus());
+    afterRenderEffect(() => {
+      if (this.result()) this.previewPanel()?.nativeElement.focus();
+    });
+  }
+
+  async ngOnInit(): Promise<void> {
+    try {
+      try {
+        const config = await firstValueFrom(this.http.get<{ badge: string }>('/api/config/badge'));
+        this.appBadge.set(config.badge?.trim() ?? '');
+      } catch {
+        // The badge is optional; do not prevent sign-in if its configuration is unavailable.
+      }
+      await this.csrf();
+      this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));
+      await this.loadCatalog();
+    } catch (error) {
+      if (!(error instanceof HttpErrorResponse && error.status === 401)) await this.showError(error);
+    } finally {
+      this.initializing.set(false);
+    }
+  }
+
+  private csrf(): Promise<unknown> {
+    return firstValueFrom(this.http.get('/api/auth/csrf'));
+  }
+
+  async login(): Promise<void> {
+    if (this.loginForm.invalid || this.busy()) { this.loginForm.markAllAsTouched(); return; }
+    this.clearMessages();
+    this.busy.set(true);
+    try {
+      await this.csrf();
+      this.user.set(await firstValueFrom(this.http.post<User>('/api/auth/login', this.loginForm.getRawValue())));
+      this.loginForm.controls.password.reset();
+      await this.csrf(); // Authentication rotates the CSRF token.
+      await this.loadCatalog();
+    } catch (error) {
+      await this.showError(error);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async logout(): Promise<void> {
+    this.busy.set(true);
+    this.clearMessages();
+    try {
+      await firstValueFrom(this.http.post('/api/auth/logout', null));
+      this.resetSession();
+      await this.csrf();
+    } catch (error) {
+      await this.showError(error);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async loadCatalog(): Promise<void> {
+    this.groups.set(await firstValueFrom(this.http.get<DatabaseGroup[]>('/api/queries')));
+  }
+
+  async refresh(): Promise<void> {
+    this.busy.set(true);
+    this.clearMessages();
+    try { await this.loadCatalog(); }
+    catch (error) { await this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  async navigate(screen: 'library' | 'access' | 'create' | 'users' | 'databases'): Promise<void> {
+    if (this.busy() || (screen !== 'library' && !this.canManage())
+        || ((screen === 'users' || screen === 'databases') && !this.user()?.admin)) return;
+    this.selected.set(null);
+    this.result.set(null);
+    this.clearMessages();
+    this.screen.set(screen);
+    if (screen === 'library') await this.refresh();
+  }
+
+  adminSessionExpired(): void {
+    this.resetSession();
+    this.error.set('Your session expired. Please sign in again.');
+  }
+
+  choose(query: QueryCard, action: Action): void {
+    if (this.busy() || (action === 'email' && !query.scheduled)) return;
+    this.previewTrigger = action === 'preview' && document.activeElement instanceof HTMLElement
+      ? document.activeElement : null;
+    this.clearMessages();
+    this.copyStatus.set('');
+    this.result.set(null);
+    const controls: Record<string, FormControl<string | boolean>> = {};
+    for (const parameter of query.parameters) {
+      const validators = [parameterValueValidator(parameter.type, parameter.optionValues)];
+      if (parameter.required && parameter.type !== 'BOOLEAN') validators.push(Validators.required);
+      if (parameter.type !== 'BOOLEAN') validators.push(Validators.maxLength(parameter.maxLength ?? 4096));
+      if (parameter.type === 'NUMERIC') {
+        if (parameter.minimum !== null) validators.push(Validators.min(parameter.minimum));
+        if (parameter.maximum !== null) validators.push(Validators.max(parameter.maximum));
+      }
+      // Java regex rules are checked on the server, not reinterpreted as JavaScript regex.
+      controls[parameter.name] = new FormControl<string | boolean>(parameter.type === 'BOOLEAN' ? false : '', { nonNullable: true, validators });
+    }
+    this.parameterForm = new FormGroup(controls);
+    this.selected.set({ query, action });
+    if (query.scheduled || query.parameters.length === 0) void this.run();
+  }
+
+  cancel(): void { if (!this.busy()) { this.selected.set(null); this.clearMessages(); } }
+
+  closePreview(): void {
+    this.result.set(null);
+    this.copyStatus.set('');
+    this.previewTrigger?.focus();
+    this.previewTrigger = null;
+  }
+
+  async copyPreview(): Promise<void> {
+    const preview = this.result();
+    if (!preview) return;
+    this.copyStatus.set('');
+    const rows = [preview.columns, ...preview.rows];
+    const text = rows.map(row => row.map(value => this.tsvCell(value)).join('\t')).join('\r\n');
+    try {
+      const clipboard = navigator.clipboard;
+      if (clipboard?.write && typeof ClipboardItem !== 'undefined') {
+        try {
+          const item = new ClipboardItem({
+            'text/plain': new Blob([text], { type: 'text/plain' }),
+            'text/html': new Blob([this.previewHtml(preview)], { type: 'text/html' })
+          });
+          await clipboard.write([item]);
+          this.copyStatus.set('Preview data copied to the clipboard in tabular and HTML formats.');
+          return;
+        } catch {
+          if (!clipboard.writeText) throw new Error('Rich clipboard access is unavailable');
+          await clipboard.writeText(text);
+          this.copyStatus.set('Preview data copied as tab-separated text; rich HTML clipboard data is unavailable.');
+          return;
+        }
+      }
+      if (!clipboard?.writeText) throw new Error('Clipboard access is unavailable');
+      await clipboard.writeText(text);
+      this.copyStatus.set('Preview data copied as tab-separated text; rich HTML clipboard data is unavailable.');
+    } catch {
+      this.copyStatus.set('Unable to copy preview data. Check clipboard permissions and try again.');
+    }
+  }
+
+  private previewHtml(preview: QueryResult): string {
+    const header = preview.columns.map(column => `<th scope="col">${this.htmlCell(column)}</th>`).join('');
+    const rows = preview.rows.map(row => `<tr>${row.map(value => `<td>${this.htmlCell(value)}</td>`).join('')}</tr>`).join('');
+    return `<table><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  private htmlCell(value: unknown): string {
+    return this.cellText(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+  }
+
+  private tsvCell(value: unknown): string {
+    const text = this.cellText(value);
+    return /[\t\r\n"]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  }
+
+  private cellText(value: unknown): string { return value === null || value === undefined ? '—' : String(value); }
+
+  previewKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closePreview();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const panel = this.previewPanel()?.nativeElement;
+    const focusable = panel?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
+    if (!focusable?.length) { event.preventDefault(); panel?.focus(); return; }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault(); first.focus();
+    }
+  }
+
+  inputType(parameter: Parameter): string {
+    return parameterInputType(parameter.type);
+  }
+
+  parameterError(name: string): string {
+    const serverError = this.fieldErrors()[name];
+    if (serverError) return serverError;
+    const control = this.parameterForm.controls[name];
+    if (!control?.touched || !control.errors) return '';
+    if (control.hasError('required')) return 'This parameter is required';
+    if (control.hasError('min')) return `Minimum value is ${control.getError('min').min}`;
+    if (control.hasError('max')) return `Maximum value is ${control.getError('max').max}`;
+    if (control.hasError('parameterValue')) return control.getError('parameterValue');
+    return 'Value is too long';
+  }
+
+  async run(): Promise<void> {
+    const selection = this.selected();
+    if (!selection || this.busy()) return;
+    this.parameterForm.markAllAsTouched();
+    this.clearMessages();
+    if (this.parameterForm.invalid) { this.error.set('Please correct the query parameters.'); return; }
+    this.busy.set(true);
+    this.runningQuery.set({ id: selection.query.id, action: selection.action });
+    const finishRunning = this.pendingTasks.add();
+    // Run this timer alongside the request, rather than delaying query execution.
+    const minimumDuration = selection.action === 'preview' ? 500 : 1000;
+    const minimumRunningTime = new Promise<void>(resolve => setTimeout(resolve, minimumDuration));
+    const body = { parameters: Object.fromEntries(Object.entries(this.parameterForm.getRawValue())
+      .map(([name, value]) => [name, typeof value === 'boolean' ? String(value) : value])) };
+    const url = `/api/queries/${selection.query.id}/${selection.action}`;
+    try {
+      if (selection.action === 'preview') {
+        this.result.set(await firstValueFrom(this.http.post<QueryResult>(url, body)).finally(() => minimumRunningTime));
+        this.resultTitle.set(selection.query.title);
+        this.resultQueryId.set(selection.query.id);
+      } else if (selection.action === 'email') {
+        const response = await firstValueFrom(this.http.post<{ message: string; truncated: boolean }>(url, body))
+          .finally(() => minimumRunningTime);
+        this.message.set(response.message + (response.truncated ? ' Results reached the row limit and were truncated.' : ''));
+      } else {
+        const response = await firstValueFrom(this.http.post(url, body, { observe: 'response', responseType: 'blob' }))
+          .finally(() => minimumRunningTime);
+        if (!response.body) throw new Error('The server returned an empty download.');
+        const objectUrl = URL.createObjectURL(response.body);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = `query-${selection.query.id}.${selection.action}`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        this.message.set(response.headers.get('X-Result-Truncated') === 'true'
+          ? 'Downloaded. Results reached the row limit and were truncated.' : 'Download ready.');
+      }
+      this.selected.set(null);
+    } catch (error) {
+      await this.showError(error);
+    } finally {
+      this.runningQuery.set(null);
+      this.busy.set(false);
+      finishRunning();
+    }
+  }
+
+  private clearMessages(): void {
+    this.error.set(''); this.message.set(''); this.fieldErrors.set({});
+  }
+
+  private resetSession(): void {
+    if (this.user() !== null) this.loginForm.controls.username.reset();
+    this.user.set(null); this.groups.set([]); this.selected.set(null); this.result.set(null);
+    this.runningQuery.set(null);
+    this.searchTerm.set('');
+    this.screen.set('library');
+  }
+
+  private async showError(error: unknown): Promise<void> {
+    if (error instanceof HttpErrorResponse) {
+      let body = error.error;
+      if (body instanceof Blob) {
+        try { body = JSON.parse(await body.text()); } catch { body = {}; }
+      }
+      if (error.status === 401) {
+        const loggedIn = this.user() !== null;
+        this.resetSession();
+        this.error.set(loggedIn ? 'Your session expired. Please sign in again.' : 'Invalid username or password.');
+      } else {
+        this.fieldErrors.set(body?.errors ?? {});
+        this.error.set(body?.message ?? body?.detail ?? (error.status === 403
+          ? 'This action is not permitted. Refresh the page and try again.' : 'Unable to complete the request. Check the backend connection.'));
+      }
+    } else {
+      this.error.set(error instanceof Error ? error.message : 'An unexpected error occurred.');
+    }
+  }
+}

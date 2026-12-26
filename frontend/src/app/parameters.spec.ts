@@ -1,0 +1,172 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormControl, Validators } from '@angular/forms';
+import type { Parameter } from './app';
+import { ParameterInput } from './parameter-input';
+import { ParameterType, parameterTypes, parameterValueValidator } from './parameters';
+
+describe('Query parameter inputs', () => {
+  let fixture: ComponentFixture<ParameterInput>;
+  let control: FormControl<string | boolean>;
+
+  function render(type: ParameterType, required = true, optionValues: string | null = null): void {
+    const parameter: Parameter = { id: 1, name: 'value', label: 'Report filter', type, required,
+      pattern: null, maxLength: null, minimum: null, maximum: null, optionValues };
+    control = new FormControl<string | boolean>(type === 'BOOLEAN' ? false : '', { nonNullable: true,
+      validators: [parameterValueValidator(type, optionValues), ...(required && type !== 'BOOLEAN' ? [Validators.required] : [])] });
+    fixture.componentRef.setInput('parameter', parameter);
+    fixture.componentRef.setInput('control', control);
+    fixture.detectChanges();
+  }
+
+  function enter(selector: string, value: string): HTMLInputElement {
+    const input: HTMLInputElement = fixture.nativeElement.querySelector(selector);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    return input;
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [ParameterInput] });
+    fixture = TestBed.createComponent(ParameterInput);
+  });
+
+  it.each([
+    ['YEAR', 'number', '2026'], ['YEAR_MONTH', 'month', '2026-02'], ['HOUR', 'time', '08:30']
+  ] as const)('renders and binds a %s picker', (type, inputType, value) => {
+    render(type);
+    const input = enter('#param-value', value);
+    expect(input.type).toBe(inputType);
+    expect(control.value).toBe(value);
+    expect(control.valid).toBe(true);
+    expect(fixture.nativeElement.querySelector('label').htmlFor).toBe(input.id);
+  });
+
+  it.each([
+    ['DATE_RANGE', 'date', '2024-02-29', '2026-12-31'],
+    ['DATE_TIME_RANGE', 'datetime-local', '2026-01-01T08:30', '2026-01-02T09:30'],
+    ['YEAR_RANGE', 'number', '2025', '2026'],
+    ['YEAR_MONTH_RANGE', 'month', '2026-01', '2026-12'],
+    ['HOUR_RANGE', 'time', '08:30', '17:00']
+  ] as const)('renders paired %s inputs and validates both endpoints', (type, inputType, from, to) => {
+    render(type, false);
+    expect(control.valid).toBe(true);
+    expect(enter('#param-value-from', from).type).toBe(inputType);
+    expect(control.invalid).toBe(true);
+    enter('#param-value-to', to);
+    expect(control.value).toBe(`${from}/${to}`);
+    expect(control.valid).toBe(true);
+    enter('#param-value-from', to);
+    enter('#param-value-to', from);
+    expect(control.getError('parameterValue')).toContain('From must not exceed To');
+    enter('#param-value-to', to);
+    expect(control.valid).toBe(true);
+    enter('#param-value-from', '');
+    expect(control.invalid).toBe(true);
+    enter('#param-value-to', '');
+    expect(control.value).toBe('');
+    expect(control.valid).toBe(true);
+  });
+
+  it('selects ISO weekdays in sorted order and requires a selection when configured', () => {
+    render('SET_OF_WEEKDAYS');
+    const checkboxes: NodeListOf<HTMLInputElement> = fixture.nativeElement.querySelectorAll('input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(7);
+    expect(control.invalid).toBe(true);
+    checkboxes[6].click();
+    checkboxes[0].click();
+    fixture.detectChanges();
+    expect(control.value).toBe('1,7');
+    expect(control.valid).toBe(true);
+    checkboxes[0].click();
+    checkboxes[6].click();
+    expect(control.value).toBe('');
+    expect(control.invalid).toBe(true);
+  });
+
+  it.each([
+    ['STRING_SELECT_ONE_RADIO', 'North,South,West', 'South', 'radio'],
+    ['NUMERIC_SELECT_ONE_RADIO', '1,2.5,10', '2.5', 'radio'],
+    ['STRING_SELECT_ONE_DROPDOWN', 'Open,Closed,Pending', 'Closed', 'select'],
+    ['NUMERIC_SELECT_ONE_DROPDOWN', '1,2.5,10', '2.5', 'select']
+  ] as const)('renders %s choices and binds only the selected value', (type, optionValues, selected, controlTag) => {
+    render(type, true, optionValues);
+    expect(control.invalid).toBe(true);
+    if (controlTag === 'radio') {
+      const radios: NodeListOf<HTMLInputElement> = fixture.nativeElement.querySelectorAll('input[type="radio"]');
+      expect(radios).toHaveLength(3);
+      expect(radios[0].name).toBe(radios[1].name);
+      expect(Array.from(radios, radio => radio.value)).toEqual(optionValues.split(','));
+      radios[1].click();
+    } else {
+      const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
+      expect(select.required).toBe(true);
+      expect(Array.from(select.options, option => option.value)).toEqual(['', ...optionValues.split(',')]);
+      select.value = selected;
+      select.dispatchEvent(new Event('change'));
+    }
+    fixture.detectChanges();
+    expect(control.value).toBe(selected);
+    expect(control.valid).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Report filter');
+  });
+
+  it('allows optional choices to remain blank but rejects values outside the configured list', () => {
+    render('STRING_SELECT_ONE_DROPDOWN', false, 'Open,Closed');
+    expect(control.valid).toBe(true);
+    control.setValue('Unknown');
+    expect(control.hasError('parameterValue')).toBe(true);
+  });
+
+  it.each([
+    ['STRING_SELECT_MANY', 'North,South,West', 'South,West'],
+    ['NUMERIC_SELECT_MANY', '1,2.5,10', '2.5,10']
+  ] as const)('renders %s checkboxes and submits the selected values', (type, optionValues, selected) => {
+    render(type, true, optionValues);
+    expect(control.invalid).toBe(true);
+    const checkboxes: NodeListOf<HTMLInputElement> = fixture.nativeElement.querySelectorAll('input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(3);
+    checkboxes[1].click();
+    checkboxes[2].click();
+    fixture.detectChanges();
+    expect(control.value).toBe(selected);
+    expect(control.valid).toBe(true);
+    checkboxes[1].click();
+    fixture.detectChanges();
+    expect(control.value).toBe(selected.split(',')[1]);
+    control.setValue('Unknown');
+    expect(control.hasError('parameterValue')).toBe(true);
+  });
+
+  it('associates range errors with both inputs and prevents changes while busy', () => {
+    render('YEAR_RANGE');
+    fixture.componentRef.setInput('error', 'Enter both From and To');
+    fixture.componentRef.setInput('disabled', true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('fieldset').disabled).toBe(true);
+    const inputs: NodeListOf<HTMLInputElement> = fixture.nativeElement.querySelectorAll('input');
+    for (const input of Array.from(inputs)) {
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(input.getAttribute('aria-describedby')).toBe('hint-value');
+    }
+    fixture.componentInstance.setRange(0, '2026');
+    expect(control.value).toBe('');
+    expect(fixture.nativeElement.querySelector('#hint-value').textContent).toContain('Enter both From and To');
+  });
+
+  it.each(parameterTypes)('accepts empty optional %s values', type => {
+    render(type, false);
+    expect(control.valid).toBe(true);
+  });
+
+  it.each([
+    ['YEAR', '0'], ['YEAR', '10000'], ['YEAR', '2026.1'], ['YEAR', '2e3'],
+    ['YEAR_MONTH', '2026-13'], ['YEAR_MONTH', '0000-01'], ['HOUR', '24:00'], ['HOUR', '12:60'],
+    ['DATE_RANGE', '2026-02-29/2026-03-01'], ['DATE_TIME_RANGE', '2026-01-01T25:00/2026-01-02T12:00'],
+    ['SET_OF_WEEKDAYS', '1,1'], ['SET_OF_WEEKDAYS', '1,8'], ['SET_OF_WEEKDAYS', '1,']
+  ] as const)('rejects invalid %s value %s', (type, value) => {
+    render(type);
+    control.setValue(value);
+    expect(control.hasError('parameterValue')).toBe(true);
+  });
+});

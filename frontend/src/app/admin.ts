@@ -1,0 +1,417 @@
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators, type ValidatorFn } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
+import type { Parameter, QueryCard, QueryResult } from './app';
+import { ScheduleEditor, cronDescription, scheduleFields, scheduleForm, scheduleValues } from './schedule';
+import { choiceValuesValidator, isChoice, isRange, parameterTypes, parameterValueValidator } from './parameters';
+import { ParameterInput } from './parameter-input';
+import { ColorSelect } from './color-select';
+
+export interface QueryColor { id: number; rbg: string }
+
+export interface AdminCatalog {
+  users: { id: number; username: string; enabled: boolean; admin: boolean; maintainer?: boolean }[];
+  databases: { id: number; title: string; enabled: boolean }[];
+  queries: { id: number; databaseId: number; databaseTitle: string; title: string; enabled: boolean; colorId?: number | null }[];
+  queryColors?: QueryColor[];
+}
+
+export interface QueryDetails {
+  id: number;
+  enabled: boolean;
+  assignedUsers: number;
+  definition: Omit<QueryCard, 'id' | 'parameters' | 'actions' | 'queryColor'> & {
+    actions?: QueryCard['actions'];
+    databaseId: number; sql: string; previewLimit: number; emailTo: string | null; emailSubject: string | null;
+    emailCc?: string | null; emailBody?: string | null;
+    colorId?: number | null;
+    attachmentType?: 'CSV' | 'XLSX';
+    parameters: Omit<Parameter, 'id'>[];
+  };
+}
+
+const emailList: ValidatorFn = control => {
+  const value: string = control.value ?? '';
+  if (/[\u0000-\u001f\u007f]/.test(value)) return { emailList: true };
+  if (!value.trim()) return null;
+  return value.split(',').every(entry => {
+    const address = entry.trim();
+    return /^[^\s@,;<>\"]+@[^\s@,;<>\"]+\.[^\s@,;<>\"]+$/.test(address)
+      && Validators.email(new FormControl(address)) === null;
+  }) ? null : { emailList: true };
+};
+
+const scheduledRecipients: ValidatorFn = control => control.get('scheduled')?.value
+  && !control.get('emailTo')?.value?.trim() ? { emailToRequired: true } : null;
+
+function parameterForm() {
+  return new FormGroup({
+    name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^[A-Za-z][A-Za-z0-9_]{0,99}$/)] }),
+    label: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(200)] }),
+    type: new FormControl<Parameter['type']>('STRING', { nonNullable: true }),
+    required: new FormControl(true, { nonNullable: true }),
+    pattern: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(200)] }),
+    maxLength: new FormControl<number | null>(null, [Validators.min(1), Validators.max(4096)]),
+    minimum: new FormControl<number | null>(null),
+    maximum: new FormControl<number | null>(null),
+    optionValues: new FormControl('', { nonNullable: true })
+  });
+}
+
+@Component({ selector: 'app-admin', imports: [ReactiveFormsModule, ScheduleEditor, ParameterInput, ColorSelect], templateUrl: './admin.html' })
+export class Admin implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly fb = inject(FormBuilder).nonNullable;
+  readonly mode = input.required<'access' | 'create'>();
+  readonly catalogChanged = output<void>();
+  readonly sessionExpired = output<void>();
+  readonly catalog = signal<AdminCatalog>({ users: [], databases: [], queries: [] });
+  readonly queryColors = computed(() => this.catalog().queryColors ?? []);
+  readonly busy = signal(false);
+  readonly loaded = signal(false);
+  readonly error = signal('');
+  readonly message = signal('');
+  readonly previewing = signal(false);
+  readonly previewResult = signal<QueryResult | null>(null);
+  readonly previewError = signal('');
+  readonly previewTitle = signal('');
+  readonly previewParameters = signal<Parameter[]>([]);
+  readonly previewFieldErrors = signal<Record<string, string>>({});
+  previewForm = new FormGroup<Record<string, FormControl<string | boolean>>>({});
+  private previewDefinition: QueryDetails['definition'] | null = null;
+  readonly validationErrors = signal<[string, string][]>([]);
+  readonly selectedUser = signal<number | null>(null);
+  readonly assigned = signal<number[]>([]);
+  readonly assignmentsLoaded = signal(false);
+  readonly editingQuery = signal<QueryDetails | null>(null);
+  readonly missingSavedSchedule = computed(() => {
+    const definition = this.editingQuery()?.definition;
+    return !!definition?.scheduled && !definition.schedule && !definition.cronSchedule?.trim();
+  });
+  readonly legacyCron = signal('');
+  readonly cronDescription = cronDescription;
+  readonly scheduleForm = scheduleForm();
+  readonly types = parameterTypes;
+  readonly isChoice = isChoice;
+  readonly isRange = isRange;
+  readonly parameters = new FormArray<ReturnType<typeof parameterForm>>([]);
+  readonly form = this.fb.group({
+    databaseId: new FormControl<number | null>(null, Validators.required),
+    title: ['', [Validators.required, Validators.maxLength(200)]],
+    colorId: new FormControl<number | null>(null, Validators.required),
+    description: ['', Validators.maxLength(10000)],
+    sql: ['', [Validators.required, Validators.maxLength(100000)]],
+    scheduled: false,
+    attachmentType: new FormControl<'CSV' | 'XLSX'>('XLSX', { nonNullable: true, validators: [Validators.required] }),
+    previewLimit: [1000, [Validators.required, Validators.min(1), Validators.max(20000)]],
+    emailTo: ['', [Validators.maxLength(200), emailList]],
+    emailCc: ['', [Validators.maxLength(200), emailList]],
+    emailBody: ['', Validators.maxLength(1000)],
+    emailSubject: ['', Validators.maxLength(200)],
+    parameters: this.parameters
+  }, { validators: scheduledRecipients });
+
+  constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.closePreview());
+    this.form.controls.databaseId.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (!this.editingQuery()) this.suggestQueryColor();
+    });
+  }
+
+  suggestQueryColor(): void {
+    const databaseId = this.form.controls.databaseId.value;
+    const counts = new Map<number, number>();
+    for (const query of this.catalog().queries.filter(query => query.databaseId === databaseId)) {
+      if (query.colorId != null) counts.set(query.colorId, (counts.get(query.colorId) ?? 0) + 1);
+    }
+    const colors = this.queryColors();
+    const suggested = colors.length ? colors.reduce((best, color) =>
+      (counts.get(color.id) ?? 0) < (counts.get(best.id) ?? 0) ? color : best, colors[0]) : null;
+    this.form.controls.colorId.setValue(suggested?.id ?? null, { emitEvent: false });
+  }
+
+  selectedQueryColor(): string {
+    return this.queryColors().find(color => color.id === this.form.controls.colorId.value)?.rbg ?? 'None';
+  }
+
+  ngOnInit(): void { void this.load(); }
+
+  async load(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.clearMessages();
+    try {
+      this.catalog.set(await firstValueFrom(this.http.get<AdminCatalog>('/api/admin/catalog')));
+      if (!this.editingQuery() && !this.form.controls.colorId.dirty) this.suggestQueryColor();
+      this.loaded.set(true);
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  async selectUser(id: number): Promise<void> {
+    if (this.busy()) return;
+    this.selectedUser.set(id || null);
+    this.assignmentsLoaded.set(false);
+    this.assigned.set([]);
+    this.clearMessages();
+    if (!id) return;
+    this.busy.set(true);
+    try {
+      this.assigned.set(await firstValueFrom(this.http.get<number[]>(`/api/admin/users/${id}/queries`)));
+      this.assignmentsLoaded.set(true);
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  async toggleAssignment(queryId: number, checkbox: HTMLInputElement): Promise<void> {
+    const userId = this.selectedUser();
+    const grant = checkbox.checked;
+    const query = this.catalog().queries.find(query => query.id === queryId);
+    if (!userId || this.busy() || !this.assignmentsLoaded() || (grant && !query?.enabled)) {
+      checkbox.checked = this.assigned().includes(queryId);
+      return;
+    }
+    this.busy.set(true);
+    this.clearMessages();
+    try {
+      const url = `/api/admin/users/${userId}/queries/${queryId}`;
+      await firstValueFrom(grant ? this.http.put<void>(url, null) : this.http.delete<void>(url));
+      this.assigned.update(ids => grant ? [...new Set([...ids, queryId])] : ids.filter(id => id !== queryId));
+      this.message.set(grant ? 'Query assigned.' : 'Query access removed.');
+      this.catalogChanged.emit();
+    } catch (error) { this.showError(error); }
+    finally {
+      checkbox.checked = this.assigned().includes(queryId);
+      this.busy.set(false);
+    }
+  }
+
+  addParameter(): void {
+    if (!this.busy() && !this.form.controls.scheduled.value && this.parameters.length < 100)
+      this.parameters.push(parameterForm());
+  }
+
+  removeParameter(index: number): void { if (!this.busy()) this.parameters.removeAt(index); }
+
+  replaceLegacySchedule(): void {
+    if (this.busy()) return;
+    this.legacyCron.set('');
+    this.scheduleForm.markAsDirty();
+  }
+
+  changeType(index: number): void {
+    const controls = this.parameters.at(index).controls;
+    if (controls.type.value !== 'NUMERIC') { controls.minimum.reset(); controls.maximum.reset(); }
+    if (controls.type.value === 'BOOLEAN') { controls.pattern.reset(); controls.maxLength.reset(); }
+    controls.optionValues.setValidators(isChoice(controls.type.value)
+      ? [Validators.required, choiceValuesValidator(controls.type.value)] : []);
+    if (!isChoice(controls.type.value)) controls.optionValues.reset();
+    controls.optionValues.updateValueAndValidity({ emitEvent: false });
+  }
+
+  async selectQuery(id: number): Promise<void> {
+    if (this.busy()) return;
+    this.clearMessages();
+    if (!id) {
+      this.editingQuery.set(null);
+      this.parameters.clear();
+      this.form.reset();
+      this.scheduleForm.reset();
+      this.legacyCron.set('');
+      return;
+    }
+    this.busy.set(true);
+    try {
+      const details = await firstValueFrom(this.http.get<QueryDetails>(`/api/admin/queries/${id}`));
+      this.editingQuery.set(details);
+      this.parameters.clear();
+      this.form.reset();
+      this.scheduleForm.reset();
+      this.legacyCron.set(details.definition.schedule ? '' : details.definition.cronSchedule?.trim() ?? '');
+      this.form.patchValue({ ...details.definition, parameters: [],
+        colorId: details.definition.colorId ?? this.queryColors()[0]?.id ?? null,
+        attachmentType: details.definition.attachmentType ?? 'XLSX',
+        emailTo: details.definition.emailTo ?? '', emailSubject: details.definition.emailSubject ?? '',
+        emailCc: details.definition.emailCc ?? '', emailBody: details.definition.emailBody ?? '' });
+      for (const field of scheduleFields) {
+        const value = details.definition.schedule?.[field.key];
+        if (!value) continue;
+        let values = scheduleValues(field.key, value);
+        if (field.key === 'minute' && (value.mode === 'VALUES' || value.mode === 'RANGE')
+            && values.some(minute => !field.options.some(option => option.value === minute))) {
+          values = [];
+          this.error.set('This schedule uses minute values outside 5-minute increments. Select replacement minutes before saving.');
+        }
+        this.scheduleForm.controls[field.key].patchValue({ ...value,
+          mode: value.mode === 'RANGE' || value.mode === 'LAST_DAY' ? 'VALUES' : value.mode,
+          values,
+          lastDay: value.mode === 'LAST_DAY' || value.lastDay === true });
+      }
+      for (const parameter of details.definition.parameters) {
+        const control = parameterForm();
+        control.patchValue({ ...parameter, pattern: parameter.pattern ?? '', optionValues: parameter.optionValues ?? '' });
+        this.parameters.push(control);
+        this.changeType(this.parameters.length - 1);
+      }
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  async setQueryEnabled(enabled: boolean): Promise<void> {
+    const query = this.editingQuery();
+    if (!query || this.busy() || (!enabled && query.assignedUsers > 0)) return;
+    this.clearMessages();
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.http.put<void>(`/api/admin/queries/${query.id}/enabled`, { enabled }));
+      this.editingQuery.set({ ...query, enabled });
+      const databaseEnabled = this.catalog().databases.find(database => database.id === query.definition.databaseId)?.enabled ?? false;
+      this.catalog.update(catalog => ({ ...catalog, queries: catalog.queries.map(item => item.id === query.id
+        ? { ...item, enabled: enabled && databaseEnabled } : item) }));
+      this.message.set(enabled ? 'Query enabled.' : 'Query disabled.');
+      this.catalogChanged.emit();
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  async createQuery(): Promise<void> {
+    if (this.busy()) return;
+    this.clearMessages();
+    this.form.markAllAsTouched();
+    const customSchedule = this.form.controls.scheduled.value && !this.legacyCron();
+    if (customSchedule) this.scheduleForm.markAllAsTouched();
+    if (this.form.invalid || (customSchedule && this.scheduleForm.invalid)) {
+      this.error.set('Complete the required fields and correct invalid values.'); return;
+    }
+    this.busy.set(true);
+    const fields = this.form.getRawValue();
+    const definition = { ...fields,
+      cronSchedule: fields.scheduled && this.legacyCron() ? this.legacyCron() : null,
+      schedule: customSchedule ? this.scheduleForm.getRawValue() : null };
+    const editing = this.editingQuery();
+    try {
+      let id: number;
+      if (editing) {
+        await firstValueFrom(this.http.put<void>(`/api/admin/queries/${editing.id}`, definition));
+        id = editing.id;
+      } else {
+        id = (await firstValueFrom(this.http.post<{ id: number }>('/api/admin/queries', definition))).id;
+      }
+      const database = this.catalog().databases.find(item => item.id === definition.databaseId);
+      this.catalog.update(catalog => ({ ...catalog, queries: [...catalog.queries.filter(query => query.id !== id), {
+        id, databaseId: definition.databaseId!, databaseTitle: database?.title ?? '', title: definition.title,
+        enabled: editing?.enabled ?? true, colorId: definition.colorId
+      }] }));
+      if (editing) {
+        this.editingQuery.set({ ...editing, definition: { ...definition, databaseId: definition.databaseId! } });
+        this.legacyCron.set(definition.schedule ? '' : definition.cronSchedule ?? '');
+        this.form.markAsPristine();
+        this.scheduleForm.markAsPristine();
+        this.message.set(`Query #${id} updated. Existing user assignments were preserved.`);
+      } else {
+        this.parameters.clear();
+        this.form.reset();
+        this.scheduleForm.reset();
+        this.legacyCron.set('');
+        this.message.set(`Query #${id} created. Use User access to assign it to users.`);
+      }
+      this.catalogChanged.emit();
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  async preview(): Promise<void> {
+    if (this.busy() || !this.loaded()) return;
+    this.clearMessages();
+    this.closePreview();
+    const controls = [this.form.controls.databaseId, this.form.controls.sql, this.form.controls.previewLimit, this.parameters];
+    controls.forEach(control => control.markAllAsTouched());
+    if (controls.some(control => control.invalid)) {
+      this.error.set('Select a database, enter SQL, and correct the preview limit and parameter definitions.');
+      return;
+    }
+    const definition = { ...this.form.getRawValue(), databaseId: this.form.controls.databaseId.value!,
+      cronSchedule: null, schedule: null };
+    this.busy.set(true);
+    this.previewing.set(true);
+    try {
+      const parameters = await firstValueFrom(this.http.post<Parameter[]>('/api/admin/queries/preview/validate', definition));
+      const fields: Record<string, FormControl<string | boolean>> = {};
+      for (const parameter of parameters) {
+        const validators = [parameterValueValidator(parameter.type, parameter.optionValues)];
+        if (parameter.required && parameter.type !== 'BOOLEAN') validators.push(Validators.required);
+        if (parameter.type !== 'BOOLEAN') validators.push(Validators.maxLength(parameter.maxLength ?? 4096));
+        if (parameter.type === 'NUMERIC') {
+          if (parameter.minimum !== null) validators.push(Validators.min(parameter.minimum));
+          if (parameter.maximum !== null) validators.push(Validators.max(parameter.maximum));
+        }
+        // Java regex constraints are checked on the server, not interpreted as JavaScript.
+        fields[parameter.name] = new FormControl<string | boolean>(parameter.type === 'BOOLEAN' ? false : '',
+          { nonNullable: true, validators });
+      }
+      this.previewForm = new FormGroup(fields);
+      this.previewDefinition = definition;
+      this.previewTitle.set(definition.title.trim() || 'Untitled query');
+      this.previewParameters.set(parameters);
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); this.previewing.set(false); }
+    if (this.previewDefinition && !this.previewParameters().length) await this.runPreview();
+  }
+
+  async runPreview(): Promise<void> {
+    if (!this.previewDefinition || this.busy()) return;
+    this.clearMessages();
+    this.previewResult.set(null);
+    this.previewError.set('');
+    this.previewFieldErrors.set({});
+    this.previewForm.markAllAsTouched();
+    if (this.previewForm.invalid) { this.error.set('Please correct the preview parameter values.'); return; }
+    const parameters = Object.fromEntries(Object.entries(this.previewForm.getRawValue())
+      .map(([name, value]) => [name, String(value)]));
+    this.busy.set(true);
+    this.previewing.set(true);
+    try {
+      this.previewResult.set(await firstValueFrom(this.http.post<QueryResult>('/api/admin/queries/preview',
+        { definition: this.previewDefinition, parameters })));
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.error?.executionError === true) {
+        this.previewError.set(error.error.message ?? 'The query could not execute.');
+      } else {
+        if (error instanceof HttpErrorResponse) this.previewFieldErrors.set(error.error?.errors ?? {});
+        this.showError(error);
+      }
+    } finally { this.busy.set(false); this.previewing.set(false); }
+  }
+
+  previewParameterError(name: string): string {
+    if (this.previewFieldErrors()[name]) return this.previewFieldErrors()[name];
+    const control = this.previewForm.controls[name];
+    if (!control?.touched || !control.errors) return '';
+    if (control.hasError('required')) return 'This parameter is required';
+    if (control.hasError('min')) return `Minimum value is ${control.getError('min').min}`;
+    if (control.hasError('max')) return `Maximum value is ${control.getError('max').max}`;
+    if (control.hasError('parameterValue')) return control.getError('parameterValue');
+    return 'Value is too long';
+  }
+
+  closePreview(): void {
+    this.previewDefinition = null;
+    this.previewParameters.set([]);
+    this.previewResult.set(null);
+    this.previewError.set('');
+    this.previewFieldErrors.set({});
+  }
+
+  private clearMessages(): void { this.error.set(''); this.message.set(''); this.validationErrors.set([]); }
+
+  private showError(error: unknown): void {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 401) { this.sessionExpired.emit(); return; }
+      this.validationErrors.set(Object.entries(error.error?.errors ?? {}));
+      this.error.set(error.error?.message ?? error.error?.detail ?? (error.status === 403
+        ? 'Administrator or assigned maintainer access is required. Sign in again if your permissions changed.' : 'Unable to save or load administration data. Please try again.'));
+    } else { this.error.set('Unable to complete the request. Please try again.'); }
+  }
+}

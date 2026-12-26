@@ -1,0 +1,8 @@
+/target/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.angular/
+/frontend/out-tsc/
+/frontend/coverage/
+/.env
+/application-local.yml
