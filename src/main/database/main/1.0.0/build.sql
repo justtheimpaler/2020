@@ -1,4 +1,4 @@
---create schema if not exists twenty_twenty;
+create schema if not exists twenty_twenty;
 set search_path to twenty_twenty;
 
 create table property (

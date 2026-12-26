@@ -1,5 +1,5 @@
 jdbcdriverclass=org.postgresql.Driver
-jdbcurl=jdbc:postgresql://<host>:<port>/research
+jdbcurl=jdbc:postgresql://<host>:<port>/rd
 jdbcusername=
 jdbcpassword=
 jdbcschema=public
