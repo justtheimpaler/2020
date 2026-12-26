@@ -1,4 +1,8 @@
-# Indication
+# Full AI Request to Develop the App
+
+This is a record of the entire list of request used to develop the app. It was used with GPT-Luna 6.1. It consumed AI credits for about $30 total.
+
+---
 
 Please create a project with title "20/20" using an Angular 21 frontend and a Spring Boot 4 with Java 25 backend, that has a primary PostgreSQL database (at jdbc:postgresql://192.168.56.200:5418/data with username user1 and password pass1) that stores queries, and also a variable number of secondary databases where those queries will be run. The two initial secondary databases are at jdbc:postgresql://192.168.56.200:5418/accounting with username user2 and pass2 and at jdbc:postgresql://192.168.56.200:5418/sales with username user3 and password pass3. Consider that more database can be added in the future.
 
@@ -30,15 +34,11 @@ Please include the version number of the app in the screen.
 
 Please make the CSV icon less red and more orange.
 
----
-
 I added the column "automated" to the saved_query table and the column query_automated to the query_parameter table. Please adapt the app
 
 Please rename the column automated and query_automated to scheduled and query_scheduled. Also, please add the column cron_schedule in the saved_query table that will have a cron expression that can be used by the Quartz library to run the query automatically and send emails.
 
 Please change the "Interactive" badge with a "Parameters" badge. Use orange color for the parameters badge. The Parameters badge should only show up for queries that have parameters. Query 204 in the database does not have parameters, so it shouldn't have the parameters badge.
-
-## Admin Users
 
 Please add an boolean admin property in the user table to identify which users are administrators. Add the parameter type boolean, represented by a checkbox in the screen.
 
@@ -72,8 +72,6 @@ Remove the "Email automation" field; the schedule should always be set if the qu
 In the month, hour and minute selection arrange the values in down columns first and then in the next columns. Add an English summary of the cron schedule right after the schedule definition.
 
 Highlight the "Schedule summary" with a bigger font and color. In the days of the month, implement an extra option that reads "Last day of the month".
-
-## Managers and Admins
 
 Please add the page so admins can add, modify, disable and enable users. Include tracking of enabling and disabling users, so it's possible to find out when a user was active and inactive.
 

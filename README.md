@@ -62,4 +62,9 @@ This is a screenshot of the application as seen by an end user:
 - The [Installation and Preparation Manual](./docs/INSTALLATION_MANUAL.md) — deploy an already-built JAR, prepare databases and access, verify the service, and enable scheduling safely. Includes the supplied `1.17.0` migration's development-connection overwrite warning.
 - The [Developer's Guide](./docs/developers-guide.md) &mdash; describe the inners of the app and how to setup a development environment
 
+## AI Request
+
+This app was fully developed using GPT-6.1 Luna for a cost of about $30. The [Full AI Request](./docs/full-ai-request.md) shows the iterative effort based on evolving requirements.
+
+
 
