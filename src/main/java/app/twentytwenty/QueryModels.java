@@ -36,6 +36,20 @@ public final class QueryModels {
 
         public boolean numericSelectChoice() { return numericSelectOne() || this == NUMERIC_SELECT_MANY; }
 
+        public boolean supportsPattern() {
+            return switch (this) {
+                case DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE,
+                        STRING_SELECT_ONE_RADIO, NUMERIC_SELECT_ONE_RADIO,
+                        STRING_SELECT_ONE_DROPDOWN, NUMERIC_SELECT_ONE_DROPDOWN,
+                        STRING_SELECT_MANY, NUMERIC_SELECT_MANY -> false;
+                default -> true;
+            };
+        }
+
+        public boolean supportsMaxLength() {
+            return this != BOOLEAN && !selectChoice();
+        }
+
         public boolean range() {
             return switch (this) {
                 case DATE_RANGE, DATE_TIME_RANGE, YEAR_RANGE, YEAR_MONTH_RANGE, HOUR_RANGE -> true;

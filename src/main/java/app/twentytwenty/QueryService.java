@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class QueryService {
+    private static final Logger log = LoggerFactory.getLogger(QueryService.class);
     private final CatalogRepository catalog;
     private final ParameterValidator validator;
     private final SecondaryDatabases databases;
@@ -60,6 +63,7 @@ public class QueryService {
         try {
             result = executeQuery(query, action, parameters);
         } catch (RuntimeException exception) {
+            log.warn("Query {} failed to run: {}", query.id(), exception.getMessage());
             executions.failed(executionId, exception);
             throw exception;
         }
@@ -72,6 +76,11 @@ public class QueryService {
         if (!query.sql().stripLeading().matches("(?is)^(SELECT|WITH)\\b.*")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only read-only SELECT queries are supported");
         }
+        var parameterDetails = bindings.getValues().entrySet().stream()
+                .map(entry -> entry.getKey() + "=" + entry.getValue() + " (java type: "
+                        + (entry.getValue() == null ? "null" : entry.getValue().getClass().getTypeName()) + ")")
+                .toList();
+        log.info("Executing query {}: {} with parameters {}", query.id(), query.sql(), parameterDetails);
         int limit = action == Action.PREVIEW ? Math.min(query.previewLimit(), properties.maxRows())
                 : properties.maxRows();
         var source = databases.get(query.configCode());

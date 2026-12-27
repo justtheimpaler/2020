@@ -181,6 +181,47 @@ class AdminControllerTests {
     }
 
     @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {
+            "DATE", "DATE_RANGE", "DATETIME", "DATE_TIME_RANGE",
+            "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",
+            "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",
+            "STRING_SELECT_MANY", "NUMERIC_SELECT_MANY"})
+    void patternlessTypesIgnoreAndDoNotPersistCustomPatterns(ParameterType type) throws Exception {
+        String sql = type.range() ? "select :vip_from, :vip_to" : "select :vip";
+        String definition = DEFINITION.replace("select id from clients where vip = :vip", sql)
+                .replace("BOOLEAN", type.name())
+                .replace("\"required\":true}", "\"required\":true,\"pattern\":\"[\"}");
+        String choices = type.selectChoice() ? (type.numericSelectChoice() ? "1,2.5,10" : "Open,Closed,Pending") : null;
+        if (choices != null) definition = definition.replace("\"type\":\"" + type.name() + "\"",
+                "\"type\":\"" + type.name() + "\",\"optionValues\":\"" + choices + "\"");
+        when(jdbc.queryForObject(startsWith("insert into saved_query"), eq(Long.class), any(Object[].class))).thenReturn(301L);
+
+        mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isCreated());
+
+        verify(jdbc).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+                eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {
+            "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",
+            "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",
+            "STRING_SELECT_MANY", "NUMERIC_SELECT_MANY"})
+    void choiceTypesDoNotPersistMaximumLength(ParameterType type) throws Exception {
+        String choices = type.numericSelectChoice() ? "1,2.5,10" : "Open,Closed,Pending";
+        String definition = DEFINITION.replace("BOOLEAN", type.name())
+                .replace("\"required\":true}", "\"required\":true,\"maxLength\":1,\"optionValues\":\"" + choices + "\"}");
+        when(jdbc.queryForObject(startsWith("insert into saved_query"), eq(Long.class), any(Object[].class))).thenReturn(301L);
+
+        mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isCreated());
+
+        verify(jdbc).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+                eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
+    }
+
+    @ParameterizedTest
     @EnumSource(value = ParameterType.class, names = {"DATE_RANGE", "DATE_TIME_RANGE", "YEAR", "YEAR_MONTH",
             "YEAR_RANGE", "YEAR_MONTH_RANGE", "SET_OF_WEEKDAYS", "HOUR", "HOUR_RANGE",
             "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",

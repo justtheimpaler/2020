@@ -160,8 +160,8 @@ For each named value placeholder, select **Add parameter** and enter:
 - **Label:** the instruction the user sees, such as “Minimum amount”; maximum 200 characters.
 - **Type:** one of the types in section 3.3.
 - **Required value:** require a value where necessary. An unchecked required BOOLEAN is still a valid false value.
-- **Java validation regex**, **Maximum length**, and, for NUMERIC only, **Minimum**/**Maximum**, as appropriate. Regex rules must match the whole submitted value; use simple reviewed patterns. BOOLEAN has no text or numeric constraints.
-- **Comma-separated choices** for a single-choice type: enter 1–100 distinct values (up to 4,096 characters total), without empty entries. Trim spaces around each value; commas cannot be part of a choice. Numeric choice values must be valid, distinct numbers.
+- **Java validation regex**, **Maximum length**, and, for NUMERIC only, **Minimum**/**Maximum**, as appropriate. Regex rules must match the whole submitted value; use simple reviewed patterns. DATE, DATE_RANGE, DATETIME, and DATE_TIME_RANGE use their built-in ISO date/time validation and do not support custom regexes. Choice types validate against their configured options and do not use custom regex or maximum-length validation. DATETIME values use a date picker and 24-hour hour/minute selectors. BOOLEAN has no text or numeric constraints.
+- **Comma-separated choices** for single- and multi-choice types: enter 1–100 distinct values (up to 4,096 characters total), without empty entries. Trim spaces around unquoted values. For STRING choices, enclose values containing a comma or double quote in double quotes, and type each literal double quote twice (for example: `North,"East, West","The ""best"" value"`). Numeric choice values must be valid, distinct numbers.
 
 Parameters appear in the order added; use **Remove** to delete an unwanted definition. At most 100 definitions are allowed. Definition names must match the SQL placeholders exactly; undefined placeholders, unused definitions, duplicate names, and positional `?` placeholders are rejected. A placeholder may be reused in SQL with the same definition.
 

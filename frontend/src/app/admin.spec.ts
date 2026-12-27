@@ -311,6 +311,26 @@ describe('Administration', () => {
     http.expectNone('/api/admin/queries/204');
   });
 
+  it.each([
+    ['STRING_SELECT_ONE_RADIO', 'Open,Closed', 'Closed'],
+    ['NUMERIC_SELECT_ONE_RADIO', '1,2.5', '2.5'],
+    ['STRING_SELECT_ONE_DROPDOWN', 'Open,Closed', 'Closed'],
+    ['NUMERIC_SELECT_ONE_DROPDOWN', '1,2.5', '2.5'],
+    ['STRING_SELECT_MANY', 'Open,Closed,Pending', 'Open,Pending'],
+    ['NUMERIC_SELECT_MANY', '1,2.5,10', '2.5,10']
+  ] as const)('does not impose a maximum length on %s preview values', async (type, optionValues, selected) => {
+    prepareQuery();
+    await preparePreview({ id: 1, name: 'vip', label: 'VIP only', type, required: true,
+      pattern: null, maxLength: 1, minimum: null, maximum: null, optionValues });
+    admin.previewForm.controls['vip'].setValue(selected);
+    expect(admin.previewForm.valid).toBe(true);
+    const running = admin.runPreview();
+    const request = http.expectOne('/api/admin/queries/preview');
+    expect(request.request.body.parameters).toEqual({ vip: selected });
+    request.flush({ columns: ['value'], rows: [[selected]], truncated: false });
+    await running;
+  });
+
   it('previews parameterless scheduled drafts without requiring save-only fields or sending email', async () => {
     fixture.componentRef.setInput('mode', 'create');
     admin.form.patchValue({ databaseId: 2, sql: 'select 1', scheduled: true });
@@ -449,6 +469,39 @@ describe('Administration', () => {
     expect(admin.editingQuery()).toBeNull();
     expect(admin.form.controls.sql.value).toBe('');
     expect(admin.parameters.length).toBe(0);
+  });
+
+  it('clones a saved query into a new draft and creates it separately', async () => {
+    await editQuery();
+    admin.form.patchValue({ description: 'Cloned description', scheduled: true, emailTo: 'reports@example.com',
+      emailCc: 'audit@example.com', emailBody: 'Source delivery settings' });
+    fixture.detectChanges();
+
+    const clone: HTMLButtonElement = fixture.nativeElement.querySelector('#clone-query');
+    expect(clone.textContent).toContain('Clone as new query');
+    clone.click();
+    fixture.detectChanges();
+
+    expect(admin.editingQuery()).toBeNull();
+    expect(fixture.nativeElement.querySelector('#edit-query').value).toBe('');
+    expect(admin.form.getRawValue()).toMatchObject({ databaseId: 2, title: 'VIP clients (copy)',
+      description: 'Cloned description', sql: 'select :vip', scheduled: false, emailTo: '', emailCc: '',
+      emailSubject: '', emailBody: '' });
+    expect(admin.parameters.getRawValue()[0]).toMatchObject({ name: 'vip', label: 'VIP only', type: 'BOOLEAN' });
+
+    const saving = admin.createQuery();
+    const request = http.expectOne('/api/admin/queries');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body.title).toBe('VIP clients (copy)');
+    expect(request.request.body.sql).toBe('select :vip');
+    expect(request.request.body.parameters[0]).toMatchObject({ name: 'vip', type: 'BOOLEAN' });
+    http.expectNone('/api/admin/queries/204');
+    request.flush({ id: 305 });
+    await saving;
+
+    expect(admin.catalog().queries.map(query => query.id).sort()).toEqual([204, 305]);
+    expect(admin.catalog().queries.find(query => query.id === 204)?.title).toBe('Sales totals');
+    expect(admin.message()).toContain('Query #305 created');
   });
 
   it('loads, saves and resets CC and the plain-text email body', async () => {
@@ -1085,12 +1138,25 @@ describe('Administration', () => {
     const options: NodeListOf<HTMLOptionElement> = fixture.nativeElement.querySelectorAll('#parameter-type-0 option');
     expect(Array.from(options, option => option.value)).toEqual([...parameterTypes]);
     admin.parameters.at(0).controls.type.setValue('DATE_TIME_RANGE');
+    admin.parameters.at(0).controls.pattern.setValue('invalid regex [');
     admin.changeType(0);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain(':vip_from and :vip_to');
+    expect(admin.parameters.at(0).controls.pattern.value).toBe('');
+    expect(fixture.nativeElement.querySelector('#parameter-pattern-0')).toBeNull();
     admin.parameters.at(0).controls.type.setValue('SET_OF_WEEKDAYS');
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('IN (:vip)');
+    admin.parameters.at(0).controls.type.setValue('STRING_SELECT_MANY');
+    admin.parameters.at(0).controls.pattern.setValue('invalid regex [');
+    admin.parameters.at(0).controls.maxLength.setValue(3);
+    admin.parameters.at(0).controls.optionValues.setValue('Open,Closed');
+    admin.changeType(0);
+    fixture.detectChanges();
+    expect(admin.parameters.at(0).controls.pattern.value).toBe('');
+    expect(admin.parameters.at(0).controls.maxLength.value).toBeNull();
+    expect(fixture.nativeElement.querySelector('#parameter-pattern-0')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#parameter-length-0')).toBeNull();
   });
 
   it.each(parameterTypes.slice(5))('loads and saves %s parameter definitions without changing their type', async type => {

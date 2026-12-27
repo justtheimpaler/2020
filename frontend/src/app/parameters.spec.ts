@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, Validators } from '@angular/forms';
 import type { Parameter } from './app';
 import { ParameterInput } from './parameter-input';
-import { ParameterType, parameterTypes, parameterValueValidator } from './parameters';
+import { ParameterType, choiceValuesValidator, parameterTypes, parameterValueValidator } from './parameters';
 
 describe('Query parameter inputs', () => {
   let fixture: ComponentFixture<ParameterInput>;
@@ -42,9 +42,25 @@ describe('Query parameter inputs', () => {
     expect(fixture.nativeElement.querySelector('label').htmlFor).toBe(input.id);
   });
 
+  it('builds a DATETIME value from a date and 24-hour time selects', () => {
+    render('DATETIME');
+    enter('#param-value-date', '2026-03-14');
+    const hours: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-hour');
+    const minutes: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-minute');
+    expect(Array.from(hours.options, option => option.value)).toEqual(['', ...Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'))]);
+    expect(Array.from(minutes.options, option => option.value)).toEqual(['', ...Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'))]);
+    hours.value = '23';
+    hours.dispatchEvent(new Event('change'));
+    minutes.value = '45';
+    minutes.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(control.value).toBe('2026-03-14T23:45');
+    expect(control.valid).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Hour (24-hour)');
+  });
+
   it.each([
     ['DATE_RANGE', 'date', '2024-02-29', '2026-12-31'],
-    ['DATE_TIME_RANGE', 'datetime-local', '2026-01-01T08:30', '2026-01-02T09:30'],
     ['YEAR_RANGE', 'number', '2025', '2026'],
     ['YEAR_MONTH_RANGE', 'month', '2026-01', '2026-12'],
     ['HOUR_RANGE', 'time', '08:30', '17:00']
@@ -65,6 +81,27 @@ describe('Query parameter inputs', () => {
     expect(control.invalid).toBe(true);
     enter('#param-value-to', '');
     expect(control.value).toBe('');
+    expect(control.valid).toBe(true);
+  });
+
+  it('builds both DATE_TIME_RANGE endpoints with 24-hour time selects', () => {
+    render('DATE_TIME_RANGE', false);
+    enter('#param-value-from-date', '2026-01-01');
+    const fromHour: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-from-hour');
+    const fromMinute: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-from-minute');
+    fromHour.value = '08';
+    fromHour.dispatchEvent(new Event('change'));
+    fromMinute.value = '30';
+    fromMinute.dispatchEvent(new Event('change'));
+    enter('#param-value-to-date', '2026-01-02');
+    const toHour: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-to-hour');
+    const toMinute: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-to-minute');
+    toHour.value = '17';
+    toHour.dispatchEvent(new Event('change'));
+    toMinute.value = '45';
+    toMinute.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(control.value).toBe('2026-01-01T08:30/2026-01-02T17:45');
     expect(control.valid).toBe(true);
   });
 
@@ -111,6 +148,26 @@ describe('Query parameter inputs', () => {
     expect(fixture.nativeElement.textContent).toContain('Report filter');
   });
 
+  it.each(['STRING_SELECT_ONE_RADIO', 'STRING_SELECT_ONE_DROPDOWN'] as const)
+    ('parses quoted commas and doubled quotes in %s choices', type => {
+      const optionValues = 'North,"East, West","The ""best"" value"';
+      render(type, true, optionValues);
+      const selector = type.endsWith('_RADIO') ? 'input[type="radio"]' : 'option';
+      const options = Array.from(fixture.nativeElement.querySelectorAll(selector) as NodeListOf<HTMLInputElement | HTMLOptionElement>);
+      expect(options.map(option => option.value)).toEqual(type.endsWith('_RADIO')
+        ? ['North', 'East, West', 'The "best" value']
+        : ['', 'North', 'East, West', 'The "best" value']);
+      if (type.endsWith('_RADIO')) (options[1] as HTMLInputElement).click();
+      else {
+        const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
+        select.value = 'East, West';
+        select.dispatchEvent(new Event('change'));
+      }
+      fixture.detectChanges();
+      expect(control.value).toBe('East, West');
+      expect(control.valid).toBe(true);
+    });
+
   it('allows optional choices to remain blank but rejects values outside the configured list', () => {
     render('STRING_SELECT_ONE_DROPDOWN', false, 'Open,Closed');
     expect(control.valid).toBe(true);
@@ -136,6 +193,28 @@ describe('Query parameter inputs', () => {
     expect(control.value).toBe(selected.split(',')[1]);
     control.setValue('Unknown');
     expect(control.hasError('parameterValue')).toBe(true);
+  });
+
+  it('encodes comma and quote string choices in multi-choice submissions', () => {
+    render('STRING_SELECT_MANY', true, 'North,"East, West","The ""best"" value"');
+    const checkboxes: NodeListOf<HTMLInputElement> = fixture.nativeElement.querySelectorAll('input[type="checkbox"]');
+    checkboxes[1].click();
+    checkboxes[2].click();
+    fixture.detectChanges();
+    expect(control.value).toBe('"East, West","The ""best"" value"');
+    expect(control.valid).toBe(true);
+    checkboxes[1].click();
+    fixture.detectChanges();
+    expect(control.value).toBe('"The ""best"" value"');
+    expect(control.valid).toBe(true);
+  });
+
+  it('rejects malformed string-choice quoting in the value and option validators', () => {
+    render('STRING_SELECT_MANY', true, 'Open,Closed');
+    control.setValue('"Open,Closed');
+    expect(control.hasError('parameterValue')).toBe(true);
+    const optionControl = new FormControl('Open,"Closed', { validators: [choiceValuesValidator('STRING_SELECT_MANY')] });
+    expect(optionControl.hasError('choiceValues')).toBe(true);
   });
 
   it('associates range errors with both inputs and prevents changes while busy', () => {

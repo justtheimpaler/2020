@@ -166,7 +166,7 @@
             <configuration>
               <sourcedir>src/main/database/accounting</sourcedir>
               <localproperties>src/main/database/accounting/sandbox.properties</localproperties>
-              <targetversion>1.1.0</targetversion>
+              <targetversion>1.0.0</targetversion>
             </configuration>
             <dependencies>
               <dependency>

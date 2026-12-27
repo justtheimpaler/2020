@@ -60,6 +60,7 @@ export class App implements OnInit {
   readonly canManage = computed(() => !!(this.user()?.admin || this.user()?.maintainer));
   readonly screen = signal<'library' | 'access' | 'create' | 'users' | 'databases'>('library');
   private readonly usernameInput = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
+  private readonly parameterPanel = viewChild<ElementRef<HTMLElement>>('parameterPanel');
   private readonly previewPanel = viewChild<ElementRef<HTMLElement>>('previewPanel');
   private previewTrigger: HTMLElement | null = null;
   readonly groups = signal<DatabaseGroup[]>([]);
@@ -95,7 +96,10 @@ export class App implements OnInit {
   constructor() {
     afterRenderEffect(() => this.usernameInput()?.nativeElement.focus());
     afterRenderEffect(() => {
+      const selection = this.selected();
       if (this.result()) this.previewPanel()?.nativeElement.focus();
+      else if (selection && !selection.query.scheduled && selection.query.parameters.length)
+        this.parameterPanel()?.nativeElement.focus();
     });
   }
 
@@ -213,9 +217,18 @@ export class App implements OnInit {
 
   closePreview(): void {
     this.result.set(null);
+    this.selected.set(null);
     this.copyStatus.set('');
     this.previewTrigger?.focus();
     this.previewTrigger = null;
+  }
+
+  backToParameters(): void {
+    const selection = this.selected();
+    if (this.busy() || !selection || selection.action !== 'preview'
+        || selection.query.scheduled || !selection.query.parameters.length) return;
+    this.result.set(null);
+    this.copyStatus.set('');
   }
 
   async copyPreview(): Promise<void> {
@@ -342,7 +355,8 @@ export class App implements OnInit {
         this.message.set(response.headers.get('X-Result-Truncated') === 'true'
           ? 'Downloaded. Results reached the row limit and were truncated.' : 'Download ready.');
       }
-      this.selected.set(null);
+      if (selection.action !== 'preview' || selection.query.scheduled || !selection.query.parameters.length)
+        this.selected.set(null);
     } catch (error) {
       await this.showError(error);
     } finally {

@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import type { Parameter, QueryCard, QueryResult } from './app';
 import { ScheduleEditor, cronDescription, scheduleFields, scheduleForm, scheduleValues } from './schedule';
-import { choiceValuesValidator, isChoice, isRange, parameterTypes, parameterValueValidator } from './parameters';
+import { choiceValuesValidator, isChoice, isRange, parameterTypes, parameterValueValidator, supportsMaxLength, supportsPattern } from './parameters';
 import { ParameterInput } from './parameter-input';
 import { ColorSelect } from './color-select';
 
@@ -96,6 +96,8 @@ export class Admin implements OnInit {
   readonly types = parameterTypes;
   readonly isChoice = isChoice;
   readonly isRange = isRange;
+  readonly supportsPattern = supportsPattern;
+  readonly supportsMaxLength = supportsMaxLength;
   readonly parameters = new FormArray<ReturnType<typeof parameterForm>>([]);
   readonly form = this.fb.group({
     databaseId: new FormControl<number | null>(null, Validators.required),
@@ -204,7 +206,8 @@ export class Admin implements OnInit {
   changeType(index: number): void {
     const controls = this.parameters.at(index).controls;
     if (controls.type.value !== 'NUMERIC') { controls.minimum.reset(); controls.maximum.reset(); }
-    if (controls.type.value === 'BOOLEAN') { controls.pattern.reset(); controls.maxLength.reset(); }
+    if (!supportsPattern(controls.type.value) || controls.type.value === 'BOOLEAN') controls.pattern.reset();
+    if (!supportsMaxLength(controls.type.value)) controls.maxLength.reset();
     controls.optionValues.setValidators(isChoice(controls.type.value)
       ? [Validators.required, choiceValuesValidator(controls.type.value)] : []);
     if (!isChoice(controls.type.value)) controls.optionValues.reset();
@@ -257,6 +260,35 @@ export class Admin implements OnInit {
       }
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
+  }
+
+  cloneQuery(): void {
+    const source = this.editingQuery();
+    if (!source || this.busy()) return;
+    const fields = this.form.getRawValue();
+    const parameterValues = this.parameters.getRawValue();
+    this.clearMessages();
+    this.editingQuery.set(null);
+    this.form.reset({ parameters: parameterValues }, { emitEvent: false });
+    this.scheduleForm.reset();
+    this.legacyCron.set('');
+    this.form.patchValue({
+      databaseId: fields.databaseId,
+      title: `${fields.title.slice(0, 193)} (copy)`,
+      colorId: fields.colorId,
+      description: fields.description,
+      sql: fields.sql,
+      scheduled: false,
+      attachmentType: fields.attachmentType,
+      previewLimit: fields.previewLimit,
+      emailTo: '',
+      emailCc: '',
+      emailBody: '',
+      emailSubject: ''
+    }, { emitEvent: false });
+    this.form.markAsDirty();
+    this.parameters.markAsDirty();
+    this.message.set(`Draft copied from query #${source.id}. Save it to create a new query.`);
   }
 
   async setQueryEnabled(enabled: boolean): Promise<void> {
@@ -342,7 +374,7 @@ export class Admin implements OnInit {
       for (const parameter of parameters) {
         const validators = [parameterValueValidator(parameter.type, parameter.optionValues)];
         if (parameter.required && parameter.type !== 'BOOLEAN') validators.push(Validators.required);
-        if (parameter.type !== 'BOOLEAN') validators.push(Validators.maxLength(parameter.maxLength ?? 4096));
+        if (supportsMaxLength(parameter.type)) validators.push(Validators.maxLength(parameter.maxLength ?? 4096));
         if (parameter.type === 'NUMERIC') {
           if (parameter.minimum !== null) validators.push(Validators.min(parameter.minimum));
           if (parameter.maximum !== null) validators.push(Validators.max(parameter.maximum));

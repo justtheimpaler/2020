@@ -176,8 +176,17 @@
             <h2 id="preview-title">{{ resultTitle() }}</h2>
           </div>
           <span class="count">{{ preview.rows.length }} {{ preview.rows.length === 1 ? 'row' : 'rows' }}</span>
+          @if (selected(); as selection) {
+            @if (selection.action === 'preview' && !selection.query.scheduled && selection.query.parameters.length) {
+              <button type="button" class="secondary preview-back-button" aria-label="Back to parameters"
+                title="Back to parameters" (click)="backToParameters()">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+              </button>
+            }
+          }
           <button type="button" class="secondary copy-preview-button" aria-label="Copy preview data"
-            title="Copy headers and rows as tab-separated text" (click)="copyPreview()">
+            title="Copy to clipboard" (click)="copyPreview()">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
               <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
@@ -206,9 +215,9 @@
 <footer class="app-footer">20/20 · Version {{ version() }}</footer>
 
 @if (selected(); as selection) {
-  @if (!selection.query.scheduled && selection.query.parameters.length > 0) {
+  @if (!result() && !selection.query.scheduled && selection.query.parameters.length > 0) {
     <div class="modal-backdrop">
-      <section class="parameter-panel" role="dialog" aria-modal="true" aria-labelledby="parameter-title" (keydown.escape)="cancel()">
+      <section #parameterPanel class="parameter-panel" role="dialog" aria-modal="true" aria-labelledby="parameter-title" tabindex="-1" (keydown.escape)="cancel()">
         <p class="eyebrow">{{ selection.action }} · QUERY PARAMETERS</p>
         <h2 id="parameter-title">{{ selection.query.title }}</h2>
         <p class="muted">Enter the parameters below. Values will be validated before the query runs.</p>

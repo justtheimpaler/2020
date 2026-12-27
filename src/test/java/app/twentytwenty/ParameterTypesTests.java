@@ -97,6 +97,83 @@ class ParameterTypesTests {
     }
 
     @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {"DATE", "DATE_RANGE", "DATETIME", "DATE_TIME_RANGE"})
+    void ignoresCustomPatternsForDateAndDateTimeTypes(ParameterType type) {
+        String value = switch (type) {
+            case DATE -> "2026-01-01";
+            case DATE_RANGE -> "2026-01-01/2026-12-31";
+            case DATETIME -> "2026-01-01T23:59";
+            case DATE_TIME_RANGE -> "2026-01-01T00:00/2026-01-02T23:59";
+            default -> throw new IllegalArgumentException("Unexpected parameter type");
+        };
+        var definition = new Parameter(1, "value", "Value", type, true, "^never-matches$", null, null, null);
+
+        var bindings = validator.validate(List.of(definition), Map.of("value", value));
+
+        assertTrue(type.bindingNames("value").stream().allMatch(bindings::hasValue));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {
+            "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",
+            "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",
+            "STRING_SELECT_MANY", "NUMERIC_SELECT_MANY"})
+    void ignoresCustomPatternsForChoiceTypes(ParameterType type) {
+        String choices = type.numericSelectChoice() ? "1,2.5,10" : "Open,Closed,Pending";
+        String value = type.selectMany()
+                ? (type.numericSelectChoice() ? "2.5,10" : "Open,Pending")
+                : (type.numericSelectChoice() ? "2.5" : "Closed");
+        var definition = new Parameter(1, "value", "Value", type, true, "^never-matches$", null, null, null, choices);
+
+        var bindings = validator.validate(List.of(definition), Map.of("value", value));
+
+        assertTrue(bindings.hasValue("value"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {
+            "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",
+            "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",
+            "STRING_SELECT_MANY", "NUMERIC_SELECT_MANY"})
+    void ignoresMaximumLengthForChoiceTypes(ParameterType type) {
+        String choices = type.numericSelectChoice() ? "1,2.5,10" : "Open,Closed,Pending";
+        String value = type.selectMany()
+                ? (type.numericSelectChoice() ? "2.5,10" : "Open,Pending")
+                : (type.numericSelectChoice() ? "2.5" : "Closed");
+        var definition = new Parameter(1, "value", "Value", type, true, null, 1, null, null, choices);
+
+        var bindings = validator.validate(List.of(definition), Map.of("value", value));
+
+        assertTrue(bindings.hasValue("value"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {
+            "STRING_SELECT_ONE_RADIO", "STRING_SELECT_ONE_DROPDOWN", "STRING_SELECT_MANY"})
+    void parsesQuotedCommasAndDoubledQuotesForStringChoices(ParameterType type) {
+        String options = "North,\"East, West\",\"The \"\"best\"\" value\"";
+        var choices = ParameterChoices.parse(type, options);
+        assertEquals(List.of("North", "East, West", "The \"best\" value"), choices);
+        assertEquals(options, ParameterChoices.normalize(type, options));
+
+        var definition = new Parameter(1, "value", "Value", type, true, null, null, null, null, options);
+        String selection = type.selectMany() ? "\"East, West\",\"The \"\"best\"\" value\"" : "East, West";
+        var bindings = validator.validate(List.of(definition), Map.of("value", selection));
+        assertEquals(type.selectMany() ? List.of("East, West", "The \"best\" value") : "East, West",
+                bindings.getValue("value"));
+    }
+
+    @Test
+    void rejectsMalformedQuotedStringChoicesAndSelections() {
+        assertThrows(IllegalArgumentException.class,
+                () -> ParameterChoices.parse(ParameterType.STRING_SELECT_ONE_DROPDOWN, "Open,\"East, West"));
+        var definition = new Parameter(1, "value", "Value", ParameterType.STRING_SELECT_MANY, true,
+                null, null, null, null, "Open,Closed");
+        assertThrows(ParameterValidator.InvalidParameters.class,
+                () -> validator.validate(List.of(definition), Map.of("value", "\"Open,Closed")));
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "YEAR|0", "YEAR|10000", "YEAR|2026.5", "YEAR|-1", "YEAR|2e3",
             "YEAR_MONTH|2026-13", "YEAR_MONTH|2026-00", "YEAR_MONTH|0000-01", "YEAR_MONTH|2026-1",

@@ -58,6 +58,7 @@
       </button>
       <p class="field-hint" id="disable-hint">A query is in use while assigned to any user, including disabled users. Remove every assignment before disabling it. Status changes save immediately and do not save form edits.</p>
       <button type="button" (click)="selectQuery(query.id)" [disabled]="busy()">Reload query (discard unsaved edits)</button>
+      <button id="clone-query" type="button" class="admin-retry" (click)="cloneQuery()" [disabled]="busy()">Clone as new query</button>
     }
     <form [formGroup]="form" (ngSubmit)="createQuery()">
       <fieldset [disabled]="busy() || !loaded()">
@@ -160,15 +161,20 @@
                 <label [for]="'parameter-options-' + index">Comma-separated choices *</label>
                 <input [id]="'parameter-options-' + index" formControlName="optionValues" maxlength="4096"
                   placeholder="{{ parameter.controls.type.value.startsWith('NUMERIC_') ? '1,2.5,10' : 'Open,Closed,Pending' }}">
-                <p class="field-hint">Enter 1–100 distinct values separated by commas. Commas cannot be part of an individual choice. Multi-choice parameters let users check one or more listed values.</p>
+                <p class="field-hint">Enter 1–100 distinct comma-separated values. For STRING choices, enclose values containing commas or double quotes in double quotes, and type each embedded double quote twice (for example: North,"East, West","The ""best"" value"). Multi-choice parameters let users check one or more listed values.</p>
                 @if (parameter.controls.optionValues.touched && parameter.controls.optionValues.errors?.['choiceValues']) {
                   <p class="field-error" role="alert">{{ parameter.controls.optionValues.getError('choiceValues') }}</p>
                 }
               }
-              @if (parameter.controls.type.value !== 'BOOLEAN') {
+              @if (parameter.controls.type.value !== 'BOOLEAN'
+                  && (supportsPattern(parameter.controls.type.value) || supportsMaxLength(parameter.controls.type.value))) {
                 <div class="admin-fields">
-                  <div><label [for]="'parameter-pattern-' + index">Java validation regex (optional)</label><input [id]="'parameter-pattern-' + index" formControlName="pattern" maxlength="200"></div>
-                  <div><label [for]="'parameter-length-' + index">Maximum length (optional)</label><input [id]="'parameter-length-' + index" formControlName="maxLength" type="number" min="1" max="4096"></div>
+                  @if (supportsPattern(parameter.controls.type.value)) {
+                    <div><label [for]="'parameter-pattern-' + index">Java validation regex (optional)</label><input [id]="'parameter-pattern-' + index" formControlName="pattern" maxlength="200"></div>
+                  }
+                  @if (supportsMaxLength(parameter.controls.type.value)) {
+                    <div><label [for]="'parameter-length-' + index">Maximum length (optional)</label><input [id]="'parameter-length-' + index" formControlName="maxLength" type="number" min="1" max="4096"></div>
+                  }
                 </div>
               }
               @if (parameter.controls.type.value === 'NUMERIC') {

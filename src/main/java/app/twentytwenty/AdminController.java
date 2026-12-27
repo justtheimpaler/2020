@@ -286,7 +286,8 @@ public class AdminController {
                         insert into query_parameter(query_id, query_scheduled, position, name, label, type, required,
                           validation_pattern, max_length, minimum, maximum, option_values) values (?, false, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """, id, ++position, parameter.name(), parameter.label().trim(), parameter.type().name(),
-                        parameter.required(), patternOrNull(parameter.pattern()), parameter.maxLength(),
+                        parameter.required(), parameter.type().supportsPattern() ? patternOrNull(parameter.pattern()) : null,
+                        parameter.type().supportsMaxLength() ? parameter.maxLength() : null,
                         parameter.minimum(), parameter.maximum(), ParameterChoices.normalize(parameter.type(), parameter.optionValues()));
             }
         }
@@ -355,7 +356,8 @@ public class AdminController {
                     if (!bindingNames.add(name)) errors.put(key + ".name", "SQL binding names must be unique, including range _from/_to names");
                 }
             }
-            if (parameter.maxLength() != null && (parameter.maxLength() < 1 || parameter.maxLength() > 4096))
+            if ((parameter.type() == null || parameter.type().supportsMaxLength()) && parameter.maxLength() != null
+                    && (parameter.maxLength() < 1 || parameter.maxLength() > 4096))
                 errors.put(key + ".maxLength", "Maximum length must be between 1 and 4096");
             if (parameter.minimum() != null && parameter.maximum() != null
                     && parameter.minimum().compareTo(parameter.maximum()) > 0)
@@ -371,7 +373,7 @@ public class AdminController {
             if (parameter.type() == ParameterType.BOOLEAN && (blankToNull(parameter.pattern()) != null || parameter.maxLength() != null))
                 errors.put(key + ".type", "Boolean parameters do not use text validation rules");
             String pattern = patternOrNull(parameter.pattern());
-            if (pattern != null) {
+            if (pattern != null && parameter.type() != null && parameter.type().supportsPattern()) {
                 if (pattern.length() > 200) errors.put(key + ".pattern", "Pattern must not exceed 200 characters");
                 else try { Pattern.compile(pattern); }
                 catch (PatternSyntaxException ex) { errors.put(key + ".pattern", "Enter a valid Java regular expression"); }

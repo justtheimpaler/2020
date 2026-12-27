@@ -50,9 +50,12 @@ public class ParameterValidator {
                 continue;
             }
             try {
-                int maximumLength = parameter.maxLength() == null ? 4096 : Math.min(4096, parameter.maxLength());
-                if (value.length() > maximumLength) throw new IllegalArgumentException("Value is too long");
-                if (parameter.pattern() != null && !Pattern.matches(parameter.pattern(), value)) {
+                if (parameter.type().supportsMaxLength()) {
+                    int maximumLength = parameter.maxLength() == null ? 4096 : Math.min(4096, parameter.maxLength());
+                    if (value.length() > maximumLength) throw new IllegalArgumentException("Value is too long");
+                }
+                if (parameter.type().supportsPattern() && parameter.pattern() != null
+                        && !Pattern.matches(parameter.pattern(), value)) {
                     throw new IllegalArgumentException("Value does not match the required format");
                 }
                 if (parameter.type().selectOne()) {
@@ -70,11 +73,11 @@ public class ParameterValidator {
                 }
                 if (parameter.type().selectMany()) {
                     var choices = ParameterChoices.parse(parameter.type(), parameter.optionValues());
-                    var selected = value.split(",", -1);
-                    var selectedValues = new java.util.ArrayList<Object>(selected.length);
+                    var selected = ParameterChoices.parseSubmitted(parameter.type(), value);
+                    var selectedValues = new java.util.ArrayList<Object>(selected.size());
                     var seen = new LinkedHashSet<String>();
                     for (String token : selected) {
-                        String item = token.trim();
+                        String item = parameter.type().numericSelectChoice() ? token.trim() : token;
                         if (item.isEmpty()) throw new IllegalArgumentException("Select one or more listed values");
                         if (parameter.type().numericSelectChoice()) {
                             var number = new BigDecimal(item);

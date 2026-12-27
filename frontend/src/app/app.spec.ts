@@ -967,7 +967,7 @@ describe('20/20', () => {
     request.flush({ columns: ['value'], rows: [[1]], truncated: false });
     await run;
     expect(app.result()?.rows).toEqual([[1]]);
-    expect(app.selected()).toBeNull();
+    expect(app.selected()?.query.id).toBe(query.id);
   });
 
   it('submits parameters as data and displays the returned preview', async () => {
@@ -979,7 +979,30 @@ describe('20/20', () => {
     request.flush({ columns: ['amount'], rows: [[12.5]], truncated: false });
     await run;
     expect(app.result()?.rows).toEqual([[12.5]]);
-    expect(app.selected()).toBeNull();
+    expect(app.selected()?.query.id).toBe(query.id);
+  });
+
+  it('returns from a parameterized preview to the parameter modal with values preserved', async () => {
+    showCatalog();
+    app.choose(query, 'preview');
+    app.parameterForm.controls['amount'].setValue('12.5');
+    const run = app.run();
+    http.expectOne('/api/queries/102/preview').flush({ columns: ['amount'], rows: [[12.5]], truncated: false });
+    await run;
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.parameter-panel[role="dialog"]')).toBeNull();
+    const back: HTMLButtonElement = fixture.nativeElement.querySelector('#query-preview .preview-back-button');
+    expect(back.getAttribute('aria-label')).toBe('Back to parameters');
+    expect(back.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    back.click();
+    fixture.detectChanges();
+
+    expect(app.result()).toBeNull();
+    expect(app.selected()?.query.id).toBe(query.id);
+    expect(fixture.nativeElement.querySelector('.parameter-panel[role="dialog"]')).not.toBeNull();
+    expect(app.parameterForm.controls['amount'].value).toBe('12.5');
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.parameter-panel'));
   });
 
   it('renders a separately labeled preview overlay and closes it without changing the catalog', () => {

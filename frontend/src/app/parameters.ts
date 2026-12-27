@@ -8,14 +8,62 @@ export const parameterTypes = ['STRING', 'NUMERIC', 'DATE', 'DATETIME', 'BOOLEAN
   'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'] as const;
 export type ParameterType = typeof parameterTypes[number];
 
+const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE',
+  'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
+  'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
+  'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'];
+export function supportsPattern(type: ParameterType): boolean { return !patternlessTypes.includes(type); }
+
 const choiceTypes: ParameterType[] = ['STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
   'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN', 'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'];
 export function isChoice(type: ParameterType): boolean { return choiceTypes.includes(type); }
 export function isRadioChoice(type: ParameterType): boolean { return type.endsWith('_RADIO'); }
 export function isMultiChoice(type: ParameterType): boolean { return type.endsWith('_MANY'); }
+export function supportsMaxLength(type: ParameterType): boolean { return type !== 'BOOLEAN' && !isChoice(type); }
 export function isNumericChoice(type: ParameterType): boolean { return type.startsWith('NUMERIC_'); }
-export function parseChoiceValues(value: string | null | undefined): string[] {
-  return value?.split(',').map(choice => choice.trim()).filter(Boolean) ?? [];
+export function parseChoiceValues(value: string | null | undefined, type?: ParameterType): string[] {
+  if (!value) return [];
+  if (!type || isNumericChoice(type)) return value.split(',').map(choice => choice.trim());
+  const choices: string[] = [];
+  let index = 0;
+  while (true) {
+    while (index < value.length && /\s/.test(value[index])) index++;
+    let choice: string;
+    if (value[index] === '"') {
+      index++;
+      let decoded = '';
+      let closed = false;
+      while (index < value.length) {
+        const current = value[index++];
+        if (current !== '"') decoded += current;
+        else if (value[index] === '"') { decoded += '"'; index++; }
+        else { closed = true; break; }
+      }
+      if (!closed) throw new Error('Use double quotes for choices containing commas, and double embedded quotes');
+      choice = decoded;
+      while (index < value.length && /\s/.test(value[index])) index++;
+      if (index < value.length && value[index] !== ',')
+        throw new Error('Use double quotes for choices containing commas, and double embedded quotes');
+    } else {
+      const start = index;
+      while (index < value.length && value[index] !== ',') {
+        if (value[index] === '"') throw new Error('Use double quotes for choices containing commas, and double embedded quotes');
+        index++;
+      }
+      choice = value.slice(start, index).trim();
+    }
+    choices.push(choice);
+    if (index === value.length) break;
+    index++;
+    if (index === value.length) { choices.push(''); break; }
+  }
+  return choices;
+}
+
+export function serializeChoiceValues(values: string[], type: ParameterType): string {
+  if (isNumericChoice(type)) return values.join(',');
+  return values.map(choice => choice.includes(',') || choice.includes('"') || choice !== choice.trim()
+    ? `"${choice.replaceAll('"', '""')}"` : choice).join(',');
 }
 
 function numericChoiceKey(value: string): string | null {
@@ -36,9 +84,11 @@ export function choiceValuesValidator(type: ParameterType): ValidatorFn {
   return control => {
     if (!isChoice(type)) return null;
     const raw = String(control.value ?? '');
-    const choices = raw.split(',').map(choice => choice.trim());
     if (!raw.trim()) return { choiceValues: 'Enter a comma-separated list of choices' };
     if (raw.length > 4096) return { choiceValues: 'Choice list must not exceed 4096 characters' };
+    let choices: string[];
+    try { choices = parseChoiceValues(raw, type); }
+    catch (error) { return { choiceValues: error instanceof Error ? error.message : 'Enter valid choices' }; }
     if (choices.length > 100) return { choiceValues: 'At most 100 choices are allowed' };
     if (choices.some(choice => !choice)) return { choiceValues: 'Choices must not be empty' };
     if (new Set(choices).size !== choices.length) return { choiceValues: 'Choices must not contain duplicates' };
@@ -107,8 +157,12 @@ export function parameterValueValidator(type: ParameterType, optionValues?: stri
     const value = String(control.value ?? '');
     if (!value || ['STRING', 'NUMERIC', 'BOOLEAN'].includes(type)) return null;
     if (isChoice(type)) {
-      const selected = isMultiChoice(type) ? value.split(',').map(choice => choice.trim()) : [value];
-      const choices = parseChoiceValues(optionValues);
+      let selected: string[], choices: string[];
+      try {
+        selected = isMultiChoice(type) ? parseChoiceValues(value, type) : [value];
+        choices = parseChoiceValues(optionValues, type);
+      }
+      catch { return { parameterValue: 'Select listed values without duplicates' }; }
       if (selected.some(choice => !choice) || new Set(selected).size !== selected.length)
         return { parameterValue: 'Select listed values without duplicates' };
       const allowed = isNumericChoice(type)

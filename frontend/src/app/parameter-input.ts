@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import type { Parameter } from './app';
-import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInputType, parseChoiceValues, weekdays } from './parameters';
+import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInputType, parseChoiceValues, serializeChoiceValues, supportsPattern, weekdays } from './parameters';
 
 @Component({
   selector: 'app-parameter-input',
@@ -10,17 +10,88 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
     @if (isRange(parameter().type)) {
       <fieldset [attr.aria-describedby]="'hint-' + parameter().name" [disabled]="disabled()">
         <legend>{{ parameter().label }} {{ parameter().required ? '*' : '(optional)' }}</legend>
-        <div class="range-fields">
-          @for (endpoint of endpoints; track endpoint; let index = $index) {
-            <div>
-              <label [for]="'param-' + parameter().name + '-' + endpoint">{{ index === 0 ? 'From' : 'To' }}</label>
-              <input #rangeInput [id]="'param-' + parameter().name + '-' + endpoint" [type]="inputType(parameter().type)"
-                [value]="rangeValue(index)" [attr.min]="minimum()" [attr.max]="maximum()" step="any"
-                [required]="parameter().required" [attr.aria-invalid]="error() ? 'true' : null"
-                [attr.aria-describedby]="'hint-' + parameter().name"
-                (input)="setRange(index, rangeInput.value)" (blur)="control().markAsTouched()">
-            </div>
-          }
+        @if (baseType(parameter().type) === 'DATETIME') {
+          <div class="range-fields">
+            @for (endpoint of endpoints; track endpoint; let index = $index) {
+              <div class="datetime-endpoint">
+                <strong>{{ index === 0 ? 'From' : 'To' }}</strong>
+                <div class="date-field">
+                  <label [for]="'param-' + parameter().name + '-' + endpoint + '-date'">Date</label>
+                  <input #rangeDate [id]="'param-' + parameter().name + '-' + endpoint + '-date'" type="date"
+                    [value]="dateTimePart(index, 'date')" [required]="parameter().required"
+                    [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+                    (input)="setDateTimePart(index, 'date', rangeDate.value)" (blur)="control().markAsTouched()">
+                </div>
+                <div class="time-selects">
+                  <div>
+                    <label [for]="'param-' + parameter().name + '-' + endpoint + '-hour'">Hour (24-hour)</label>
+                    <select #rangeHour [id]="'param-' + parameter().name + '-' + endpoint + '-hour'"
+                      [value]="dateTimePart(index, 'hour')" [attr.aria-invalid]="error() ? 'true' : null"
+                      [attr.aria-describedby]="'hint-' + parameter().name"
+                      (change)="setDateTimePart(index, 'hour', rangeHour.value)">
+                      <option value="">--</option>
+                      @for (hour of hours; track hour) { <option [value]="hour">{{ hour }}</option> }
+                    </select>
+                  </div>
+                  <div>
+                    <label [for]="'param-' + parameter().name + '-' + endpoint + '-minute'">Minute</label>
+                    <select #rangeMinute [id]="'param-' + parameter().name + '-' + endpoint + '-minute'"
+                      [value]="dateTimePart(index, 'minute')" [attr.aria-invalid]="error() ? 'true' : null"
+                      [attr.aria-describedby]="'hint-' + parameter().name"
+                      (change)="setDateTimePart(index, 'minute', rangeMinute.value)">
+                      <option value="">--</option>
+                      @for (minute of minutes; track minute) { <option [value]="minute">{{ minute }}</option> }
+                    </select>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="range-fields">
+            @for (endpoint of endpoints; track endpoint; let index = $index) {
+              <div>
+                <label [for]="'param-' + parameter().name + '-' + endpoint">{{ index === 0 ? 'From' : 'To' }}</label>
+                <input #rangeInput [id]="'param-' + parameter().name + '-' + endpoint" [type]="inputType(parameter().type)"
+                  [value]="rangeValue(index)" [attr.min]="minimum()" [attr.max]="maximum()" step="any"
+                  [required]="parameter().required" [attr.aria-invalid]="error() ? 'true' : null"
+                  [attr.aria-describedby]="'hint-' + parameter().name"
+                  (input)="setRange(index, rangeInput.value)" (blur)="control().markAsTouched()">
+              </div>
+            }
+          </div>
+        }
+      </fieldset>
+    } @else if (baseType(parameter().type) === 'DATETIME') {
+      <fieldset class="date-time-fields" [attr.aria-describedby]="'hint-' + parameter().name" [disabled]="disabled()"
+        [attr.aria-invalid]="error() ? 'true' : null">
+        <legend>{{ parameter().label }} {{ parameter().required ? '*' : '(optional)' }}</legend>
+        <div class="date-field">
+          <label [for]="'param-' + parameter().name + '-date'">Date</label>
+          <input #dateValue [id]="'param-' + parameter().name + '-date'" type="date"
+            [value]="dateTimePart(null, 'date')" [required]="parameter().required"
+            [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+            (input)="setDateTimePart(null, 'date', dateValue.value)" (blur)="control().markAsTouched()">
+        </div>
+        <div class="time-selects">
+          <div>
+            <label [for]="'param-' + parameter().name + '-hour'">Hour (24-hour)</label>
+            <select #hourValue [id]="'param-' + parameter().name + '-hour'" [value]="dateTimePart(null, 'hour')"
+              [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+              (change)="setDateTimePart(null, 'hour', hourValue.value)">
+              <option value="">--</option>
+              @for (hour of hours; track hour) { <option [value]="hour">{{ hour }}</option> }
+            </select>
+          </div>
+          <div>
+            <label [for]="'param-' + parameter().name + '-minute'">Minute</label>
+            <select #minuteValue [id]="'param-' + parameter().name + '-minute'" [value]="dateTimePart(null, 'minute')"
+              [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+              (change)="setDateTimePart(null, 'minute', minuteValue.value)">
+              <option value="">--</option>
+              @for (minute of minutes; track minute) { <option [value]="minute">{{ minute }}</option> }
+            </select>
+          </div>
         </div>
       </fieldset>
     } @else if (parameter().type === 'SET_OF_WEEKDAYS') {
@@ -90,7 +161,7 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
     }
     <div [id]="'hint-' + parameter().name" class="field-hint">
       @if (parameter().type === 'BOOLEAN') { <span>Checked = true; unchecked = false.</span> }
-      @if (parameter().pattern) { <span>Required format: {{ parameter().pattern }}</span> }
+      @if (parameter().pattern && supportsPattern(parameter().type)) { <span>Required format: {{ parameter().pattern }}</span> }
       @if (error()) { <span class="field-error">{{ error() }}</span> }
     </div>
   `,
@@ -100,6 +171,10 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
     legend { font-size: .8125rem; font-weight: 600; }
     .range-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: .6rem; }
     .range-fields input { min-width: 0; }
+    .date-time-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: .6rem; }
+    .datetime-endpoint { display: grid; gap: .4rem; border: 1px solid var(--border); border-radius: 4px; padding: .5rem; }
+    .date-field, .time-selects > div { display: grid; gap: .25rem; }
+    .time-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
     .weekday-options { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
     .weekday-options label { margin: 0; }
     .choice-options { display: flex; flex-direction: column; gap: .25rem; }
@@ -115,23 +190,32 @@ export class ParameterInput {
   readonly disabled = input(false);
   readonly weekdays = weekdays;
   readonly endpoints = ['from', 'to'];
+  readonly baseType = baseType;
   readonly isRange = isRange;
   readonly isChoice = isChoice;
   readonly isMultiChoice = isMultiChoice;
   readonly isRadioChoice = isRadioChoice;
+  readonly supportsPattern = supportsPattern;
   readonly inputType = parameterInputType;
+  readonly hours = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'));
+  readonly minutes = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'));
 
-  choices(): string[] { return parseChoiceValues(this.parameter().optionValues); }
+  choices(): string[] { return parseChoiceValues(this.parameter().optionValues, this.parameter().type); }
 
-  selectedChoice(choice: string): boolean { return String(this.control().value).split(',').includes(choice); }
+  selectedChoice(choice: string): boolean { return this.selectedChoices().includes(choice); }
 
   toggleChoice(choice: string, checked: boolean): void {
     if (this.disabled()) return;
-    const selected = new Set(String(this.control().value).split(',').filter(Boolean));
+    const selected = new Set(this.selectedChoices());
     checked ? selected.add(choice) : selected.delete(choice);
-    this.control().setValue(this.choices().filter(value => selected.has(value)).join(','));
+    this.control().setValue(serializeChoiceValues(this.choices().filter(value => selected.has(value)), this.parameter().type));
     this.control().markAsDirty();
     this.control().markAsTouched();
+  }
+
+  private selectedChoices(): string[] {
+    const value = String(this.control().value);
+    return value ? parseChoiceValues(value, this.parameter().type) : [];
   }
 
   minimum(): string | number | null {
@@ -151,6 +235,30 @@ export class ParameterInput {
   }
 
   rangeValue(index: number): string { return String(this.control().value).split('/')[index] ?? ''; }
+
+  dateTimePart(index: number | null, part: 'date' | 'hour' | 'minute'): string {
+    const value = index === null ? String(this.control().value) : this.rangeValue(index);
+    const [date = '', time = ''] = value.split('T');
+    const [hour = '', minute = ''] = time.split(':');
+    return part === 'date' ? date : part === 'hour' ? hour : minute;
+  }
+
+  setDateTimePart(index: number | null, part: 'date' | 'hour' | 'minute', value: string): void {
+    if (this.disabled()) return;
+    const parts = {
+      date: this.dateTimePart(index, 'date'),
+      hour: this.dateTimePart(index, 'hour'),
+      minute: this.dateTimePart(index, 'minute')
+    };
+    parts[part] = value;
+    const dateTime = parts.date || parts.hour || parts.minute ? `${parts.date}T${parts.hour}:${parts.minute}` : '';
+    if (index === null) {
+      this.control().setValue(dateTime);
+      this.control().markAsDirty();
+    } else {
+      this.setRange(index, dateTime);
+    }
+  }
 
   setRange(index: number, value: string): void {
     if (this.disabled()) return;
