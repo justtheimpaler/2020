@@ -18,9 +18,9 @@ The web interface of this app offers a simple solution for end users to get the 
 - Although it has been tested with Oracle, DB/2 LUW, PostgreSQL, MySQL, and MariaDB, it should be compatible with virtually any database using a modern JDBC driver
 - Queries can be scheduled to send automated emails with the query result as an attachment
 - Three user roles:
-    - *End Users*: run queries
-    - *Maintainers*: define queries and also assign queries to users
-    - *Admin Users*: manage users and define new databases
+    - **End Users**: run queries
+    - **Maintainers**: define queries and also assign queries to users
+    - **Admin Users**: manage users and set up new databases
 - The authentication mechanism include SSO (Single-Sign-On) and also traditional credentials
 - All user changes events (creation, enabling/disabling, grants) are logged in the database
 - Can add databases dynamically just by indicating the connection details in the admin pages
