@@ -157,12 +157,12 @@ create table query_parameter (
   name varchar(100) not null check (name ~ '^[A-Za-z][A-Za-z0-9_]*$'),
   label varchar(200) not null,
   type varchar(32) not null,
-	constraint query_parameter_type_check check (type in (
+  constraint query_parameter_type_check check (type in (
 	  'STRING', 'NUMERIC', 'DATE', 'DATETIME', 'BOOLEAN', 'DATE_RANGE', 'DATE_TIME_RANGE',
 	  'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE', 'SET_OF_WEEKDAYS', 'HOUR', 'HOUR_RANGE',
-    'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
-    'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
-    'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'
+	  'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
+	  'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
+	  'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'
 	)),
   required boolean not null default true,
   validation_pattern varchar(200),
@@ -174,13 +174,13 @@ create table query_parameter (
   check (minimum is null or maximum is null or minimum <= maximum),
   check (type = 'NUMERIC' or (minimum is null and maximum is null)),
 	constraint query_parameter_option_values_check check (
-    (type in ('STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
-      'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
-      'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY')
+	  (type in ('STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
+	    'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
+	    'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY')
 	    and option_values is not null and length(btrim(option_values)) between 1 and 4096)
-    or (type not in ('STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
-      'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
-      'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY') and option_values is null)
+	  or (type not in ('STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
+	    'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
+	    'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY') and option_values is null)
 	)
 );
 

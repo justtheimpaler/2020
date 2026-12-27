@@ -29,6 +29,10 @@ class ParameterTypesTests {
 
     static Stream<Arguments> supportedValues() {
         return Stream.of(
+                Arguments.of(ParameterType.NUMERIC, "42.75", Types.NUMERIC, new java.math.BigDecimal("42.75"), null),
+                Arguments.of(ParameterType.DATE, "2026-03-14", Types.DATE, LocalDate.of(2026, 3, 14), null),
+                Arguments.of(ParameterType.DATETIME, "2026-03-14T09:26", Types.TIMESTAMP,
+                        LocalDateTime.of(2026, 3, 14, 9, 26), null),
                 Arguments.of(ParameterType.YEAR, "2026", Types.INTEGER, 2026, null),
                 Arguments.of(ParameterType.YEAR, "1", Types.INTEGER, 1, null),
                 Arguments.of(ParameterType.YEAR_MONTH, "2026-02", Types.DATE, LocalDate.of(2026, 2, 1), null),
@@ -68,6 +72,11 @@ class ParameterTypesTests {
         } else {
             assertEquals(from, result.getValue("value"));
             assertEquals(sqlType, result.getSqlType("value"));
+            var parsed = NamedParameterUtils.parseSqlStatement("select :value");
+            var argument = assertInstanceOf(SqlParameterValue.class,
+                    NamedParameterUtils.buildValueArray(parsed, result, null)[0]);
+            assertEquals(from, argument.getValue());
+            assertEquals(sqlType, argument.getSqlType());
         }
     }
 

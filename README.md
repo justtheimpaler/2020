@@ -30,21 +30,15 @@ The web interface of this app offers a simple solution for end users to get the 
 - The built-in parameter types include:
     - STRING
     - NUMERIC
-    - DATE
-    - DATETIME
+    - DATE, DATE_RANGE
+    - DATE/TIME, DATE/TIME_RANGE
     - BOOLEAN
-    - DATE_RANGE
-    - DATE_TIME_RANGE
-    - YEAR
-    - YEAR_MONTH
-    - YEAR_RANGE
-    - YEAR_MONTH_RANGE
+    - YEAR, YEAR_RANGE
+    - YEAR_MONTH, YEAR_MONTH_RANGE
     - SET_OF_WEEKDAYS
     - HOUR, HOUR_RANGE
-    - STRING_SELECT_ONE_RADIO
-    - NUMERIC_SELECT_ONE_RADIO
-    - STRING_SELECT_ONE_DROPDOWN
-    - NUMERIC_SELECT_ONE_DROPDOWN
+    - STRING_SELECT_ONE_RADIO, STRING_SELECT_ONE_DROPDOWN
+    - NUMERIC_SELECT_ONE_RADIO, NUMERIC_SELECT_ONE_DROPDOWN
     - STRING_SELECT_MANY
     - NUMERIC_SELECT_MANY
 - Queries can be scheduled to send emails with attachments. Each query can configure the email subject, the email recipients (To and CCs), and a simple body
