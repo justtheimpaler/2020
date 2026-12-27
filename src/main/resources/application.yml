@@ -31,6 +31,7 @@ server:
         secure: ${SESSION_COOKIE_SECURE:false}
 
 app:
+  version: '@project.version@'
   max-rows: 10000
   timeout-seconds: 30
   bootstrap-username: ${BOOTSTRAP_USERNAME:demo}

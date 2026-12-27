@@ -76,7 +76,7 @@ public class SecurityConfiguration {
     SecurityFilterChain security(HttpSecurity http, HttpSessionSecurityContextRepository repository, JdbcTemplate jdbc) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/config/badge", "/error").permitAll()
+                        .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/config/badge", "/api/config/version", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MAINTAINER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())

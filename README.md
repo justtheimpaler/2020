@@ -14,7 +14,8 @@ The web interface of this app offers a simple solution for end users to get the 
 
 ## Features
 
-1. A simple Query Library interface for end users that show the available queries per database so they can run them with just a few clicks
+- A simple Query Library interface for end users that show the available queries per database so they can run them with just a few clicks
+- Although it has been tested with PostgreSQL, MySQL, and DB2 LUW, it should be compatible with virtually any database using a standard JDBC driver
 - Queries can be scheduled to send automated emails with the query result as an attachment
 - Three user roles:
     - *End Users*: run queries

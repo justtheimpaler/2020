@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -33,6 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ApiSecurityTests {
     @Autowired MockMvc mvc;
     @Autowired PasswordEncoder encoder;
+    @Value("${app.version}") String appVersion;
     @MockitoBean JdbcTemplate jdbc;
     @MockitoBean CatalogRepository catalog;
     @MockitoBean QueryService queries;
@@ -64,6 +66,12 @@ class ApiSecurityTests {
                 .thenReturn(List.of());
         mvc.perform(get("/api/config/badge")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.badge").value(""));
+    }
+
+    @Test
+    void appVersionIsPublicAndUsesTheMavenProjectVersion() throws Exception {
+        mvc.perform(get("/api/config/version")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(appVersion));
     }
 
     @Test

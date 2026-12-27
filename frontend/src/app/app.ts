@@ -2,7 +2,6 @@ import { Component, ElementRef, OnInit, PendingTasks, afterRenderEffect, compute
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { version } from '../../package.json';
 import { Admin } from './admin';
 import { Users } from './users';
 import { Databases } from './databases';
@@ -53,7 +52,7 @@ interface User { username: string; admin?: boolean; maintainer?: boolean }
 export class App implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly pendingTasks = inject(PendingTasks);
-  readonly version = version;
+  readonly version = signal('');
   readonly scheduleDescription = scheduleDescription;
   readonly cronDescription = cronDescription;
   readonly appBadge = signal('');
@@ -107,6 +106,12 @@ export class App implements OnInit {
         this.appBadge.set(config.badge?.trim() ?? '');
       } catch {
         // The badge is optional; do not prevent sign-in if its configuration is unavailable.
+      }
+      try {
+        const config = await firstValueFrom(this.http.get<{ version: string }>('/api/config/version'));
+        this.version.set(config.version?.trim() ?? '');
+      } catch {
+        // Keep the footer usable if version metadata is unavailable.
       }
       await this.csrf();
       this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));

@@ -5,7 +5,6 @@ import { By } from '@angular/platform-browser';
 import { App, QueryCard } from './app';
 import { Admin } from './admin';
 import { scheduleForm } from './schedule';
-import { version } from '../../package.json';
 import { vi } from 'vitest';
 
 describe('20/20', () => {
@@ -56,6 +55,8 @@ describe('20/20', () => {
     http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
     http.expectOne('/api/config/badge').flush({ badge: 'DEMO' });
+    await Promise.resolve();
+    http.expectOne('/api/config/version').flush({ version: '1.0.0-SNAPSHOT' });
     await Promise.resolve();
     http.expectOne('/api/auth/csrf').flush({ token: 'test-token' });
     await Promise.resolve();
@@ -240,9 +241,9 @@ describe('20/20', () => {
     await running;
   });
 
-  it('displays the package version on loading, sign-in, and catalog screens', () => {
-    const expected = `20/20 · Version ${version}`;
-    expect(app.version).toBe(version);
+  it('displays the backend version on loading, sign-in, and catalog screens', () => {
+    const expected = '20/20 · Version 1.0.0-SNAPSHOT';
+    expect(app.version()).toBe('1.0.0-SNAPSHOT');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('footer.app-footer').textContent.trim()).toBe(expected);
 
@@ -331,7 +332,7 @@ describe('20/20', () => {
     choose.mockRestore();
   });
 
-  it('renders icon-free database titles with all three configured theme colors', () => {
+  it('renders database icons before titles with all three configured theme colors', () => {
     showCatalog();
     const headings: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('.database-heading');
     for (const [index, theme] of [accountingTheme, salesTheme].entries()) {
@@ -340,7 +341,13 @@ describe('20/20', () => {
       expect(headings[index].style.getPropertyValue('--database-accent')).toBe(theme.accentColor);
     }
     expect(headings[0].querySelector('h2')?.id).toBe('database-1');
-    expect(fixture.nativeElement.querySelector('.database-icon')).toBeNull();
+    const icons: NodeListOf<SVGElement> = fixture.nativeElement.querySelectorAll('.database-icon');
+    expect(icons).toHaveLength(2);
+    for (const [index, icon] of Array.from(icons).entries()) {
+      expect(icon.parentElement).toBe(headings[index].querySelector('h2'));
+      expect(icon.getAttribute('aria-hidden')).toBe('true');
+      expect(icon.getAttribute('focusable')).toBe('false');
+    }
   });
 
   it('preserves configured database colors while filtering queries', () => {
