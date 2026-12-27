@@ -421,6 +421,12 @@ set color_id = p.ids[
 from palette as p
 where cardinality(p.ids) > 0;
    
-  
+update twenty_twenty.saved_query
+set email_to = 'anne.smith@company.com',
+    email_subject = 'Automated Report',
+    email_body = 'This is an automated report.'
+where scheduled and email_to is null;
+
+
   
     
