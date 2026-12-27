@@ -89,8 +89,8 @@ body:has(.preview-backdrop) { overflow: hidden; }
 .results-title h2 { color: inherit; overflow-wrap: anywhere; }
 .results-heading .count { color: #fff; background: #ffffff1a; border: 1px solid #afc5f0; border-radius: 999px; padding: .2rem .55rem; white-space: nowrap; font-weight: 600; }
 .results-heading button { background: #fff; }
-.results-heading .copy-preview-button { border: 0; background: transparent; color: inherit; padding: .35rem; }
-.results-heading .copy-preview-button:hover:not(:disabled) { border-color: transparent; background: #ffffff20; }
+.results-heading .copy-preview-button, .results-heading .preview-close-button { border: 0; background: transparent; color: inherit; padding: .35rem; }
+.results-heading .copy-preview-button:hover:not(:disabled), .results-heading .preview-close-button:hover:not(:disabled) { border-color: transparent; background: #ffffff20; }
 .results-body { min-height: 0; overflow: auto; padding: .85rem; }
 .results .table-scroll { background: #fff; border: 1px solid #8ea7d0; border-radius: 5px; }
 .results th { color: #203b75; background: #e2ebff; }

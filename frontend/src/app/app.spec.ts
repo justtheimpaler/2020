@@ -1001,7 +1001,8 @@ describe('20/20', () => {
     expect(cells.map(cell => cell.textContent?.trim())).toEqual(['12.5', '—']);
 
     const close = panel.querySelector<HTMLButtonElement>('.results-heading button:last-child');
-    expect(close?.textContent).toBe('Close preview');
+    expect(close?.getAttribute('aria-label')).toBe('Close preview');
+    expect(close?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(fixture.nativeElement.querySelector('.preview-location')).not.toBeNull();
     close?.click();
     fixture.detectChanges();
