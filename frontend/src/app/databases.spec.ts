@@ -323,6 +323,8 @@ describe('Database navigation permissions', () => {
       fixture.detectChanges();
       http.expectOne('/api/config/badge').flush({ badge: '' });
       await Promise.resolve();
+      http.expectOne('/api/config/version').flush({ version: 'test-version' });
+      await Promise.resolve();
       http.expectOne('/api/auth/csrf').flush({ token: 'test-token' });
       await Promise.resolve();
       http.expectOne('/api/auth/me').flush({}, { status: 401, statusText: 'Unauthorized' });

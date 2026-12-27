@@ -1020,7 +1020,7 @@ describe('20/20', () => {
     await running;
     fixture.detectChanges();
 
-    fixture.nativeElement.querySelector<HTMLButtonElement>('.preview-back-button').click();
+    (fixture.nativeElement.querySelector('.preview-back-button') as HTMLButtonElement).click();
     fixture.detectChanges();
 
     expect((fixture.nativeElement.querySelector('#param-at-hour') as HTMLSelectElement).value).toBe('23');
