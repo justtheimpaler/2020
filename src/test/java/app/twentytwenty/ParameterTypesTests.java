@@ -114,6 +114,17 @@ class ParameterTypesTests {
     }
 
     @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {"HOUR", "HOUR_RANGE"})
+    void ignoresCustomPatternsAndMaximumLengthForHourTypes(ParameterType type) {
+        String value = type == ParameterType.HOUR ? "08:30" : "08:30/17:00";
+        var definition = new Parameter(1, "value", "Value", type, true, "^never-matches$", 1, null, null);
+
+        var bindings = validator.validate(List.of(definition), Map.of("value", value));
+
+        assertTrue(type.bindingNames("value").stream().allMatch(bindings::hasValue));
+    }
+
+    @ParameterizedTest
     @EnumSource(value = ParameterType.class, names = {"DATE", "DATE_RANGE", "DATETIME", "DATE_TIME_RANGE"})
     void ignoresMaximumLengthForDateAndDateTimeTypes(ParameterType type) {
         String value = switch (type) {

@@ -1,14 +1,12 @@
 import type { ValidatorFn } from '@angular/forms';
 
-export const parameterTypes = ['STRING', 'NUMERIC', 'DATE', 'DATETIME', 'BOOLEAN',
-  'DATE_RANGE', 'DATE_TIME_RANGE', 'YEAR', 'YEAR_MONTH', 'YEAR_RANGE',
-  'YEAR_MONTH_RANGE', 'SET_OF_WEEKDAYS', 'HOUR', 'HOUR_RANGE',
-  'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
-  'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
-  'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'] as const;
+export const parameterTypes = ['STRING', 'STRING_SELECT_ONE_RADIO', 'STRING_SELECT_ONE_DROPDOWN', 'STRING_SELECT_MANY',
+  'NUMERIC', 'NUMERIC_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_MANY', 'BOOLEAN',
+  'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS', 'HOUR', 'HOUR_RANGE',
+  'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'] as const;
 export type ParameterType = typeof parameterTypes[number];
 
-const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE',
+const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'HOUR', 'HOUR_RANGE',
   'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
   'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
   'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'];
@@ -20,7 +18,8 @@ export function isChoice(type: ParameterType): boolean { return choiceTypes.incl
 export function isRadioChoice(type: ParameterType): boolean { return type.endsWith('_RADIO'); }
 export function isMultiChoice(type: ParameterType): boolean { return type.endsWith('_MANY'); }
 export function supportsMaxLength(type: ParameterType): boolean {
-  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE'].includes(type) && !isChoice(type);
+  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'HOUR', 'HOUR_RANGE'].includes(type)
+    && !isChoice(type);
 }
 export function isNumericChoice(type: ParameterType): boolean { return type.startsWith('NUMERIC_'); }
 export function parseChoiceValues(value: string | null | undefined, type?: ParameterType): string[] {

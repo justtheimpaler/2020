@@ -7,7 +7,7 @@ import { Users } from './users';
 import { Databases } from './databases';
 import { QuerySchedule, cronDescription, scheduleDescription } from './schedule';
 import { ParameterInput } from './parameter-input';
-import { ParameterType, parameterInputType, parameterValueValidator } from './parameters';
+import { ParameterType, parameterInputType, parameterValueValidator, supportsMaxLength } from './parameters';
 
 export type Action = 'preview' | 'csv' | 'xlsx' | 'email';
 export interface Parameter {
@@ -200,7 +200,7 @@ export class App implements OnInit {
     for (const parameter of query.parameters) {
       const validators = [parameterValueValidator(parameter.type, parameter.optionValues)];
       if (parameter.required && parameter.type !== 'BOOLEAN') validators.push(Validators.required);
-      if (parameter.type !== 'BOOLEAN') validators.push(Validators.maxLength(parameter.maxLength ?? 4096));
+      if (supportsMaxLength(parameter.type)) validators.push(Validators.maxLength(parameter.maxLength ?? 4096));
       if (parameter.type === 'NUMERIC') {
         if (parameter.minimum !== null) validators.push(Validators.min(parameter.minimum));
         if (parameter.maximum !== null) validators.push(Validators.max(parameter.maximum));

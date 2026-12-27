@@ -957,7 +957,9 @@ describe('20/20', () => {
     ] as const;
     showCatalog();
     app.choose({ ...query, parameters: values.map(([type], index) => ({ ...query.parameters[0],
-      id: index + 1, name: `filter${index}`, type, maxLength: null, minimum: null, maximum: null,
+      id: index + 1, name: `filter${index}`, type,
+      maxLength: ['DATE_RANGE', 'DATE_TIME_RANGE', 'HOUR', 'HOUR_RANGE'].includes(type) ? 1 : null,
+      minimum: null, maximum: null,
       optionValues: type === 'STRING_SELECT_MANY' ? 'Open,Pending' : type === 'NUMERIC_SELECT_MANY' ? '1,2.5,10' : null })) }, 'preview');
     const parameters = Object.fromEntries(values.map(([, value], index) => [`filter${index}`, value]));
     app.parameterForm.setValue(parameters);

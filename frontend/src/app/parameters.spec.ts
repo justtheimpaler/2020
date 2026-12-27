@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, Validators } from '@angular/forms';
 import type { Parameter } from './app';
 import { ParameterInput } from './parameter-input';
-import { ParameterType, choiceValuesValidator, parameterTypes, parameterValueValidator, supportsMaxLength } from './parameters';
+import { ParameterType, choiceValuesValidator, parameterTypes, parameterValueValidator, supportsMaxLength, supportsPattern } from './parameters';
 
 describe('Query parameter inputs', () => {
   let fixture: ComponentFixture<ParameterInput>;
@@ -36,8 +36,13 @@ describe('Query parameter inputs', () => {
       expect(supportsMaxLength(type)).toBe(false);
     });
 
+  it.each(['HOUR', 'HOUR_RANGE'] as const)('does not support regex or maximum length for %s parameters', type => {
+    expect(supportsPattern(type)).toBe(false);
+    expect(supportsMaxLength(type)).toBe(false);
+  });
+
   it.each([
-    ['YEAR', 'number', '2026'], ['YEAR_MONTH', 'month', '2026-02'], ['HOUR', 'time', '08:30']
+    ['YEAR', 'number', '2026'], ['YEAR_MONTH', 'month', '2026-02']
   ] as const)('renders and binds a %s picker', (type, inputType, value) => {
     render(type);
     const input = enter('#param-value', value);
@@ -67,8 +72,7 @@ describe('Query parameter inputs', () => {
   it.each([
     ['DATE_RANGE', 'date', '2024-02-29', '2026-12-31'],
     ['YEAR_RANGE', 'number', '2025', '2026'],
-    ['YEAR_MONTH_RANGE', 'month', '2026-01', '2026-12'],
-    ['HOUR_RANGE', 'time', '08:30', '17:00']
+    ['YEAR_MONTH_RANGE', 'month', '2026-01', '2026-12']
   ] as const)('renders paired %s inputs and validates both endpoints', (type, inputType, from, to) => {
     render(type, false);
     expect(control.valid).toBe(true);
@@ -86,6 +90,37 @@ describe('Query parameter inputs', () => {
     expect(control.invalid).toBe(true);
     enter('#param-value-to', '');
     expect(control.value).toBe('');
+    expect(control.valid).toBe(true);
+  });
+
+  it('renders HOUR as hour and minute dropdowns and binds HH:mm', () => {
+    render('HOUR');
+    const hours: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-hour');
+    const minutes: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-minute');
+    expect(hours).not.toBeNull();
+    expect(minutes).not.toBeNull();
+    hours.value = '08';
+    hours.dispatchEvent(new Event('change'));
+    minutes.value = '30';
+    minutes.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(control.value).toBe('08:30');
+    expect(control.valid).toBe(true);
+  });
+
+  it('renders HOUR_RANGE endpoints as dropdowns and binds both local times', () => {
+    render('HOUR_RANGE', false);
+    for (const [selector, value] of [
+      ['#param-value-from-hour', '08'], ['#param-value-from-minute', '30'],
+      ['#param-value-to-hour', '17'], ['#param-value-to-minute', '00']
+    ]) {
+      const select: HTMLSelectElement = fixture.nativeElement.querySelector(selector);
+      expect(select).not.toBeNull();
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    }
+    fixture.detectChanges();
+    expect(control.value).toBe('08:30/17:00');
     expect(control.valid).toBe(true);
   });
 

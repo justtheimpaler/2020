@@ -38,7 +38,7 @@ public final class QueryModels {
 
         public boolean supportsPattern() {
             return switch (this) {
-                case DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE,
+                case DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, HOUR, HOUR_RANGE,
                         STRING_SELECT_ONE_RADIO, NUMERIC_SELECT_ONE_RADIO,
                         STRING_SELECT_ONE_DROPDOWN, NUMERIC_SELECT_ONE_DROPDOWN,
                         STRING_SELECT_MANY, NUMERIC_SELECT_MANY -> false;
@@ -48,7 +48,7 @@ public final class QueryModels {
 
         public boolean supportsMaxLength() {
             return switch (this) {
-                case BOOLEAN, DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE -> false;
+                case BOOLEAN, DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, HOUR, HOUR_RANGE -> false;
                 default -> !selectChoice();
             };
         }

@@ -47,6 +47,35 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
               </div>
             }
           </div>
+        } @else if (baseType(parameter().type) === 'HOUR') {
+          <div class="range-fields">
+            @for (endpoint of endpoints; track endpoint; let index = $index) {
+              <div class="time-selects">
+                <div>
+                  <label [for]="'param-' + parameter().name + '-' + endpoint + '-hour'">{{ index === 0 ? 'From hour' : 'To hour' }} (24-hour)</label>
+                  <select #rangeHour [id]="'param-' + parameter().name + '-' + endpoint + '-hour'"
+                    [value]="clockPart(index, 'hour')" [attr.aria-invalid]="error() ? 'true' : null"
+                    [attr.required]="parameter().required ? '' : null"
+                    [attr.aria-describedby]="'hint-' + parameter().name"
+                    (change)="setClockPart(index, 'hour', rangeHour.value)">
+                    <option value="">--</option>
+                    @for (hour of hours; track hour) { <option [value]="hour" [selected]="hour === clockPart(index, 'hour')">{{ hour }}</option> }
+                  </select>
+                </div>
+                <div>
+                  <label [for]="'param-' + parameter().name + '-' + endpoint + '-minute'">{{ index === 0 ? 'From minute' : 'To minute' }}</label>
+                  <select #rangeMinute [id]="'param-' + parameter().name + '-' + endpoint + '-minute'"
+                    [value]="clockPart(index, 'minute')" [attr.aria-invalid]="error() ? 'true' : null"
+                    [attr.required]="parameter().required ? '' : null"
+                    [attr.aria-describedby]="'hint-' + parameter().name"
+                    (change)="setClockPart(index, 'minute', rangeMinute.value)">
+                    <option value="">--</option>
+                    @for (minute of minutes; track minute) { <option [value]="minute" [selected]="minute === clockPart(index, 'minute')">{{ minute }}</option> }
+                  </select>
+                </div>
+              </div>
+            }
+          </div>
         } @else {
           <div class="range-fields">
             @for (endpoint of endpoints; track endpoint; let index = $index) {
@@ -90,6 +119,33 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
               (change)="setDateTimePart(null, 'minute', minuteValue.value)">
               <option value="">--</option>
               @for (minute of minutes; track minute) { <option [value]="minute" [selected]="minute === dateTimePart(null, 'minute')">{{ minute }}</option> }
+            </select>
+          </div>
+        </div>
+      </fieldset>
+    } @else if (parameter().type === 'HOUR') {
+      <fieldset [attr.aria-describedby]="'hint-' + parameter().name" [disabled]="disabled()"
+        [attr.aria-invalid]="error() ? 'true' : null">
+        <legend>{{ parameter().label }} {{ parameter().required ? '*' : '(optional)' }}</legend>
+        <div class="time-selects">
+          <div>
+            <label [for]="'param-' + parameter().name + '-hour'">Hour (24-hour)</label>
+            <select #hourValue [id]="'param-' + parameter().name + '-hour'" [value]="clockPart(null, 'hour')"
+              [attr.required]="parameter().required ? '' : null"
+              [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+              (change)="setClockPart(null, 'hour', hourValue.value)" (blur)="control().markAsTouched()">
+              <option value="">--</option>
+              @for (hour of hours; track hour) { <option [value]="hour" [selected]="hour === clockPart(null, 'hour')">{{ hour }}</option> }
+            </select>
+          </div>
+          <div>
+            <label [for]="'param-' + parameter().name + '-minute'">Minute</label>
+            <select #minuteValue [id]="'param-' + parameter().name + '-minute'" [value]="clockPart(null, 'minute')"
+              [attr.required]="parameter().required ? '' : null"
+              [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+              (change)="setClockPart(null, 'minute', minuteValue.value)" (blur)="control().markAsTouched()">
+              <option value="">--</option>
+              @for (minute of minutes; track minute) { <option [value]="minute" [selected]="minute === clockPart(null, 'minute')">{{ minute }}</option> }
             </select>
           </div>
         </div>
@@ -241,6 +297,25 @@ export class ParameterInput {
     const [date = '', time = ''] = value.split('T');
     const [hour = '', minute = ''] = time.split(':');
     return part === 'date' ? date : part === 'hour' ? hour : minute;
+  }
+
+  clockPart(index: number | null, part: 'hour' | 'minute'): string {
+    const value = index === null ? String(this.control().value) : this.rangeValue(index);
+    const [hour = '', minute = ''] = value.split(':');
+    return part === 'hour' ? hour : minute;
+  }
+
+  setClockPart(index: number | null, part: 'hour' | 'minute', value: string): void {
+    if (this.disabled()) return;
+    const parts = { hour: this.clockPart(index, 'hour'), minute: this.clockPart(index, 'minute') };
+    parts[part] = value;
+    const time = parts.hour || parts.minute ? `${parts.hour}:${parts.minute}` : '';
+    if (index === null) {
+      this.control().setValue(time);
+      this.control().markAsDirty();
+    } else {
+      this.setRange(index, time);
+    }
   }
 
   setDateTimePart(index: number | null, part: 'date' | 'hour' | 'minute', value: string): void {

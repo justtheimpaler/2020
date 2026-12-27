@@ -1136,7 +1136,12 @@ describe('Administration', () => {
   it('offers every parameter type and shows range and weekday SQL bindings', () => {
     prepareQuery();
     const options: NodeListOf<HTMLOptionElement> = fixture.nativeElement.querySelectorAll('#parameter-type-0 option');
-    expect(Array.from(options, option => option.value)).toEqual([...parameterTypes]);
+    expect(Array.from(options, option => option.value)).toEqual([
+      'STRING', 'STRING_SELECT_ONE_RADIO', 'STRING_SELECT_ONE_DROPDOWN', 'STRING_SELECT_MANY',
+      'NUMERIC', 'NUMERIC_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_MANY',
+      'BOOLEAN', 'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS',
+      'HOUR', 'HOUR_RANGE', 'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'
+    ]);
     admin.parameters.at(0).controls.type.setValue('DATE_TIME_RANGE');
     admin.parameters.at(0).controls.pattern.setValue('invalid regex [');
     admin.changeType(0);
@@ -1159,7 +1164,8 @@ describe('Administration', () => {
     expect(fixture.nativeElement.querySelector('#parameter-length-0')).toBeNull();
   });
 
-  it.each(parameterTypes.slice(5))('loads and saves %s parameter definitions without changing their type', async type => {
+  it.each(parameterTypes.filter(type => !['STRING', 'NUMERIC', 'DATE', 'DATETIME', 'BOOLEAN'].includes(type)))
+    ('loads and saves %s parameter definitions without changing their type', async type => {
     fixture.componentRef.setInput('mode', 'create');
     const loading = admin.selectQuery(204);
     const sql = type.endsWith('_RANGE') ? 'select :filter_from, :filter_to' : 'select :filter';
