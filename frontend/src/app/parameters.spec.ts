@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, Validators } from '@angular/forms';
 import type { Parameter } from './app';
 import { ParameterInput } from './parameter-input';
-import { ParameterType, choiceValuesValidator, parameterTypes, parameterValueValidator } from './parameters';
+import { ParameterType, choiceValuesValidator, parameterTypes, parameterValueValidator, supportsMaxLength } from './parameters';
 
 describe('Query parameter inputs', () => {
   let fixture: ComponentFixture<ParameterInput>;
@@ -30,6 +30,11 @@ describe('Query parameter inputs', () => {
     TestBed.configureTestingModule({ imports: [ParameterInput] });
     fixture = TestBed.createComponent(ParameterInput);
   });
+
+  it.each(['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE'] as const)
+    ('does not support maximum length for %s parameters', type => {
+      expect(supportsMaxLength(type)).toBe(false);
+    });
 
   it.each([
     ['YEAR', 'number', '2026'], ['YEAR_MONTH', 'month', '2026-02'], ['HOUR', 'time', '08:30']

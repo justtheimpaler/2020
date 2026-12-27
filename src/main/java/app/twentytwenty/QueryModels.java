@@ -47,7 +47,10 @@ public final class QueryModels {
         }
 
         public boolean supportsMaxLength() {
-            return this != BOOLEAN && !selectChoice();
+            return switch (this) {
+                case BOOLEAN, DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE -> false;
+                default -> !selectChoice();
+            };
         }
 
         public boolean range() {

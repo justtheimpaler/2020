@@ -1005,6 +1005,30 @@ describe('20/20', () => {
     expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.parameter-panel'));
   });
 
+  it('restores date-time hour and minute selections when returning from preview results', async () => {
+    showCatalog();
+    const dateTimeQuery: QueryCard = { ...query, parameters: [
+      { ...query.parameters[0], id: 1, name: 'at', label: 'At', type: 'DATETIME', maxLength: null },
+      { ...query.parameters[0], id: 2, name: 'window', label: 'Window', type: 'DATE_TIME_RANGE', maxLength: null }
+    ] };
+    app.choose(dateTimeQuery, 'preview');
+    app.parameterForm.setValue({ at: '2026-03-14T23:45', window: '2026-03-14T08:30/2026-03-15T17:05' });
+    const running = app.run();
+    http.expectOne('/api/queries/102/preview').flush({ columns: ['value'], rows: [[1]], truncated: false });
+    await running;
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector<HTMLButtonElement>('.preview-back-button').click();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement.querySelector('#param-at-hour') as HTMLSelectElement).value).toBe('23');
+    expect((fixture.nativeElement.querySelector('#param-at-minute') as HTMLSelectElement).value).toBe('45');
+    expect((fixture.nativeElement.querySelector('#param-window-from-hour') as HTMLSelectElement).value).toBe('08');
+    expect((fixture.nativeElement.querySelector('#param-window-from-minute') as HTMLSelectElement).value).toBe('30');
+    expect((fixture.nativeElement.querySelector('#param-window-to-hour') as HTMLSelectElement).value).toBe('17');
+    expect((fixture.nativeElement.querySelector('#param-window-to-minute') as HTMLSelectElement).value).toBe('05');
+  });
+
   it('renders a separately labeled preview overlay and closes it without changing the catalog', () => {
     showCatalog();
     app.resultTitle.set(query.title);

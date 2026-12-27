@@ -114,6 +114,23 @@ class ParameterTypesTests {
     }
 
     @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {"DATE", "DATE_RANGE", "DATETIME", "DATE_TIME_RANGE"})
+    void ignoresMaximumLengthForDateAndDateTimeTypes(ParameterType type) {
+        String value = switch (type) {
+            case DATE -> "2026-01-01";
+            case DATE_RANGE -> "2026-01-01/2026-12-31";
+            case DATETIME -> "2026-01-01T23:59";
+            case DATE_TIME_RANGE -> "2026-01-01T00:00/2026-01-02T23:59";
+            default -> throw new IllegalArgumentException("Unexpected parameter type");
+        };
+        var definition = new Parameter(1, "value", "Value", type, true, null, 1, null, null);
+
+        var bindings = validator.validate(List.of(definition), Map.of("value", value));
+
+        assertTrue(type.bindingNames("value").stream().allMatch(bindings::hasValue));
+    }
+
+    @ParameterizedTest
     @EnumSource(value = ParameterType.class, names = {
             "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",
             "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",

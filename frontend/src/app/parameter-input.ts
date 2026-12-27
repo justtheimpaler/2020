@@ -30,7 +30,7 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
                       [attr.aria-describedby]="'hint-' + parameter().name"
                       (change)="setDateTimePart(index, 'hour', rangeHour.value)">
                       <option value="">--</option>
-                      @for (hour of hours; track hour) { <option [value]="hour">{{ hour }}</option> }
+                      @for (hour of hours; track hour) { <option [value]="hour" [selected]="hour === dateTimePart(index, 'hour')">{{ hour }}</option> }
                     </select>
                   </div>
                   <div>
@@ -40,7 +40,7 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
                       [attr.aria-describedby]="'hint-' + parameter().name"
                       (change)="setDateTimePart(index, 'minute', rangeMinute.value)">
                       <option value="">--</option>
-                      @for (minute of minutes; track minute) { <option [value]="minute">{{ minute }}</option> }
+                      @for (minute of minutes; track minute) { <option [value]="minute" [selected]="minute === dateTimePart(index, 'minute')">{{ minute }}</option> }
                     </select>
                   </div>
                 </div>
@@ -80,7 +80,7 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
               [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
               (change)="setDateTimePart(null, 'hour', hourValue.value)">
               <option value="">--</option>
-              @for (hour of hours; track hour) { <option [value]="hour">{{ hour }}</option> }
+              @for (hour of hours; track hour) { <option [value]="hour" [selected]="hour === dateTimePart(null, 'hour')">{{ hour }}</option> }
             </select>
           </div>
           <div>
@@ -89,7 +89,7 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
               [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
               (change)="setDateTimePart(null, 'minute', minuteValue.value)">
               <option value="">--</option>
-              @for (minute of minutes; track minute) { <option [value]="minute">{{ minute }}</option> }
+              @for (minute of minutes; track minute) { <option [value]="minute" [selected]="minute === dateTimePart(null, 'minute')">{{ minute }}</option> }
             </select>
           </div>
         </div>

@@ -19,7 +19,9 @@ const choiceTypes: ParameterType[] = ['STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT
 export function isChoice(type: ParameterType): boolean { return choiceTypes.includes(type); }
 export function isRadioChoice(type: ParameterType): boolean { return type.endsWith('_RADIO'); }
 export function isMultiChoice(type: ParameterType): boolean { return type.endsWith('_MANY'); }
-export function supportsMaxLength(type: ParameterType): boolean { return type !== 'BOOLEAN' && !isChoice(type); }
+export function supportsMaxLength(type: ParameterType): boolean {
+  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE'].includes(type) && !isChoice(type);
+}
 export function isNumericChoice(type: ParameterType): boolean { return type.startsWith('NUMERIC_'); }
 export function parseChoiceValues(value: string | null | undefined, type?: ParameterType): string[] {
   if (!value) return [];
