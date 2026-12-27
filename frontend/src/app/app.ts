@@ -198,10 +198,11 @@ export class App implements OnInit {
     this.result.set(null);
     const controls: Record<string, FormControl<string | boolean>> = {};
     for (const parameter of query.parameters) {
-      const validators = [parameterValueValidator(parameter.type, parameter.optionValues)];
+      const validators = [parameterValueValidator(parameter.type, parameter.optionValues,
+        parameter.minimum, parameter.maximum)];
       if (parameter.required && parameter.type !== 'BOOLEAN') validators.push(Validators.required);
       if (supportsMaxLength(parameter.type)) validators.push(Validators.maxLength(parameter.maxLength ?? 4096));
-      if (parameter.type === 'NUMERIC') {
+      if (parameter.type === 'NUMERIC' || parameter.type === 'YEAR') {
         if (parameter.minimum !== null) validators.push(Validators.min(parameter.minimum));
         if (parameter.maximum !== null) validators.push(Validators.max(parameter.maximum));
       }

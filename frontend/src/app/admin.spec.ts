@@ -1201,6 +1201,30 @@ describe('Administration', () => {
     expect(admin.parameters.length).toBe(0);
   });
 
+  it('defaults YEAR definition bounds and renders integer number controls', () => {
+    prepareQuery();
+    const parameter = admin.parameters.at(0);
+    parameter.controls.type.setValue('YEAR');
+    admin.changeType(0);
+    fixture.detectChanges();
+
+    expect(parameter.controls.minimum.value).toBe(1900);
+    expect(parameter.controls.maximum.value).toBe(2100);
+    const minimum: HTMLInputElement = fixture.nativeElement.querySelector('#parameter-min-0');
+    const maximum: HTMLInputElement = fixture.nativeElement.querySelector('#parameter-max-0');
+    expect(minimum.type).toBe('number');
+    expect(minimum.min).toBe('1');
+    expect(minimum.max).toBe('9999');
+    expect(minimum.step).toBe('1');
+    expect(maximum.required).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Minimum year');
+    expect(fixture.nativeElement.textContent).toContain('Maximum year');
+    parameter.controls.type.setValue('NUMERIC');
+    admin.changeType(0);
+    expect(parameter.controls.minimum.value).toBeNull();
+    expect(parameter.controls.maximum.value).toBeNull();
+  });
+
   it('preserves query definitions and shows field errors after server validation failure', async () => {
     prepareQuery();
     const saving = admin.createQuery();

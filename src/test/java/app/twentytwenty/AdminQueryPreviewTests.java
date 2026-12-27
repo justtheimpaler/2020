@@ -89,6 +89,24 @@ class AdminQueryPreviewTests {
     }
 
     @Test
+    void previewsYearParametersWithDefaultBounds() throws Exception {
+        String definition = DEFINITION.replace("\"type\":\"BOOLEAN\"", "\"type\":\"YEAR\"");
+        mvc.perform(post("/api/admin/queries/preview/validate").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(definition))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].minimum").value(1900))
+                .andExpect(jsonPath("$[0].maximum").value(2100));
+        mvc.perform(post("/api/admin/queries/preview").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"definition\":" + definition + ",\"parameters\":{\"vip\":\"2026\"}}"))
+                .andExpect(status().isOk());
+
+        var captured = org.mockito.ArgumentCaptor.forClass(SavedQuery.class);
+        verify(queries).execute(captured.capture(), eq(Action.PREVIEW), eq(Map.of("vip", "2026")));
+        assertEquals(DEFAULT_YEAR_MINIMUM, captured.getValue().parameters().getFirst().minimum());
+        assertEquals(DEFAULT_YEAR_MAXIMUM, captured.getValue().parameters().getFirst().maximum());
+    }
+
+    @Test
     void executesCurrentDraftThroughTheExistingPreviewServiceWithoutSavingOrGrantingAccess() throws Exception {
         mvc.perform(post("/api/admin/queries/preview").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(request(DEFINITION)))

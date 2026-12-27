@@ -57,9 +57,13 @@ public class AdminQueryPreviewController {
         var parameters = new ArrayList<Parameter>();
         var definitions = definition.parameters() == null ? List.<AdminController.NewParameter>of() : definition.parameters();
         for (var parameter : definitions) {
+            var minimum = parameter.type() == ParameterType.YEAR && parameter.minimum() == null
+                    ? DEFAULT_YEAR_MINIMUM : parameter.minimum();
+            var maximum = parameter.type() == ParameterType.YEAR && parameter.maximum() == null
+                    ? DEFAULT_YEAR_MAXIMUM : parameter.maximum();
             parameters.add(new Parameter(parameters.size() + 1, parameter.name(), parameter.label(), parameter.type(),
                     parameter.required(), parameter.pattern() == null || parameter.pattern().isBlank() ? null : parameter.pattern(),
-                    parameter.maxLength(), parameter.minimum(), parameter.maximum(), parameter.optionValues()));
+                    parameter.maxLength(), minimum, maximum, parameter.optionValues()));
         }
         return new SavedQuery(0, definition.databaseId(), "", codes.getFirst(), definition.title(), definition.description(),
                 definition.sql(), definition.actions(), definition.scheduled(), null,

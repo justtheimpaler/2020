@@ -133,11 +133,6 @@
           <localproperties>src/main/database/main/sandbox.properties</localproperties>
           <targetversion>1.0.0</targetversion>
           <datascenario>demo</datascenario>
-          <!--
-          <targetversion>1.0.0</targetversion>
-          <targetversion>1.18.0</targetversion>
-          <datascenario>demo</datascenario>
-          -->
         </configuration>
         <dependencies>
           <dependency>

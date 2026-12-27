@@ -183,6 +183,12 @@
                   <div><label [for]="'parameter-max-' + index">Maximum (optional)</label><input [id]="'parameter-max-' + index" formControlName="maximum" type="number" step="any"></div>
                 </div>
               }
+              @if (parameter.controls.type.value === 'YEAR') {
+                <div class="admin-fields">
+                  <div><label [for]="'parameter-min-' + index">Minimum year *</label><input [id]="'parameter-min-' + index" formControlName="minimum" type="number" min="1" max="9999" step="1" required></div>
+                  <div><label [for]="'parameter-max-' + index">Maximum year *</label><input [id]="'parameter-max-' + index" formControlName="maximum" type="number" min="1" max="9999" step="1" required></div>
+                </div>
+              }
             </section>
           } @empty { <p class="muted">No parameters.</p> }
         </div>

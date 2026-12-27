@@ -81,11 +81,18 @@ public class CatalogRepository {
         var parameters = jdbc.query("""
                 select * from query_parameter
                 where query_id = ? and query_scheduled = false order by position, id
-                """, (rs, row) -> new Parameter(rs.getLong("id"), rs.getString("name"),
-                rs.getString("label"), ParameterType.valueOf(rs.getString("type")),
-                rs.getBoolean("required"), rs.getString("validation_pattern"),
-                rs.getObject("max_length", Integer.class), rs.getBigDecimal("minimum"),
-                rs.getBigDecimal("maximum"), rs.getString("option_values")), query.id());
+                """, (rs, row) -> {
+                    var type = ParameterType.valueOf(rs.getString("type"));
+                    var minimum = rs.getBigDecimal("minimum");
+                    var maximum = rs.getBigDecimal("maximum");
+                    if (type == ParameterType.YEAR) {
+                        minimum = minimum == null ? DEFAULT_YEAR_MINIMUM : minimum;
+                        maximum = maximum == null ? DEFAULT_YEAR_MAXIMUM : maximum;
+                    }
+                    return new Parameter(rs.getLong("id"), rs.getString("name"), rs.getString("label"), type,
+                            rs.getBoolean("required"), rs.getString("validation_pattern"),
+                            rs.getObject("max_length", Integer.class), minimum, maximum, rs.getString("option_values"));
+                }, query.id());
         return new SavedQuery(query.id(), query.databaseId(), query.databaseTitle(), query.configCode(),
                 query.title(), query.description(), query.sql(), query.actions(), query.scheduled(), query.cronSchedule(), query.previewLimit(),
                 query.emailTo(), query.emailSubject(), parameters, query.schedule(), query.attachmentType(),

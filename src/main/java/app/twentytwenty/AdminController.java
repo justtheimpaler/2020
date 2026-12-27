@@ -282,13 +282,19 @@ public class AdminController {
         if (query.parameters() != null) {
             int position = 0;
             for (var parameter : query.parameters()) {
+                BigDecimal minimum = parameter.minimum();
+                BigDecimal maximum = parameter.maximum();
+                if (parameter.type() == ParameterType.YEAR) {
+                    minimum = minimum == null ? DEFAULT_YEAR_MINIMUM : minimum;
+                    maximum = maximum == null ? DEFAULT_YEAR_MAXIMUM : maximum;
+                }
                 jdbc.update("""
                         insert into query_parameter(query_id, query_scheduled, position, name, label, type, required,
                           validation_pattern, max_length, minimum, maximum, option_values) values (?, false, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """, id, ++position, parameter.name(), parameter.label().trim(), parameter.type().name(),
                         parameter.required(), parameter.type().supportsPattern() ? patternOrNull(parameter.pattern()) : null,
                         parameter.type().supportsMaxLength() ? parameter.maxLength() : null,
-                        parameter.minimum(), parameter.maximum(), ParameterChoices.normalize(parameter.type(), parameter.optionValues()));
+                        minimum, maximum, ParameterChoices.normalize(parameter.type(), parameter.optionValues()));
             }
         }
     }
@@ -359,11 +365,22 @@ public class AdminController {
             if ((parameter.type() == null || parameter.type().supportsMaxLength()) && parameter.maxLength() != null
                     && (parameter.maxLength() < 1 || parameter.maxLength() > 4096))
                 errors.put(key + ".maxLength", "Maximum length must be between 1 and 4096");
-            if (parameter.minimum() != null && parameter.maximum() != null
-                    && parameter.minimum().compareTo(parameter.maximum()) > 0)
+            if (parameter.type() == ParameterType.YEAR) {
+                BigDecimal minimum = parameter.minimum() == null ? DEFAULT_YEAR_MINIMUM : parameter.minimum();
+                BigDecimal maximum = parameter.maximum() == null ? DEFAULT_YEAR_MAXIMUM : parameter.maximum();
+                if (!validYearBound(minimum))
+                    errors.put(key + ".minimum", "Minimum year must be a whole year from 1 to 9999");
+                if (!validYearBound(maximum))
+                    errors.put(key + ".maximum", "Maximum year must be a whole year from 1 to 9999");
+                if (minimum.compareTo(maximum) > 0)
+                    errors.put(key + ".minimum", "Minimum year must not exceed maximum year");
+            } else if (parameter.type() != ParameterType.NUMERIC
+                    && (parameter.minimum() != null || parameter.maximum() != null)) {
+                errors.put(key + ".minimum", "Only numeric and year parameters support minimum and maximum");
+            } else if (parameter.type() == ParameterType.NUMERIC && parameter.minimum() != null
+                    && parameter.maximum() != null && parameter.minimum().compareTo(parameter.maximum()) > 0) {
                 errors.put(key + ".minimum", "Minimum must not exceed maximum");
-            if (parameter.type() != ParameterType.NUMERIC && (parameter.minimum() != null || parameter.maximum() != null))
-                errors.put(key + ".minimum", "Only numeric parameters support minimum and maximum");
+            }
             if (parameter.type() != null && parameter.type().selectChoice()) {
                 try { ParameterChoices.parse(parameter.type(), parameter.optionValues()); }
                 catch (IllegalArgumentException exception) { errors.put(key + ".optionValues", exception.getMessage()); }
@@ -395,6 +412,11 @@ public class AdminController {
             }
         }
         if (!errors.isEmpty()) throw new ParameterValidator.InvalidParameters(errors);
+    }
+
+    private static boolean validYearBound(BigDecimal bound) {
+        return bound.compareTo(BigDecimal.ONE) >= 0 && bound.compareTo(BigDecimal.valueOf(9999)) <= 0
+                && bound.stripTrailingZeros().scale() <= 0;
     }
 
     private static void recipients(Map<String, String> errors, String field, String value, boolean required) {

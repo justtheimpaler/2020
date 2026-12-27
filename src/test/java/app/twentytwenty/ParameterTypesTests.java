@@ -34,7 +34,7 @@ class ParameterTypesTests {
                 Arguments.of(ParameterType.DATETIME, "2026-03-14T09:26", Types.TIMESTAMP,
                         LocalDateTime.of(2026, 3, 14, 9, 26), null),
                 Arguments.of(ParameterType.YEAR, "2026", Types.INTEGER, 2026, null),
-                Arguments.of(ParameterType.YEAR, "1", Types.INTEGER, 1, null),
+                Arguments.of(ParameterType.YEAR, "1900", Types.INTEGER, 1900, null),
                 Arguments.of(ParameterType.YEAR_MONTH, "2026-02", Types.DATE, LocalDate.of(2026, 2, 1), null),
                 Arguments.of(ParameterType.HOUR, "08:30:15", Types.TIME, LocalTime.of(8, 30, 15), null),
                 Arguments.of(ParameterType.DATE_RANGE, "2024-02-29/2026-12-31", Types.DATE,
@@ -94,6 +94,26 @@ class ParameterTypesTests {
             assertTrue(assertThrows(ParameterValidator.InvalidParameters.class,
                     () -> validator.validate(List.of(parameter(type, true)), values)).errors().containsKey("value"));
         }
+    }
+
+    @Test
+    void enforcesDefaultAndConfiguredYearBounds() {
+        var defaults = List.of(parameter(ParameterType.YEAR, true));
+        assertEquals(1900, validator.validate(defaults, Map.of("value", "1900")).getValue("value"));
+        assertEquals(2100, validator.validate(defaults, Map.of("value", "2100")).getValue("value"));
+        assertTrue(assertThrows(ParameterValidator.InvalidParameters.class,
+                () -> validator.validate(defaults, Map.of("value", "1899"))).errors().get("value").contains("Minimum year is 1900"));
+        assertTrue(assertThrows(ParameterValidator.InvalidParameters.class,
+                () -> validator.validate(defaults, Map.of("value", "2101"))).errors().get("value").contains("Maximum year is 2100"));
+
+        var custom = List.of(new Parameter(1, "value", "Value", ParameterType.YEAR, true,
+                null, null, new java.math.BigDecimal("2020"), new java.math.BigDecimal("2030")));
+        assertEquals(2020, validator.validate(custom, Map.of("value", "2020")).getValue("value"));
+        assertEquals(2030, validator.validate(custom, Map.of("value", "2030")).getValue("value"));
+        assertTrue(assertThrows(ParameterValidator.InvalidParameters.class,
+                () -> validator.validate(custom, Map.of("value", "2019"))).errors().get("value").contains("Minimum year is 2020"));
+        assertTrue(assertThrows(ParameterValidator.InvalidParameters.class,
+                () -> validator.validate(custom, Map.of("value", "2031"))).errors().get("value").contains("Maximum year is 2030"));
     }
 
     @ParameterizedTest

@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import type { Parameter } from './app';
-import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInputType, parseChoiceValues, serializeChoiceValues, supportsPattern, weekdays } from './parameters';
+import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInputType, parseChoiceValues, serializeChoiceValues, supportsPattern, weekdays } from './parameters';
 
 @Component({
   selector: 'app-parameter-input',
@@ -213,7 +213,8 @@ import { baseType, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInp
       <input [id]="'param-' + parameter().name" [type]="inputType(parameter().type)" [formControl]="control()"
         [attr.min]="minimum()" [attr.max]="maximum()" [attr.maxlength]="parameter().maxLength"
         [attr.required]="parameter().required ? '' : null" [attr.disabled]="disabled() ? '' : null"
-        [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name" step="any">
+        [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+        [attr.step]="parameter().type === 'YEAR' ? 1 : 'any'">
     }
     <div [id]="'hint-' + parameter().name" class="field-hint">
       @if (parameter().type === 'BOOLEAN') { <span>Checked = true; unchecked = false.</span> }
@@ -276,7 +277,8 @@ export class ParameterInput {
 
   minimum(): string | number | null {
     switch (baseType(this.parameter().type)) {
-      case 'YEAR': return 1;
+      case 'YEAR': return this.parameter().type === 'YEAR'
+        ? this.parameter().minimum ?? defaultYearMinimum : 1;
       case 'YEAR_MONTH': return '0001-01';
       default: return this.parameter().minimum;
     }
@@ -284,7 +286,8 @@ export class ParameterInput {
 
   maximum(): string | number | null {
     switch (baseType(this.parameter().type)) {
-      case 'YEAR': return 9999;
+      case 'YEAR': return this.parameter().type === 'YEAR'
+        ? this.parameter().maximum ?? defaultYearMaximum : 9999;
       case 'YEAR_MONTH': return '9999-12';
       default: return this.parameter().maximum;
     }

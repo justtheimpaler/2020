@@ -7,6 +7,9 @@ import java.util.Map;
 public final class QueryModels {
     private QueryModels() {}
 
+    public static final BigDecimal DEFAULT_YEAR_MINIMUM = BigDecimal.valueOf(1900);
+    public static final BigDecimal DEFAULT_YEAR_MAXIMUM = BigDecimal.valueOf(2100);
+
     public record Color(long id, String rbg) {}
 
     public enum ParameterType {

@@ -91,7 +91,7 @@ Use the report labels and any displayed rules. Required values must be supplied;
 | `BOOLEAN` | Checkbox | Checked = true; unchecked = false. False satisfies a required boolean. |
 | `DATE_RANGE` | From and To dates | Both endpoints must be supplied together. |
 | `DATE_TIME_RANGE` | From and To local dates/times | Both endpoints must be supplied together. |
-| `YEAR` | Whole year from 1 to 9999 | Example: `2026`. |
+| `YEAR` | Whole-year number spinner | Example: `2026`; minimum and maximum default to 1900 and 2100 and can be changed in the query definition. |
 | `YEAR_MONTH` | Month picker | Example: December 2026; SQL receives its first day. |
 | `YEAR_RANGE` | From and To years | Example: 2025 through 2026. |
 | `YEAR_MONTH_RANGE` | From and To months | SQL receives the first day of each endpoint month. |

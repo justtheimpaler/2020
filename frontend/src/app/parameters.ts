@@ -6,6 +6,9 @@ export const parameterTypes = ['STRING', 'STRING_SELECT_ONE_RADIO', 'STRING_SELE
   'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'] as const;
 export type ParameterType = typeof parameterTypes[number];
 
+export const defaultYearMinimum = 1900;
+export const defaultYearMaximum = 2100;
+
 const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'HOUR', 'HOUR_RANGE',
   'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
   'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
@@ -153,7 +156,8 @@ function temporalValue(type: ParameterType, value: string): number | null {
 }
 
 // Java regex rules remain server-side; this only validates the built-in value formats.
-export function parameterValueValidator(type: ParameterType, optionValues?: string | null): ValidatorFn {
+export function parameterValueValidator(type: ParameterType, optionValues?: string | null,
+                                        minimum?: number | null, maximum?: number | null): ValidatorFn {
   return control => {
     const value = String(control.value ?? '');
     if (!value || ['STRING', 'NUMERIC', 'BOOLEAN'].includes(type)) return null;
@@ -176,6 +180,14 @@ export function parameterValueValidator(type: ParameterType, optionValues?: stri
       const days = value.split(',');
       return days.every(day => /^[1-7]$/.test(day)) && new Set(days).size === days.length
         ? null : { parameterValue: 'Select weekdays from Monday to Sunday, without duplicates' };
+    }
+    if (type === 'YEAR') {
+      const year = temporalValue(type, value);
+      if (year === null) return { parameterValue: 'Enter a whole year from 1 to 9999' };
+      const min = minimum ?? defaultYearMinimum, max = maximum ?? defaultYearMaximum;
+      if (year < min) return { parameterValue: `Minimum year is ${min}` };
+      if (year > max) return { parameterValue: `Maximum year is ${max}` };
+      return null;
     }
     if (isRange(type)) {
       const parts = value.split('/');

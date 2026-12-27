@@ -239,8 +239,36 @@ class AdminControllerTests {
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isCreated());
         mvc.perform(put("/api/admin/queries/301").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isNoContent());
-        verify(jdbc, times(2)).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
-                eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
+        if (type == ParameterType.YEAR) {
+            verify(jdbc, times(2)).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+                    eq(type.name()), eq(true), isNull(), isNull(), eq(DEFAULT_YEAR_MINIMUM), eq(DEFAULT_YEAR_MAXIMUM), eq(choices));
+        } else {
+            verify(jdbc, times(2)).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+                    eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
+        }
+    }
+
+    @Test
+    void acceptsCustomYearBoundsAndRejectsInvalidYearLimits() throws Exception {
+        String custom = DEFINITION.replace("BOOLEAN", "YEAR")
+                .replace("\"required\":true}", "\"required\":true,\"minimum\":2000,\"maximum\":2030}");
+        when(jdbc.queryForObject(startsWith("insert into saved_query"), eq(Long.class), any(Object[].class))).thenReturn(301L);
+
+        mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(custom)).andExpect(status().isCreated());
+        verify(jdbc).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+                eq("YEAR"), eq(true), isNull(), isNull(), eq(java.math.BigDecimal.valueOf(2000)),
+                eq(java.math.BigDecimal.valueOf(2030)), isNull());
+
+        for (String invalid : List.of(
+                DEFINITION.replace("BOOLEAN", "YEAR").replace("\"required\":true}", "\"required\":true,\"minimum\":0}"),
+                DEFINITION.replace("BOOLEAN", "YEAR").replace("\"required\":true}", "\"required\":true,\"maximum\":10000}"),
+                DEFINITION.replace("BOOLEAN", "YEAR").replace("\"required\":true}", "\"required\":true,\"minimum\":2100,\"maximum\":2000}"),
+                DEFINITION.replace("BOOLEAN", "YEAR").replace("\"required\":true}", "\"required\":true,\"minimum\":1900.5}"))) {
+            mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(invalid)).andExpect(status().isBadRequest());
+        }
+        verify(jdbc, times(1)).queryForObject(startsWith("insert into saved_query"), eq(Long.class), any(Object[].class));
     }
 
     @Test

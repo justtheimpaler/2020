@@ -8,11 +8,12 @@ describe('Query parameter inputs', () => {
   let fixture: ComponentFixture<ParameterInput>;
   let control: FormControl<string | boolean>;
 
-  function render(type: ParameterType, required = true, optionValues: string | null = null): void {
+  function render(type: ParameterType, required = true, optionValues: string | null = null,
+                  minimum: number | null = null, maximum: number | null = null): void {
     const parameter: Parameter = { id: 1, name: 'value', label: 'Report filter', type, required,
-      pattern: null, maxLength: null, minimum: null, maximum: null, optionValues };
+      pattern: null, maxLength: null, minimum, maximum, optionValues };
     control = new FormControl<string | boolean>(type === 'BOOLEAN' ? false : '', { nonNullable: true,
-      validators: [parameterValueValidator(type, optionValues), ...(required && type !== 'BOOLEAN' ? [Validators.required] : [])] });
+      validators: [parameterValueValidator(type, optionValues, minimum, maximum), ...(required && type !== 'BOOLEAN' ? [Validators.required] : [])] });
     fixture.componentRef.setInput('parameter', parameter);
     fixture.componentRef.setInput('control', control);
     fixture.detectChanges();
@@ -47,9 +48,24 @@ describe('Query parameter inputs', () => {
     render(type);
     const input = enter('#param-value', value);
     expect(input.type).toBe(inputType);
+    if (type === 'YEAR') {
+      expect(input.min).toBe('1900');
+      expect(input.max).toBe('2100');
+      expect(input.step).toBe('1');
+    }
     expect(control.value).toBe(value);
     expect(control.valid).toBe(true);
     expect(fixture.nativeElement.querySelector('label').htmlFor).toBe(input.id);
+  });
+
+  it('validates YEAR values against configured minimum and maximum bounds', () => {
+    render('YEAR', true, null, 2020, 2030);
+    control.setValue('2019');
+    expect(control.getError('parameterValue')).toContain('Minimum year is 2020');
+    control.setValue('2031');
+    expect(control.getError('parameterValue')).toContain('Maximum year is 2030');
+    control.setValue('2025');
+    expect(control.valid).toBe(true);
   });
 
   it('builds a DATETIME value from a date and 24-hour time selects', () => {
@@ -76,7 +92,12 @@ describe('Query parameter inputs', () => {
   ] as const)('renders paired %s inputs and validates both endpoints', (type, inputType, from, to) => {
     render(type, false);
     expect(control.valid).toBe(true);
-    expect(enter('#param-value-from', from).type).toBe(inputType);
+    const fromInput = enter('#param-value-from', from);
+    expect(fromInput.type).toBe(inputType);
+    if (type === 'YEAR_RANGE') {
+      expect(fromInput.min).toBe('1');
+      expect(fromInput.max).toBe('9999');
+    }
     expect(control.invalid).toBe(true);
     enter('#param-value-to', to);
     expect(control.value).toBe(`${from}/${to}`);

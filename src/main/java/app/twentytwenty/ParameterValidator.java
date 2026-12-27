@@ -116,7 +116,18 @@ public class ParameterValidator {
                             throw new IllegalArgumentException("Maximum value is " + parameter.maximum());
                         yield number;
                     }
-                    case DATE, DATETIME, YEAR, YEAR_MONTH, HOUR -> temporal(parameter.type(), value);
+                    case DATE, DATETIME, YEAR_MONTH, HOUR -> temporal(parameter.type(), value);
+                    case YEAR -> {
+                        int year = (Integer) temporal(parameter.type(), value);
+                        BigDecimal minimum = parameter.minimum() == null ? DEFAULT_YEAR_MINIMUM : parameter.minimum();
+                        BigDecimal maximum = parameter.maximum() == null ? DEFAULT_YEAR_MAXIMUM : parameter.maximum();
+                        BigDecimal number = BigDecimal.valueOf(year);
+                        if (number.compareTo(minimum) < 0)
+                            throw new IllegalArgumentException("Minimum year is " + minimum.stripTrailingZeros().toPlainString());
+                        if (number.compareTo(maximum) > 0)
+                            throw new IllegalArgumentException("Maximum year is " + maximum.stripTrailingZeros().toPlainString());
+                        yield year;
+                    }
                     case SET_OF_WEEKDAYS -> weekdays(value);
                     case BOOLEAN -> {
                         if (!value.equals("true") && !value.equals("false"))

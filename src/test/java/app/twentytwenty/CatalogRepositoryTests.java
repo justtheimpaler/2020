@@ -93,6 +93,24 @@ class CatalogRepositoryTests {
     }
 
     @Test
+    void yearParametersWithoutStoredBoundsUseDefaultBounds() throws Exception {
+        authorizedRow(103, queryRow(103, false));
+        var parameterRow = mock(ResultSet.class);
+        when(parameterRow.getLong("id")).thenReturn(11L);
+        when(parameterRow.getString("name")).thenReturn("year");
+        when(parameterRow.getString("label")).thenReturn("Year");
+        when(parameterRow.getString("type")).thenReturn("YEAR");
+        when(parameterRow.getBoolean("required")).thenReturn(true);
+        doAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(parameterRow, 0)))
+                .when(jdbc).query(contains("from query_parameter"), any(RowMapper.class), eq(103L));
+
+        var query = catalog.authorized("alice", 103);
+
+        assertEquals(DEFAULT_YEAR_MINIMUM, query.parameters().getFirst().minimum());
+        assertEquals(DEFAULT_YEAR_MAXIMUM, query.parameters().getFirst().maximum());
+    }
+
+    @Test
     void interactiveQueriesLoadOnlyNonScheduledParameterRows() throws Exception {
         var row = queryRow(102, false);
         when(row.getString("attachment_type")).thenReturn("CSV");

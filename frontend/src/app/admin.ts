@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import type { Parameter, QueryCard, QueryResult } from './app';
 import { ScheduleEditor, cronDescription, scheduleFields, scheduleForm, scheduleValues } from './schedule';
-import { choiceValuesValidator, isChoice, isRange, parameterTypes, parameterValueValidator, supportsMaxLength, supportsPattern } from './parameters';
+import { choiceValuesValidator, defaultYearMaximum, defaultYearMinimum, isChoice, isRange, parameterTypes, parameterValueValidator, supportsMaxLength, supportsPattern } from './parameters';
 import { ParameterInput } from './parameter-input';
 import { ColorSelect } from './color-select';
 
@@ -45,6 +45,9 @@ const emailList: ValidatorFn = control => {
 
 const scheduledRecipients: ValidatorFn = control => control.get('scheduled')?.value
   && !control.get('emailTo')?.value?.trim() ? { emailToRequired: true } : null;
+
+const wholeYearBound: ValidatorFn = control => control.value == null || Number.isInteger(control.value)
+  ? null : { wholeYear: true };
 
 function parameterForm() {
   return new FormGroup({
@@ -99,6 +102,7 @@ export class Admin implements OnInit {
   readonly supportsPattern = supportsPattern;
   readonly supportsMaxLength = supportsMaxLength;
   readonly parameters = new FormArray<ReturnType<typeof parameterForm>>([]);
+  private readonly previousParameterTypes = new WeakMap<ReturnType<typeof parameterForm>, Parameter['type']>();
   readonly form = this.fb.group({
     databaseId: new FormControl<number | null>(null, Validators.required),
     title: ['', [Validators.required, Validators.maxLength(200)]],
@@ -204,14 +208,35 @@ export class Admin implements OnInit {
   }
 
   changeType(index: number): void {
-    const controls = this.parameters.at(index).controls;
-    if (controls.type.value !== 'NUMERIC') { controls.minimum.reset(); controls.maximum.reset(); }
+    const form = this.parameters.at(index);
+    const controls = form.controls;
+    const type = controls.type.value;
+    const previousType = this.previousParameterTypes.get(form);
+    if (type === 'YEAR') {
+      controls.minimum.setValidators([Validators.required, Validators.min(1), Validators.max(9999), wholeYearBound]);
+      controls.maximum.setValidators([Validators.required, Validators.min(1), Validators.max(9999), wholeYearBound]);
+      if (previousType && previousType !== 'YEAR') controls.minimum.setValue(defaultYearMinimum);
+      else if (controls.minimum.value == null || !Number.isInteger(controls.minimum.value)
+          || controls.minimum.value < 1 || controls.minimum.value > 9999)
+        controls.minimum.setValue(defaultYearMinimum);
+      if (previousType && previousType !== 'YEAR') controls.maximum.setValue(defaultYearMaximum);
+      else if (controls.maximum.value == null || !Number.isInteger(controls.maximum.value)
+          || controls.maximum.value < 1 || controls.maximum.value > 9999)
+        controls.maximum.setValue(defaultYearMaximum);
+    } else {
+      controls.minimum.clearValidators();
+      controls.maximum.clearValidators();
+      if (type !== 'NUMERIC' || previousType === 'YEAR') { controls.minimum.reset(); controls.maximum.reset(); }
+    }
+    controls.minimum.updateValueAndValidity({ emitEvent: false });
+    controls.maximum.updateValueAndValidity({ emitEvent: false });
     if (!supportsPattern(controls.type.value) || controls.type.value === 'BOOLEAN') controls.pattern.reset();
     if (!supportsMaxLength(controls.type.value)) controls.maxLength.reset();
     controls.optionValues.setValidators(isChoice(controls.type.value)
       ? [Validators.required, choiceValuesValidator(controls.type.value)] : []);
     if (!isChoice(controls.type.value)) controls.optionValues.reset();
     controls.optionValues.updateValueAndValidity({ emitEvent: false });
+    this.previousParameterTypes.set(form, type);
   }
 
   async selectQuery(id: number): Promise<void> {
@@ -372,10 +397,11 @@ export class Admin implements OnInit {
       const parameters = await firstValueFrom(this.http.post<Parameter[]>('/api/admin/queries/preview/validate', definition));
       const fields: Record<string, FormControl<string | boolean>> = {};
       for (const parameter of parameters) {
-        const validators = [parameterValueValidator(parameter.type, parameter.optionValues)];
+        const validators = [parameterValueValidator(parameter.type, parameter.optionValues,
+          parameter.minimum, parameter.maximum)];
         if (parameter.required && parameter.type !== 'BOOLEAN') validators.push(Validators.required);
         if (supportsMaxLength(parameter.type)) validators.push(Validators.maxLength(parameter.maxLength ?? 4096));
-        if (parameter.type === 'NUMERIC') {
+        if (parameter.type === 'NUMERIC' || parameter.type === 'YEAR') {
           if (parameter.minimum !== null) validators.push(Validators.min(parameter.minimum));
           if (parameter.maximum !== null) validators.push(Validators.max(parameter.maximum));
         }

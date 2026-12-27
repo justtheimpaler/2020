@@ -172,7 +172,7 @@ create table query_parameter (
   option_values text,
   unique (query_id, name),
   check (minimum is null or maximum is null or minimum <= maximum),
-  check (type = 'NUMERIC' or (minimum is null and maximum is null)),
+  constraint query_parameter_bounds_type_check check (type in ('NUMERIC', 'YEAR') or (minimum is null and maximum is null)),
 	constraint query_parameter_option_values_check check (
 	  (type in ('STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
 	    'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
