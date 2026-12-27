@@ -223,8 +223,195 @@ After 40 seconds the application shoud be running. The logs files are:
 See the demo app running at: http://162.243.207.16:8080
 
 
+# Part 4 - Set Up the DNS record
+
+To point the DNS record to the new IP address follow the steps:
+
+- Login to the domain provider (Network Solutions in this case).
+- Click on "`<username>`" > "Home":
+
+        > "Domain Name"
+        Select the domain to update. If only one is available it will be already selected.
+        > "Advanced Tools" > "Advanced DNS Records - Manage"
+        > "Add Record" or "Edit Record":
+
+            Type: A
+            Refers to: @
+            Points to: 159.203.118.91
+            TTL: 2 hours
+            > [Add]
+
+It can take up to 24 hours for the record to be updated everywhere. In practice, however, it took less than 30 minutes.
 
 
+# Part 5 - Set Up SSL with Let's Encrypt
+
+## Proxy Ports 80 and 443 Using Apache Web Server with mod_proxy
+
+Intall Apache Web Server:
+
+        sudo apt update
+        sudo apt install apache2
+
+    Verify it's up:
+
+        sudo systemctl status apache2
+        # apache2.service - The Apache HTTP Server
+        # Loaded: loaded (/lib/systemd/system/apache2.service; enabled; vendor preset: enabled)
+        # Active: active (running) since Tue 2022-09-20 13:23:33 UTC; 33s ago
+
+Enable the modules `mod_proxy` and `mod_proxy_http`:
+
+        sudo a2enmod proxy
+        sudo a2enmod proxy_http
+        sudo systemctl restart apache2
+
+Set up the virtual host:
+
+        sudo vi /etc/apache2/sites-available/000-default.conf
+
+And change the content to:
+
+    <VirtualHost *:80>
+        ErrorLog ${APACHE_LOG_DIR}/error.log
+        CustomLog ${APACHE_LOG_DIR}/access.log combined
+
+        ProxyPreserveHost On
+        ProxyPass / http://127.0.0.1:8080/
+        ProxyPassReverse / http://127.0.0.1:8080/
+    </VirtualHost>
+
+Restart the Apache server to load the new configuration:
+
+        sudo systemctl restart apache2
+
+**Note**: Before trying the proxy, make sure you opened port 80 in the Digital Ocean firewall.
+
+Check the Apache proxy is working as expected by connecting from the browser:
+
+        http://159.203.118.91:80/?engine=db2luw&SL=0303456
+
+
+## Set Up SSL
+
+* Install `snapd`:
+
+            sudo apt update && sudo apt install -y snapd
+
+    **Logout and login**.
+
+    Then, install the `core` snap:
+
+            sudo snap install core
+
+    Test snaps are working:
+
+            sudo snap install hello-world
+            # hello-world 6.3 from Canonical✓ installed
+            hello-world
+            # Hello World!
+
+
+    Ensure that your version of snapd is up to date:
+
+            sudo snap install core; sudo snap refresh core
+
+* Remove certbot-auto and any Certbot OS packages.
+
+* Install Certbot:
+
+            sudo snap install --classic certbot
+
+* Prepare the Certbot command:
+
+            sudo ln -s /snap/bin/certbot /usr/bin/certbot
+
+* Get, Install, and Revnew certificates automatically:
+
+```
+sudo certbot --apache
+Saving debug log to /var/log/letsencrypt/letsencrypt.log
+Enter email address (used for urgent renewal and security notices)
+ (Enter 'c' to cancel): vladimir.alarcon@empiricalsoft.com
+
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Please read the Terms of Service at
+https://letsencrypt.org/documents/LE-SA-v1.2-November-15-2017-w-v1.3-notice.pdf.
+You must agree in order to register with the ACME server. Do you agree?
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(Y)es/(N)o: y
+
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Would you be willing, once your first certificate is successfully issued, to
+share your email address with the Electronic Frontier Foundation, a founding
+partner of the Let's Encrypt project and the non-profit organization that
+develops Certbot? We'd like to send you email about our work encrypting the web,
+EFF news, campaigns, and ways to support digital freedom.
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(Y)es/(N)o: n
+Account registered.
+Please enter the domain name(s) you would like on your certificate (comma and/or
+space separated) (Enter 'c' to cancel): checktheplan.com
+Requesting a certificate for checktheplan.com
+
+Successfully received certificate.
+Certificate is saved at: /etc/letsencrypt/live/checktheplan.com/fullchain.pem
+Key is saved at:         /etc/letsencrypt/live/checktheplan.com/privkey.pem
+This certificate expires on 2022-12-19.
+These files will be updated when the certificate renews.
+Certbot has set up a scheduled task to automatically renew this certificate in the background.
+
+Deploying certificate
+Successfully deployed certificate for checktheplan.com to /etc/apache2/sites-available/000-default-le-ssl.conf
+Congratulations! You have successfully enabled HTTPS on https://checktheplan.com
+
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+If you like Certbot, please consider supporting our work by:
+ * Donating to ISRG / Let's Encrypt:   https://letsencrypt.org/donate
+ * Donating to EFF:                    https://eff.org/donate-le
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+$
+```
+
+## Set up HTTP to HTTPS Automatic Redirection (port 80 to 443)
+
+Edit the Apache configuration file:
+
+        sudo cp /etc/apache2/sites-available/000-default.conf ~/000-default.conf.old
+        sudo vi /etc/apache2/sites-available/000-default.conf
+
+And add the `ServerName` and `Redirect` entries, as in:
+
+```
+    <VirtualHost *:80>
+        ErrorLog ${APACHE_LOG_DIR}/error.log
+        CustomLog ${APACHE_LOG_DIR}/access.log combined
+
+        ServerName twenty20.us
+        Redirect / https://twenty20.us/
+
+    #    ProxyPreserveHost On
+    #    ProxyPass / http://127.0.0.1:8080/
+    #    ProxyPassReverse / http://127.0.0.1:8080/
+    #RewriteEngine on
+    #RewriteCond %{SERVER_NAME} =checktheplan.com
+    #RewriteRule ^ https://%{SERVER_NAME}%{REQUEST_URI} [END,NE,R=permanent]
+    </VirtualHost>
+```
+
+Restart the Apache server to load the new configuration:
+
+        sudo systemctl restart apache2
+
+Go to the hosting provider and open port 80.
+
+Now, test the automatic redirection. Open a browser and type:
+
+        twenty20.us
+
+The browser should automatically redirect to HTTPS and you should see in the address bar the new address, as in:
+
+        https://twenty20.us
 
 
 
