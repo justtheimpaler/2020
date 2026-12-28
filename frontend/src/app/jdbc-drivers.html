@@ -1,5 +1,5 @@
 <section class="admin-panel" aria-labelledby="jdbc-drivers-title">
-  <h1 id="jdbc-drivers-title">Manage JDBC drivers</h1>
+  <h1 id="jdbc-drivers-title">Manage JDBC Drivers</h1>
   <p class="muted">Define driver properties for installed JARs. New drivers are disabled; only enabled drivers can be selected for database connections. Disable databases using a driver before disabling it.</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
@@ -14,9 +14,9 @@
 
   <label for="manage-jdbc-driver">Create or edit a JDBC driver</label>
   <select #driverSelect id="manage-jdbc-driver" [value]="selected()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectDriver(+driverSelect.value)">
-    <option value="">New JDBC driver</option>
+    <option value="">--- New JDBC driver ---</option>
     @for (driver of drivers(); track driver.id) {
-      <option [value]="driver.id">{{ driver.databaseEngine }} · {{ driver.enabled ? 'Enabled' : 'Disabled' }}</option>
+      <option [value]="driver.id">{{ driver.databaseEngine }} · {{ driver.enabled ? 'Enabled' : 'Disabled' }} · #{{ driver.id }}</option>
     }
   </select>
 
@@ -25,16 +25,18 @@
     <button type="button" (click)="setEnabled(!driver.enabled)" [disabled]="busy()" aria-describedby="jdbc-driver-status">
       {{ driver.enabled ? 'Disable JDBC driver' : 'Enable JDBC driver' }}
     </button>
+    <button type="button" class="jdbc-driver-clone" (click)="cloneDriver()" [disabled]="busy()">Clone as new JDBC Driver</button>
   }
 
   <form [formGroup]="form" (ngSubmit)="save()">
     <fieldset [disabled]="busy() || !loaded()">
       <legend>{{ selected() ? 'Edit driver definition' : 'New JDBC driver (disabled on creation)' }}</legend>
       <label for="jdbc-driver-engine">Database engine *</label>
-      <input id="jdbc-driver-engine" formControlName="databaseEngine" required maxlength="200" placeholder="PostgreSQL">
+      <input id="jdbc-driver-engine" formControlName="databaseEngine" required maxlength="200" placeholder="PostgreSQL" aria-describedby="jdbc-driver-engine-hint">
+      <p class="field-hint" id="jdbc-driver-engine-hint">Generic name of the database type, such as PostgreSQL, Oracle, DB2, MySQL, etc.</p>
       <label for="jdbc-driver-location">Installed JAR path relative to lib *</label>
       <select id="jdbc-driver-location" formControlName="driverLocation" required>
-        <option value="" disabled>Select an installed JDBC driver JAR</option>
+        <option value="" disabled>--- Select an installed JDBC driver JAR ---</option>
         @if (form.controls.driverLocation.value && !locations().includes(form.controls.driverLocation.value)) {
           <option [value]="form.controls.driverLocation.value" disabled>{{ form.controls.driverLocation.value }} (unavailable)</option>
         }

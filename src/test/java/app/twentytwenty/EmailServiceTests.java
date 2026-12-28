@@ -31,7 +31,7 @@ class EmailServiceTests {
     }
 
     private SavedQuery query(String recipients, String subject, AttachmentType attachmentType, String cc, String body) {
-        return new SavedQuery(101, 1, "Accounting", "accounting", "Account balances", "Balances", "select 1",
+        return new SavedQuery(101, 1, "Accounting", "Account balances", "Balances", "select 1",
                 new Actions(true, false, false, false), true, "0 0 8 * * ?", 100, recipients, subject, List.of(), null, attachmentType, cc, body);
     }
 

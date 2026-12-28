@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class CatalogRepository {
     private final JdbcTemplate jdbc;
     private static final String BASE_SELECT = """
-            select q.*, c.rbg as query_color, d.title as database_title, d.config_code,
+            select q.*, c.rbg as query_color, d.title as database_title,
                    d.foregroung_color as database_foreground_color,
                    d.background_color as database_background_color, d.accent_color as database_accent_color
             from "query" q join "database" d on d.id = q.database_id
@@ -35,7 +35,7 @@ public class CatalogRepository {
             """;
     private final RowMapper<SavedQuery> mapper = (rs, row) -> new SavedQuery(
             rs.getLong("id"), rs.getLong("database_id"), rs.getString("database_title"),
-            rs.getString("config_code"), rs.getString("title"), rs.getString("description"),
+            rs.getString("title"), rs.getString("description"),
             rs.getString("sql_text"), Actions.forSchedule(rs.getBoolean("scheduled")),
             rs.getBoolean("scheduled"), rs.getString("cron_schedule"), rs.getInt("preview_limit"), rs.getString("email_to"),
             rs.getString("email_subject"), List.of(), QuerySchedule.fromJson(rs.getString("schedule_options")),
@@ -93,7 +93,7 @@ public class CatalogRepository {
                             rs.getBoolean("required"), rs.getString("validation_pattern"),
                             rs.getObject("max_length", Integer.class), minimum, maximum, rs.getString("option_values"));
                 }, query.id());
-        return new SavedQuery(query.id(), query.databaseId(), query.databaseTitle(), query.configCode(),
+        return new SavedQuery(query.id(), query.databaseId(), query.databaseTitle(),
                 query.title(), query.description(), query.sql(), query.actions(), query.scheduled(), query.cronSchedule(), query.previewLimit(),
                 query.emailTo(), query.emailSubject(), parameters, query.schedule(), query.attachmentType(),
                 query.emailCc(), query.emailBody(), query.queryColor());

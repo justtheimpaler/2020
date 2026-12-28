@@ -21,11 +21,11 @@ select u.id, u.enabled, 'MIGRATION' from "user" u;
 insert into jdbc_driver (id, database_engine, driver_location, driver_class, enabled) values
   (1, 'PostgreSQL', 'postgresql-42.7.15.jar', 'org.postgresql.Driver', true);
 
-insert into "database" (id, title, config_code, foregroung_color, background_color, accent_color, jdbc_driver_id, enabled) values
-  (1, 'Accounting', 'accounting', '#30343b','#fff8f0','#f6b26b', 1, false),
-  (2, 'Sales', 'sales', '#172033','#f7f3ea','#168c83', 1, false),
-  (3, 'Research & Development', 'rd', '#30343b','#fff8f0','#86b2fb', 1, false),
-  (4, 'Bakery', 'bakery', '#30343b','#cff8f0','#f90409', 1, false);
+insert into "database" (id, title, foregroung_color, background_color, accent_color, jdbc_driver_id, enabled) values
+  (1, 'Accounting', '#30343b','#fff8f0','#f6b26b', 1, false),
+  (2, 'Sales', '#172033','#f7f3ea','#168c83', 1, false),
+  (3, 'Research & Development', '#30343b','#fff8f0','#86b2fb', 1, false),
+  (4, 'Bakery', '#30343b','#cff8f0','#f90409', 1, false);
   
 insert into maintainer_database (user_id, database_id) values
   (3, 1), (4, 2),
@@ -107,7 +107,7 @@ begin
 
   for report in
     select * from (values
-      ('rd', 'Research project progress',
+      (3, 'Research project progress',
        'Project leads, budgets, goal counts, task counts, effort and average task progress. Optionally filter by project status.',
        $query$with goal_totals as (
          select project_id, count(*) as goal_count from goals group by project_id
@@ -131,7 +131,7 @@ begin
        where cast(:project_status as text) is null or p.status = cast(:project_status as text)
        order by p.code, p.id$query$,
        '[{"name":"project_status","label":"Project status (optional)","type":"STRING","required":false,"pattern":"^(PLANNED|ACTIVE|ON_HOLD|COMPLETED)$","maxLength":20}]'::jsonb),
-      ('rd', 'Research goal timelines',
+      (3, 'Research goal timelines',
        'Goals, owners and ordered timeline phases, including goals with no phases. Optionally filter by exact project code, such as RD-001.',
        $query$select p.code as project_code, p.name as project,
          g.id as goal_id, g.title as goal, g.status as goal_status,
@@ -145,7 +145,7 @@ begin
        where cast(:project_code as text) is null or p.code = cast(:project_code as text)
        order by p.code, g.starts_on, g.id, tl.phase_order, tl.id$query$,
        '[{"name":"project_code","label":"Project code (optional)","type":"STRING","required":false,"maxLength":20}]'::jsonb),
-      ('rd', 'Research task backlog',
+      (3, 'Research task backlog',
        'Unfinished tasks due on or before the selected date, with their project, goal, phase, assignee, priority and remaining estimated hours.',
        $query$select t.id as task_id, p.code as project_code, g.title as goal,
          tl.title as phase, t.title as task, a.name as assignee,
@@ -159,7 +159,7 @@ begin
          and (cast(:task_status as text) is null or t.status = cast(:task_status as text))
        order by t.due_on, p.code, t.id$query$,
        '[{"name":"due_through","label":"Due on or before","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"task_status","label":"Task status (optional)","type":"STRING","required":false,"pattern":"^(PLANNED|IN_PROGRESS|BLOCKED)$","maxLength":20}]'::jsonb),
-      ('rd', 'Research assignee workload',
+      (3, 'Research assignee workload',
        'All researchers, including those without tasks, with capacity, task counts and remaining estimated effort. Remaining hours are backlog, not weekly utilization.',
        $query$select a.id as assignee_id, a.name, a.specialty, a.active, a.weekly_capacity_hours,
          count(t.id) as task_count,
@@ -171,7 +171,7 @@ begin
        group by a.id, a.name, a.specialty, a.active, a.weekly_capacity_hours
        order by remaining_hours desc, a.name, a.id$query$,
        '[]'::jsonb),
-      ('bakery', 'Bakery operating summary',
+      (4, 'Bakery operating summary',
        'Every bakery with separate baker, product and order counts, open orders and completed-order value. Totals use historical item prices without multiplying orders by their lines.',
        $query$with baker_totals as (
          select bakery_id, count(*) as baker_count from bakers group by bakery_id
@@ -194,7 +194,7 @@ begin
        left join order_totals o on o.bakery_id = b.id
        order by b.name, b.id$query$,
        '[]'::jsonb),
-      ('bakery', 'Baker order workload',
+      (4, 'Baker order workload',
        'Bakers and their outstanding order counts, nearest deadlines and order values. Completed and cancelled orders are excluded; bakers with no open orders remain visible.',
        $query$with order_values as (
          select order_id, sum(line_total) as order_total from baking_order_items group by order_id
@@ -210,7 +210,7 @@ begin
        group by k.id, k.name, b.name, k.specialty, k.active
        order by open_orders desc, k.name, k.id$query$,
        '[{"name":"bakery_id","label":"Bakery ID (optional)","type":"NUMERIC","required":false,"pattern":"^[1-9][0-9]{0,8}$","maxLength":9,"minimum":1,"maximum":999999999}]'::jsonb),
-      ('bakery', 'Baking product catalog',
+      (4, 'Baking product catalog',
        'Active products at active bakeries, including their lead baker, price, weight and baking time. Optionally filter by category.',
        $query$select p.id as product_id, p.sku, p.name as product, p.category,
          b.name as bakery, b.city, k.name as lead_baker,
@@ -221,7 +221,7 @@ begin
          and (cast(:category as text) is null or p.category = cast(:category as text))
        order by b.name, p.category, p.name, p.id$query$,
        '[{"name":"category","label":"Product category (optional)","type":"STRING","required":false,"pattern":"^(BREAD|PASTRY|CAKE|COOKIE|BREAKFAST)$","maxLength":20}]'::jsonb),
-      ('bakery', 'Baking orders by date',
+      (4, 'Baking orders by date',
        'Orders placed within an inclusive UTC date range, optionally filtered by bakery and status. Includes historical order totals and assigned bakers.',
        $query$with order_values as (
          select order_id, sum(line_total) as order_total from baking_order_items group by order_id
@@ -238,7 +238,7 @@ begin
          and (cast(:order_status as text) is null or o.status = cast(:order_status as text))
        order by o.ordered_at, o.id$query$,
        '[{"name":"from_date","label":"Placed from (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"to_date","label":"Placed through (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"bakery_id","label":"Bakery ID (optional)","type":"NUMERIC","required":false,"pattern":"^[1-9][0-9]{0,8}$","maxLength":9,"minimum":1,"maximum":999999999},{"name":"order_status","label":"Order status (optional)","type":"STRING","required":false,"pattern":"^(RECEIVED|CONFIRMED|BAKING|READY|COMPLETED|CANCELLED)$","maxLength":20}]'::jsonb),
-      ('bakery', 'Baking order details',
+      (4, 'Baking order details',
        'Individual order lines, products, quantities, historical prices and line totals. Leave the order number blank to list all lines.',
        $query$select o.id as order_id, o.order_number, b.name as bakery, o.customer_name,
          o.status, o.required_by, p.sku, p.name as product, p.category,
@@ -250,7 +250,7 @@ begin
        where cast(:order_number as text) is null or o.order_number = cast(:order_number as text)
        order by o.id, i.id$query$,
        '[{"name":"order_number","label":"Order number (optional)","type":"STRING","required":false,"maxLength":30}]'::jsonb),
-      ('bakery', 'Baking product sales',
+      (4, 'Baking product sales',
        'Units sold, completed-order counts and historical revenue by product. Includes products without completed sales; cancelled and unfinished orders are excluded.',
        $query$with sales as (
          select i.product_id, count(distinct o.id) as completed_orders,
@@ -267,7 +267,7 @@ begin
        where cast(:category as text) is null or p.category = cast(:category as text)
        order by revenue desc, b.name, p.name, p.id$query$,
        '[{"name":"category","label":"Product category (optional)","type":"STRING","required":false,"pattern":"^(BREAD|PASTRY|CAKE|COOKIE|BREAKFAST)$","maxLength":20}]'::jsonb),
-      ('bakery', 'Baking daily revenue',
+      (4, 'Baking daily revenue',
        'Completed-order counts and historical revenue by bakery and UTC completion date within an inclusive date range. Cancelled and unfinished orders are excluded.',
        $query$with order_values as (
          select order_id, sum(line_total) as order_total from baking_order_items group by order_id
@@ -283,12 +283,12 @@ begin
        group by cast(o.completed_at at time zone 'UTC' as date), b.id, b.name
        order by completion_date, b.name, b.id$query$,
        '[{"name":"from_date","label":"Completed from (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"to_date","label":"Completed through (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10}]'::jsonb)
-    ) as definitions(config_code, title, description, sql_text, parameters)
+    ) as definitions(database_id, title, description, sql_text, parameters)
   loop
     insert into "query" (database_id, title, description, sql_text, scheduled, preview_limit)
     select d.id, report.title, report.description, report.sql_text, false, 1000
     from "database" d
-    where d.config_code = report.config_code
+    where d.id = report.database_id
       and not exists (select 1 from "query" q where q.database_id = d.id and q.title = report.title)
     returning id into report_id;
 

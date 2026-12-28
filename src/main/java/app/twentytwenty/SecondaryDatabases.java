@@ -26,10 +26,10 @@ public class SecondaryDatabases {
     private final JdbcTemplate jdbc;
     private final JdbcDrivers drivers;
     private final AppProperties properties;
-    private final Map<String, Pool> pools = new HashMap<>();
+    private final Map<Long, Pool> pools = new HashMap<>();
 
-    record Definition(String code, String url, String username, String password, String driverLocation, String driverClass) {
-        @Override public String toString() { return "Database[" + code + "]"; }
+    record Definition(long databaseId, String url, String username, String password, String driverLocation, String driverClass) {
+        @Override public String toString() { return "Database[" + databaseId + "]"; }
     }
     private record Pool(Definition definition, HikariDataSource source) {}
 
@@ -52,47 +52,47 @@ public class SecondaryDatabases {
 
     @EventListener(ApplicationReadyEvent.class)
     public void discover() {
-        for (String code : jdbc.queryForList("""
-                select d.config_code from \"database\" d join jdbc_driver j on j.id = d.jdbc_driver_id
+        for (Long databaseId : jdbc.queryForList("""
+                select d.id from \"database\" d join jdbc_driver j on j.id = d.jdbc_driver_id
                 where d.enabled and j.enabled order by d.id
-                """, String.class)) {
-            try { get(code); }
+                """, Long.class)) {
+            try { get(databaseId); }
             catch (RuntimeException exception) {
                 LoggerFactory.getLogger(getClass()).warn("Could not initialize an active secondary database driver");
             }
         }
     }
 
-    public synchronized DataSource get(String code) {
-        pool(active(code));
+    public synchronized DataSource get(long databaseId) {
+        pool(active(databaseId));
         // Never hand out an unguarded cached pool. Even a previously obtained DataSource
         // must recheck the catalog, including scheduled jobs and unsaved author previews.
         return new AbstractDataSource() {
-            @Override public Connection getConnection() throws SQLException { return open(code); }
+            @Override public Connection getConnection() throws SQLException { return open(databaseId); }
             @Override public Connection getConnection(String username, String password) throws SQLException {
                 throw new SQLException("Use the configured database credentials");
             }
         };
     }
 
-    private synchronized Connection open(String code) throws SQLException {
+    private synchronized Connection open(long databaseId) throws SQLException {
         try {
-            return pool(active(code)).getConnection();
+            return pool(active(databaseId)).getConnection();
         } catch (SQLException exception) {
-            log.error("Failed to connect to database {}", code, exception);
+            log.error("Failed to connect to database {}", databaseId, exception);
             throw exception;
         }
     }
 
-    private Definition active(String code) {
+    private Definition active(long databaseId) {
         var matches = jdbc.query("""
-                select d.config_code, d.url, d.username, d.password, j.driver_location, j.driver_class
+                select d.id, d.url, d.username, d.password, j.driver_location, j.driver_class
                 from "database" d join jdbc_driver j on j.id = d.jdbc_driver_id
-                where d.config_code = ? and d.enabled and j.enabled
-                """, (rs, row) -> new Definition(rs.getString("config_code"), rs.getString("url"),
-                rs.getString("username"), rs.getString("password"), rs.getString("driver_location"), rs.getString("driver_class")), code);
+                where d.id = ? and d.enabled and j.enabled
+                """, (rs, row) -> new Definition(rs.getLong("id"), rs.getString("url"),
+                rs.getString("username"), rs.getString("password"), rs.getString("driver_location"), rs.getString("driver_class")), databaseId);
         if (matches.isEmpty()) {
-            invalidate(code);
+            invalidate(databaseId);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Database is disabled or not configured");
         }
         return matches.getFirst();
@@ -109,7 +109,7 @@ public class SecondaryDatabases {
                 // Opening the connection validates reachability and credentials before activation.
             }
         } catch (SQLException exception) {
-            log.error("Database connection check failed for {}", definition.code(), exception);
+            log.error("Database connection check failed for {}", definition.databaseId(), exception);
             throw new ConnectionFailure(safeConnectionMessage(definition, databaseErrorMessage(exception)));
         } finally {
             source.close();
@@ -152,11 +152,11 @@ public class SecondaryDatabases {
     }
 
     private HikariDataSource pool(Definition definition) {
-        var existing = pools.get(definition.code());
+        var existing = pools.get(definition.databaseId());
         if (existing != null && existing.definition().equals(definition)) return existing.source();
-        invalidate(definition.code());
+        invalidate(definition.databaseId());
         var source = createPool(definition);
-        pools.put(definition.code(), new Pool(definition, source));
+        pools.put(definition.databaseId(), new Pool(definition, source));
         return source;
     }
 
@@ -172,7 +172,7 @@ public class SecondaryDatabases {
                 return getConnection();
             }
         });
-        config.setPoolName("query-" + definition.code());
+        config.setPoolName("query-" + definition.databaseId());
         config.setMaximumPoolSize(4);
         config.setMinimumIdle(0);
         config.setConnectionTimeout(5000);
@@ -194,8 +194,8 @@ public class SecondaryDatabases {
         return connection;
     }
 
-    public synchronized void invalidate(String code) {
-        var pool = pools.remove(code);
+    public synchronized void invalidate(long databaseId) {
+        var pool = pools.remove(databaseId);
         if (pool != null) pool.source().close();
     }
 

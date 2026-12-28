@@ -39,7 +39,7 @@ class DatabaseManagementTests {
     private ResultSet row;
     private ResultSet driverRow;
     private static final String DEFINITION = """
-            {"title":"Reports","configCode":"reports","url":"jdbc:postgresql://localhost/reports",
+            {"title":"Reports","url":"jdbc:postgresql://localhost/reports",
              "username":"reader","password":"private secret","jdbcDriverId":4}
             """;
 
@@ -50,7 +50,6 @@ class DatabaseManagementTests {
         driverRow = mock(ResultSet.class);
         when(row.getLong("id")).thenReturn(7L);
         when(row.getString("title")).thenReturn("Reports");
-        when(row.getString("config_code")).thenReturn("reports");
         when(row.getString("url")).thenReturn("jdbc:postgresql://localhost/reports");
         when(row.getString("username")).thenReturn("reader");
         when(row.getString("password")).thenReturn("existing secret");
@@ -118,17 +117,17 @@ class DatabaseManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.password").doesNotExist());
-        verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq("Reports"), eq("reports"),
+        verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq("Reports"),
                 eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq("private secret"), eq(4L));
         verifyNoInteractions(databases);
     }
 
     @Test
     void listDoesNotReadOrReturnPassword() throws Exception {
-        when(jdbc.query(startsWith("select id, title, config_code"), any(RowMapper.class)))
+        when(jdbc.query(startsWith("select id, title, url"), any(RowMapper.class)))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         mvc.perform(get("/api/admin/databases").with(user("root").roles("ADMIN")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].configCode").value("reports"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Reports"))
                 .andExpect(jsonPath("$[0].jdbcDriverId").value(4))
                 .andExpect(jsonPath("$[0].password").doesNotExist());
         verify(row, never()).getString("password");
@@ -144,7 +143,7 @@ class DatabaseManagementTests {
         }
         verify(databases, times(1)).prepare(any());
         verify(databases, times(1)).checkConnection(any());
-        verify(databases, times(2)).invalidate("reports");
+        verify(databases, times(2)).invalidate(7L);
         verify(jdbc, never()).update(contains("\"query\""), any(Object[].class));
         verify(jdbc, never()).update(contains("query_access"), any(Object[].class));
     }
@@ -157,7 +156,7 @@ class DatabaseManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.jdbcDriverId").isNotEmpty());
         verify(jdbc, never()).update(anyString(), any(Object[].class));
-        verify(databases, never()).invalidate(anyString());
+        verify(databases, never()).invalidate(anyLong());
     }
 
     @Test
@@ -170,7 +169,7 @@ class DatabaseManagementTests {
                         "Unable to connect using the saved database details. Check the URL, credentials, and network access. "
                         + "Database error: Access denied for user 'user1'@'192.168.56.1'"));
         verify(jdbc, never()).update("update \"database\" set enabled = ? where id = ?", true, 7L);
-        verify(databases, never()).invalidate(anyString());
+        verify(databases, never()).invalidate(anyLong());
     }
 
     @Test
@@ -215,18 +214,18 @@ class DatabaseManagementTests {
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
         try {
             controller.status(() -> "root", 7, new DatabaseManagementController.Status(false));
-            verify(databases, never()).invalidate(anyString());
+            verify(databases, never()).invalidate(anyLong());
             for (var callback : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations())
                 callback.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
-            verify(databases, never()).invalidate(anyString());
+            verify(databases, never()).invalidate(anyLong());
         } finally { org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization(); }
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
         try {
             controller.status(() -> "root", 7, new DatabaseManagementController.Status(false));
-            verify(databases, never()).invalidate(anyString());
+            verify(databases, never()).invalidate(anyLong());
             for (var callback : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations())
                 callback.afterCommit();
-            verify(databases).invalidate("reports");
+            verify(databases).invalidate(7L);
         } finally { org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization(); }
     }
 }
@@ -240,14 +239,14 @@ class SecondaryDatabasesTests {
 
     @BeforeEach
     void setup() throws Exception {
-        when(row.getString("config_code")).thenReturn("reports");
+        when(row.getLong("id")).thenReturn(7L);
         when(row.getString("url")).thenReturn("jdbc:postgresql://localhost/reports");
         when(row.getString("username")).thenReturn("reader");
         when(row.getString("password")).thenReturn("secret");
         when(row.getString("driver_location")).thenReturn("postgresql-42.7.15.jar");
         when(row.getString("driver_class")).thenReturn("org.postgresql.Driver");
         when(row.getBoolean("enabled")).thenReturn(true);
-        when(jdbc.query(contains("where d.config_code = ? and d.enabled and j.enabled"), any(RowMapper.class), eq("reports")))
+        when(jdbc.query(contains("where d.id = ? and d.enabled and j.enabled"), any(RowMapper.class), eq(7L)))
                 .thenAnswer(invocation -> row.getBoolean("enabled")
                         ? List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)) : List.of());
         when(drivers.resolve(anyString(), anyString(), anyString())).thenReturn(driver);
@@ -257,15 +256,15 @@ class SecondaryDatabasesTests {
     void cachedDataSourcesCannotBypassDisablingAndCanBeReenabled() throws Exception {
         var databases = new SecondaryDatabases(jdbc, drivers, new AppProperties(10, 30, "demo", ""));
         try {
-            var stale = databases.get("reports");
-            databases.get("reports");
+            var stale = databases.get(7L);
+            databases.get(7L);
             verify(drivers, times(1)).resolve(anyString(), anyString(), anyString());
             when(row.getBoolean("enabled")).thenReturn(false);
             assertThrows(ResponseStatusException.class, stale::getConnection);
-            assertThrows(ResponseStatusException.class, () -> databases.get("reports"));
+            assertThrows(ResponseStatusException.class, () -> databases.get(7L));
             verifyNoInteractions(driver);
             when(row.getBoolean("enabled")).thenReturn(true);
-            assertNotNull(databases.get("reports"));
+            assertNotNull(databases.get(7L));
             verify(drivers, times(2)).resolve(anyString(), anyString(), anyString());
         } finally { databases.close(); }
     }
@@ -276,10 +275,10 @@ class SecondaryDatabasesTests {
         var executions = mock(QueryExecutionLog.class);
         var service = new QueryService(mock(CatalogRepository.class), new ParameterValidator(), databases,
                 new AppProperties(10, 30, "demo", ""), executions);
-        var query = new SavedQuery(1, 7, "Reports", "reports", "Report", "", "select 1",
+        var query = new SavedQuery(1, 7, "Reports", "Report", "", "select 1",
                 new Actions(true, true, true, true), true, "0 0 8 * * ?", 10, "reports@example.com", "Daily", List.of());
         try {
-            databases.get("reports"); // Populate the cache before disabling.
+            databases.get(7L); // Populate the cache before disabling.
             when(row.getBoolean("enabled")).thenReturn(false);
             for (var action : Action.values()) assertThrows(ResponseStatusException.class,
                     () -> service.execute(query, action, Map.of()));
@@ -291,16 +290,16 @@ class SecondaryDatabasesTests {
 
     @Test
     void discoveryLoadsActiveDriversOnlyAndRefreshesChangedDefinitions() throws Exception {
-        when(jdbc.queryForList(contains("where d.enabled and j.enabled"), eq(String.class))).thenReturn(List.of("reports"));
+        when(jdbc.queryForList(contains("where d.enabled and j.enabled"), eq(Long.class))).thenReturn(List.of(7L));
         var databases = new SecondaryDatabases(jdbc, drivers, new AppProperties(10, 30, "demo", ""));
         try {
             databases.discover();
             verify(drivers).resolve("postgresql-42.7.15.jar", "org.postgresql.Driver", "jdbc:postgresql://localhost/reports");
             when(row.getString("driver_location")).thenReturn("other/changed.jar");
-            databases.get("reports");
+            databases.get(7L);
             verify(drivers).resolve("other/changed.jar", "org.postgresql.Driver", "jdbc:postgresql://localhost/reports");
             when(row.getString("driver_class")).thenReturn("example.AnotherDriver");
-            databases.get("reports");
+            databases.get(7L);
             verify(drivers).resolve("other/changed.jar", "example.AnotherDriver", "jdbc:postgresql://localhost/reports");
         } finally { databases.close(); }
     }
@@ -315,7 +314,7 @@ class SecondaryDatabasesTests {
         when(driver.connect(anyString(), any(java.util.Properties.class))).thenReturn(connection);
         var databases = new SecondaryDatabases(jdbc, drivers, new AppProperties(10, 30, "demo", ""));
         try {
-            try (var report = databases.get("reports").getConnection()) { assertNotNull(report); }
+            try (var report = databases.get(7L).getConnection()) { assertNotNull(report); }
             verify(driver, atLeastOnce()).connect(eq("jdbc:postgresql://localhost/reports"), argThat(settings ->
                     settings.getProperty("user").equals("reader") && settings.getProperty("password").equals("secret")
                     && settings.getProperty("connectTimeout").equals("5") && settings.getProperty("socketTimeout").equals("35")));
@@ -328,7 +327,7 @@ class SecondaryDatabasesTests {
         var connection = mock(java.sql.Connection.class);
         when(driver.connect(anyString(), any(java.util.Properties.class))).thenReturn(connection);
         var databases = new SecondaryDatabases(jdbc, drivers, new AppProperties(10, 30, "demo", ""));
-        databases.checkConnection(new SecondaryDatabases.Definition("reports", "jdbc:postgresql://localhost/reports",
+        databases.checkConnection(new SecondaryDatabases.Definition(7L, "jdbc:postgresql://localhost/reports",
                 "reader", "secret", "postgresql-42.7.15.jar", "org.postgresql.Driver"));
         verify(driver).connect(eq("jdbc:postgresql://localhost/reports"), argThat(settings ->
                 settings.getProperty("user").equals("reader") && settings.getProperty("password").equals("secret")
@@ -343,7 +342,7 @@ class SecondaryDatabasesTests {
         when(driver.connect(anyString(), any(java.util.Properties.class))).thenThrow(wrapped);
         var databases = new SecondaryDatabases(jdbc, drivers, new AppProperties(10, 30, "demo", ""));
         var failure = assertThrows(SecondaryDatabases.ConnectionFailure.class, () -> databases.checkConnection(
-                new SecondaryDatabases.Definition("reports", "jdbc:postgresql://localhost/reports",
+                new SecondaryDatabases.Definition(7L, "jdbc:postgresql://localhost/reports",
                         "reader", "secret", "postgresql-42.7.15.jar", "org.postgresql.Driver")));
         assertEquals("Access denied for user 'reader'@'192.168.56.1'; password=[redacted]", failure.databaseMessage());
     }

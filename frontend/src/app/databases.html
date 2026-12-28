@@ -1,5 +1,5 @@
 <section class="admin-panel" aria-labelledby="databases-title">
-  <h1 id="databases-title">Manage databases</h1>
+  <h1 id="databases-title">Manage Databases</h1>
   <p class="muted">Only administrators can manage database connections. Disabling a database blocks all its interactive and scheduled queries without removing queries or assignments.</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
@@ -14,7 +14,7 @@
 
   <label for="manage-database">Create or edit a database</label>
   <select #databaseSelect id="manage-database" [value]="selected()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectDatabase(+databaseSelect.value)">
-    <option value="">New database</option>
+    <option value="">--- New database ---</option>
     @for (database of databases(); track database.id) {
       <option [value]="database.id">{{ database.title }} · {{ database.enabled ? 'Enabled' : 'Disabled' }}</option>
     }
@@ -26,6 +26,7 @@
       <button type="button" (click)="setEnabled(!database.enabled)" [disabled]="busy()" aria-describedby="database-status database-status-hint">
         {{ database.enabled ? 'Disable database' : 'Enable database' }}
       </button>
+      <button type="button" (click)="cloneDatabase()" [disabled]="busy()">Clone as new database</button>
       @if (enabling()) { <span id="database-enabling-status" role="status">Enabling database…</span> }
     </div>
     <p id="database-status-hint" class="field-hint">Status changes save immediately using the saved connection details, not unsaved edits. Save connection changes before enabling. Already-running work may finish; no new query connections are allowed while disabled.</p>
@@ -36,9 +37,7 @@
       <legend>{{ selected() ? 'Edit connection' : 'New database (disabled on creation)' }}</legend>
       <div class="admin-fields">
         <div><label for="database-title">Title *</label><input id="database-title" formControlName="title" required maxlength="100"></div>
-        <div><label for="database-code">Database code *</label><input id="database-code" formControlName="configCode" [readOnly]="!!selected()" required maxlength="100" autocomplete="off" aria-describedby="database-code-hint"></div>
       </div>
-      <p class="field-hint" id="database-code-hint">Unique lowercase letters, digits and hyphens, starting with a letter. The code cannot be changed after creation.</p>
       <label for="database-url">JDBC URL *</label>
       <input id="database-url" formControlName="url" required maxlength="4000" autocomplete="off" placeholder="jdbc:postgresql://host:5432/database">
       <p class="field-hint">Use a read-only database account. Keep passwords in the password field, not in the URL.</p>
@@ -49,7 +48,7 @@
       @if (selected()) { <label class="checkbox-label"><input type="checkbox" formControlName="clearPassword">Clear the saved password (passwordless connection)</label> }
       <label for="database-driver">JDBC driver *</label>
       <select id="database-driver" formControlName="jdbcDriverId" required aria-describedby="database-driver-hint">
-        <option [ngValue]="null">Select an enabled JDBC driver</option>
+        <option [ngValue]="null">--- Select an enabled JDBC driver ---</option>
         @if (form.controls.jdbcDriverId.value && !jdbcDrivers().some(driver => driver.id === form.controls.jdbcDriverId.value)) {
           <option [ngValue]="form.controls.jdbcDriverId.value" disabled>Saved driver #{{ form.controls.jdbcDriverId.value }} (unavailable)</option>
         }

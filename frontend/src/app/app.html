@@ -31,7 +31,7 @@
       <nav class="admin-navigation" aria-label="Application sections">
         <button type="button" [class.primary]="screen() === 'library'" [attr.aria-current]="screen() === 'library' ? 'page' : null" (click)="navigate('library')" [disabled]="busy()">Query Library</button>
         <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">User access</button>
-        <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Manage queries</button>
+        <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
         @if (user()?.admin) {
           <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
           <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>

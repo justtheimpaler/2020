@@ -30,7 +30,7 @@ class QueryScheduleTests {
     private static QuerySchedule.Field lastDay() { return new QuerySchedule.Field(LAST_DAY, null, null, null, null); }
     private static QuerySchedule daily() { return new QuerySchedule(ALL, values(8), values(0), ALL, ALL); }
     private static SavedQuery query(QuerySchedule schedule) {
-        return new SavedQuery(101, 1, "Accounting", "accounting", "Balances", "", "select 1",
+        return new SavedQuery(101, 1, "Accounting", "Balances", "", "select 1",
                 new Actions(true, false, false, true), true, null, 100, "reports@example.com", "Daily", List.of(), schedule);
     }
 

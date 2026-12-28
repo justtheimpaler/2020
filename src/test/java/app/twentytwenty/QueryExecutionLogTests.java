@@ -43,7 +43,7 @@ class QueryExecutionLogTests {
     private QueryService service;
 
     private SavedQuery query(long id) {
-        return new SavedQuery(id, 1, "Accounting", "accounting", "Audit report", "", "select 1",
+        return new SavedQuery(id, 1, "Accounting", "Audit report", "", "select 1",
                 new Actions(true, true, true, true), true, "0 0 8 * * ?", 100,
                 "reports@example.com", "Daily", List.of());
     }
@@ -59,7 +59,7 @@ class QueryExecutionLogTests {
         service = new QueryService(mock(CatalogRepository.class), new ParameterValidator(), databases,
                 new AppProperties(10, 30, "demo", ""), executions);
 
-        when(databases.get("accounting")).thenReturn(secondary);
+        when(databases.get(1L)).thenReturn(secondary);
         when(secondary.getConnection()).thenReturn(reportConnection);
         var metadata = mock(java.sql.DatabaseMetaData.class);
         when(reportConnection.getMetaData()).thenReturn(metadata);
@@ -95,7 +95,7 @@ class QueryExecutionLogTests {
         order.verify(jdbc).queryForObject(contains("database_id, action, user_id"), eq(Long.class), eq(101L),
                 eq("Audit report"), eq(1L), eq(action.name()), eq(17L), eq("INTERACTIVE"));
         order.verify(catalogConnection).commit();
-        order.verify(databases).get("accounting");
+        order.verify(databases).get(1L);
         order.verify(reportConnection).commit();
         order.verify(jdbc).update(contains("status = 'IN_PROGRESS'"), eq("SUCCESSFUL"), isNull(), eq(71L));
         order.verify(catalogConnection).commit();
@@ -135,7 +135,7 @@ class QueryExecutionLogTests {
     void scheduledFailureIsRecordedWithoutChangingTheOriginalException() {
         SecurityContextHolder.clearContext();
         var failure = new IllegalStateException("private connection details");
-        when(databases.get("accounting")).thenThrow(failure);
+        when(databases.get(1L)).thenThrow(failure);
         assertSame(failure, assertThrows(IllegalStateException.class, () -> service.executeScheduled(query(101))));
         verify(jdbc).update(anyString(), eq("FAILED"), eq(failure.getClass().getName()), eq(71L));
     }
@@ -171,7 +171,7 @@ class QueryExecutionLogTests {
     void interruptedExecutionRetainsTheCommittedStartWithoutAFinalOutcome() throws Exception {
         // Simulate execution leaving the normal completion/error path, as with abrupt termination.
         var interrupted = new AssertionError("execution did not return");
-        when(databases.get("accounting")).thenThrow(interrupted);
+        when(databases.get(1L)).thenThrow(interrupted);
         assertSame(interrupted, assertThrows(AssertionError.class,
                 () -> service.execute(query(101), Action.PREVIEW, Map.of())));
         verify(catalogConnection).commit();
@@ -191,7 +191,7 @@ class QueryExecutionLogTests {
     @Test
     void completionLogOutageDoesNotMaskTheOriginalQueryFailure() throws Exception {
         var failure = new IllegalStateException("original failure");
-        when(databases.get("accounting")).thenThrow(failure);
+        when(databases.get(1L)).thenThrow(failure);
         doThrow(new DataAccessResourceFailureException("catalog unavailable"))
                 .when(jdbc).update(anyString(), any(Object[].class));
         assertSame(failure, assertThrows(IllegalStateException.class,

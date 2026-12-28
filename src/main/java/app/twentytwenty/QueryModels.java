@@ -98,7 +98,7 @@ public final class QueryModels {
     }
     public record DatabaseGroup(long id, String title, List<QueryCard> queries,
                                 String foregroundColor, String backgroundColor, String accentColor) {}
-    public record SavedQuery(long id, long databaseId, String databaseTitle, String configCode,
+    public record SavedQuery(long id, long databaseId, String databaseTitle,
                              String title, String description, String sql, Actions actions,
                               boolean scheduled, String cronSchedule, int previewLimit, String emailTo, String emailSubject,
                              List<Parameter> parameters, QuerySchedule schedule, AttachmentType attachmentType,
@@ -107,33 +107,33 @@ public final class QueryModels {
             actions = Actions.forSchedule(scheduled);
             attachmentType = attachmentType == null ? AttachmentType.XLSX : attachmentType;
         }
-        public SavedQuery(long id, long databaseId, String databaseTitle, String configCode,
+        public SavedQuery(long id, long databaseId, String databaseTitle,
                           String title, String description, String sql, Actions actions, boolean scheduled,
                           String cronSchedule, int previewLimit, String emailTo, String emailSubject,
                           List<Parameter> parameters, QuerySchedule schedule, AttachmentType attachmentType,
                           String emailCc, String emailBody) {
-            this(id, databaseId, databaseTitle, configCode, title, description, sql, actions, scheduled,
+            this(id, databaseId, databaseTitle, title, description, sql, actions, scheduled,
                     cronSchedule, previewLimit, emailTo, emailSubject, parameters, schedule, attachmentType,
                     emailCc, emailBody, null);
         }
-        public SavedQuery(long id, long databaseId, String databaseTitle, String configCode,
+        public SavedQuery(long id, long databaseId, String databaseTitle,
                           String title, String description, String sql, Actions actions, boolean scheduled,
                           String cronSchedule, int previewLimit, String emailTo, String emailSubject,
                           List<Parameter> parameters, QuerySchedule schedule, AttachmentType attachmentType) {
-            this(id, databaseId, databaseTitle, configCode, title, description, sql, actions, scheduled,
+            this(id, databaseId, databaseTitle, title, description, sql, actions, scheduled,
                     cronSchedule, previewLimit, emailTo, emailSubject, parameters, schedule, attachmentType, null, null);
         }
-        public SavedQuery(long id, long databaseId, String databaseTitle, String configCode,
+        public SavedQuery(long id, long databaseId, String databaseTitle,
                           String title, String description, String sql, Actions actions, boolean scheduled,
                           String cronSchedule, int previewLimit, String emailTo, String emailSubject,
                           List<Parameter> parameters, QuerySchedule schedule) {
-            this(id, databaseId, databaseTitle, configCode, title, description, sql, actions, scheduled,
+            this(id, databaseId, databaseTitle, title, description, sql, actions, scheduled,
                     cronSchedule, previewLimit, emailTo, emailSubject, parameters, schedule, AttachmentType.XLSX);
         }
-        public SavedQuery(long id, long databaseId, String databaseTitle, String configCode,
+        public SavedQuery(long id, long databaseId, String databaseTitle,
                           String title, String description, String sql, Actions actions, boolean scheduled,
                           String cronSchedule, int previewLimit, String emailTo, String emailSubject, List<Parameter> parameters) {
-            this(id, databaseId, databaseTitle, configCode, title, description, sql, actions, scheduled,
+            this(id, databaseId, databaseTitle, title, description, sql, actions, scheduled,
                     cronSchedule, previewLimit, emailTo, emailSubject, parameters, null, AttachmentType.XLSX);
         }
         public QueryCard card() {

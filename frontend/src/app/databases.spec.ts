@@ -8,7 +8,7 @@ describe('Database management', () => {
   let fixture: ComponentFixture<Databases>;
   let page: Databases;
   let http: HttpTestingController;
-  const database: ManagedDatabase = { id: 7, title: 'Reports', configCode: 'reports',
+  const database: ManagedDatabase = { id: 7, title: 'Reports',
     url: 'jdbc:postgresql://localhost/reports', username: 'reader', jdbcDriverId: 4, enabled: false };
   const drivers = [
     { id: 4, databaseEngine: 'PostgreSQL', driverLocation: 'postgresql-42.7.15.jar', driverClass: 'org.postgresql.Driver', enabled: true },
@@ -36,15 +36,18 @@ describe('Database management', () => {
     expect(select.options).toHaveLength(3);
     expect(select.options[1].textContent).toContain('PostgreSQL');
     expect(select.options[1].textContent).toContain('org.postgresql.Driver');
+    expect(select.options[0].textContent?.trim()).toBe('--- Select an enabled JDBC driver ---');
+    expect((fixture.nativeElement.querySelector('#manage-database') as HTMLSelectElement).options[0].textContent?.trim())
+      .toBe('--- New database ---');
     expect(page.form.controls.jdbcDriverId.value).toBeNull();
   });
 
   it('saves a selected driver ID when creating and editing a database', async () => {
-    page.form.patchValue({ title: database.title, configCode: database.configCode, url: database.url,
+    page.form.patchValue({ title: database.title, url: database.url,
       username: database.username, jdbcDriverId: 5 });
     const creating = page.save();
     const createRequest = http.expectOne('/api/admin/databases');
-    expect(createRequest.request.body).toEqual({ title: 'Reports', configCode: 'reports',
+    expect(createRequest.request.body).toEqual({ title: 'Reports',
       url: database.url, username: 'reader', password: '', jdbcDriverId: 5 });
     createRequest.flush({ ...database, jdbcDriverId: 5 });
     await creating;
@@ -58,8 +61,30 @@ describe('Database management', () => {
     await updating;
   });
 
+  it('clones a database as a new record without copying the saved password', async () => {
+    page.selectDatabase(7);
+    page.cloneDatabase();
+    expect(page.selected()).toBeNull();
+    expect(page.form.getRawValue()).toEqual({ title: 'Reports (copy)', url: database.url,
+      username: database.username, password: '', clearPassword: false, jdbcDriverId: database.jdbcDriverId });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#database-title').value).toBe('Reports (copy)');
+    expect(fixture.nativeElement.querySelector('button[type="submit"]').textContent).toContain('Add database');
+    const saving = page.save();
+    const request = http.expectOne('/api/admin/databases');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body.password).toBe('');
+    expect(request.request.body).not.toHaveProperty('configCode');
+    request.flush({ ...database, id: 8, title: 'Reports (copy)' });
+    await saving;
+  });
+
   it('enables and disables databases using their saved details', async () => {
     page.selectDatabase(7);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#databases-title').textContent).toBe('Manage Databases');
+    expect(Array.from(fixture.nativeElement.querySelectorAll('.database-status-actions button') as NodeListOf<HTMLButtonElement>)
+      .map(button => button.textContent?.trim())).toEqual(['Enable database', 'Clone as new database']);
     for (const enabled of [true, false]) {
       const updating = page.setEnabled(enabled);
       const request = http.expectOne('/api/admin/databases/7/enabled');

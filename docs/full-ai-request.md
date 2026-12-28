@@ -180,11 +180,15 @@ Edit the build.sql and clean.sql at src/main/database/main and rename the table 
 
 Change all references to the table app_user for "user", query_database for "database", and saved_query for "query"; all three enclosed in double quotes.
 
-Define JDBC Drivers as a separate page
-
 The database table was separated into two tables in the build.sql and clean.sql scripts, and in the running database: the jdbc_driver table that stores the driver properties, and the database table that references it. Please add a new page to define JDBC Drivers, only accessible by the admin users. Change the database page to select JDBC drivers as a dropdown; only allow enable JDBC drivers.
 
-Remove the database config_code column.
+Remove the database config_code column. In the databases and JDBC drivers pages add a clone button. The initial values for dropdowns such as "Select a user", "New query", "New user", "New database", and "New JDBC driver" should be enclosed in "---".
+
+Rename the button "Manage queries" as "Queries"; the main title of the page should be "Define Queries". Change the title of the page from "Manage databases" to "Manage Databases". Change the title of the page from "Manage JDBC drivers" to "Manage JDBC Drivers". In the Queries page add some margin between the buttons "Reload Query" and "Clone as new query". In the  Databases page move the "Clone as new database" button so becomes the second in the line. In the  JDBC Drivers page move the "Clone as new JDBC Driver" button so it becomes the second in the line.
+
+In the JDBC Drivers page add some margin between the buttons "Disable JDBC Driver" and "Clone as new JDBC Driver". Add a a field hint that says "Generic name of the database type, such as PostgreSQL, Oracle, DB2, MySQL, etc.". In the admin pages change the color of the main border to the the default color (the initial one).
+
+Use dark mode for the furthermost background of the "JDBC Drivers" page.
 
 Define teams and roles:
 
@@ -193,7 +197,6 @@ Define teams and roles:
 
 User and roles should always have a begin date and and end date. The end date can be extended as needed. The begin date can only be updated if in the future.
 
-The initial values for dropdowns such as "Select a user", "New query", "New user", and "New database" should be enclosed in "---".
 
 
 

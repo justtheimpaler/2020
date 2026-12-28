@@ -5,7 +5,7 @@ import { firstValueFrom, forkJoin } from 'rxjs';
 import type { ManagedJdbcDriver } from './jdbc-drivers';
 
 export interface ManagedDatabase {
-  id: number; title: string; configCode: string; url: string; username: string;
+  id: number; title: string; url: string; username: string;
   jdbcDriverId: number; enabled: boolean;
 }
 
@@ -25,7 +25,6 @@ export class Databases implements OnInit {
   readonly validationErrors = signal<[string, string][]>([]);
   readonly form = new FormGroup({
     title: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] }),
-    configCode: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^[a-z][a-z0-9-]{0,99}$/)] }),
     url: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^jdbc:.+/), Validators.maxLength(4000)] }),
     username: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(200)] }),
     password: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(4096)] }),
@@ -62,11 +61,21 @@ export class Databases implements OnInit {
     this.resetForm(database);
   }
 
+  cloneDatabase(): void {
+    const database = this.selected();
+    if (!database || this.busy()) return;
+    this.clearMessages();
+    this.selected.set(null);
+    this.form.reset({ title: `${database.title.slice(0, 94)} (copy)`, url: database.url,
+      username: database.username, password: '', clearPassword: false, jdbcDriverId: database.jdbcDriverId });
+    this.message.set('Connection details copied. Enter a password if needed, then add the new database.');
+  }
+
   async save(): Promise<void> {
     if (this.busy() || !this.loaded()) return;
     this.clearMessages();
     this.form.markAllAsTouched();
-    if (this.form.invalid) { this.error.set('Enter a title, unique database code, JDBC URL, username, and select an enabled JDBC driver.'); return; }
+    if (this.form.invalid) { this.error.set('Enter a title, JDBC URL, username, and select an enabled JDBC driver.'); return; }
     const editing = this.selected();
     const { clearPassword, ...fields } = this.form.getRawValue();
     const body = { ...fields, password: clearPassword ? '' : (fields.password || (editing ? null : '')) };
@@ -106,7 +115,7 @@ export class Databases implements OnInit {
   }
 
   private resetForm(database: ManagedDatabase | null): void {
-    this.form.reset({ title: database?.title ?? '', configCode: database?.configCode ?? '',
+    this.form.reset({ title: database?.title ?? '',
       url: database?.url ?? '', username: database?.username ?? '', password: '', clearPassword: false,
       jdbcDriverId: database?.jdbcDriverId ?? null });
   }

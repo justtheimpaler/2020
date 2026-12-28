@@ -51,9 +51,9 @@ public class AdminQueryPreviewController {
         boolean admin = access.requireManagement(principal);
         AdminController.validatePreview(definition);
         access.requireDatabase(principal, admin, definition.databaseId());
-        var codes = jdbc.queryForList("select config_code from \"database\" where id = ? and enabled",
+        var titles = jdbc.queryForList("select title from \"database\" where id = ? and enabled",
                 String.class, definition.databaseId());
-        if (codes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an enabled database");
+        if (titles.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an enabled database");
         var parameters = new ArrayList<Parameter>();
         var definitions = definition.parameters() == null ? List.<AdminController.NewParameter>of() : definition.parameters();
         for (var parameter : definitions) {
@@ -65,7 +65,7 @@ public class AdminQueryPreviewController {
                     parameter.required(), parameter.pattern() == null || parameter.pattern().isBlank() ? null : parameter.pattern(),
                     parameter.maxLength(), minimum, maximum, parameter.optionValues()));
         }
-        return new SavedQuery(0, definition.databaseId(), "", codes.getFirst(), definition.title(), definition.description(),
+        return new SavedQuery(0, definition.databaseId(), titles.getFirst(), definition.title(), definition.description(),
                 definition.sql(), definition.actions(), definition.scheduled(), null,
                 definition.previewLimit() == null ? 1000 : definition.previewLimit(), null, null, List.copyOf(parameters));
     }

@@ -37,7 +37,7 @@ class QuerySchedulerTests {
     }
 
     private SavedQuery query(String cron, boolean scheduled, boolean email, String recipient, List<Parameter> parameters) {
-        return new SavedQuery(101, 1, "Accounting", "accounting", "Balances", "Balances", "select 42 as balance",
+        return new SavedQuery(101, 1, "Accounting", "Balances", "Balances", "select 42 as balance",
                 new Actions(true, true, true, email), scheduled, cron, 100, recipient, "Daily", parameters);
     }
 

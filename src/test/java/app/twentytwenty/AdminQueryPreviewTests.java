@@ -43,7 +43,7 @@ class AdminQueryPreviewTests {
     @BeforeEach
     void setup() {
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("root"))).thenReturn(true);
-        when(jdbc.queryForList(contains("select config_code"), eq(String.class), eq(2L))).thenReturn(List.of("sales"));
+        when(jdbc.queryForList(contains("select title"), eq(String.class), eq(2L))).thenReturn(List.of("Sales"));
         when(queries.execute(any(), eq(Action.PREVIEW), any())).thenReturn(RESULT);
     }
 
@@ -115,7 +115,8 @@ class AdminQueryPreviewTests {
         verify(queries).execute(captured.capture(), eq(Action.PREVIEW), eq(Map.of("vip", "false")));
         var draft = captured.getValue();
         assertEquals(0, draft.id());
-        assertEquals("sales", draft.configCode());
+        assertEquals(2L, draft.databaseId());
+        assertEquals("Sales", draft.databaseTitle());
         assertEquals("select :vip", draft.sql());
         assertEquals(12, draft.previewLimit());
         assertEquals(ParameterType.BOOLEAN, draft.parameters().getFirst().type());
@@ -178,7 +179,7 @@ class AdminQueryPreviewTests {
                     .contentType(MediaType.APPLICATION_JSON).content(endpoint.endsWith("validate") ? DEFINITION : request(DEFINITION)))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Database is not assigned to this maintainer"));
         }
-        when(jdbc.queryForList(contains("select config_code"), eq(String.class), eq(2L))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("select title"), eq(String.class), eq(2L))).thenReturn(List.of());
         mvc.perform(post("/api/admin/queries/preview").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(request(DEFINITION)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("Select an enabled database"));

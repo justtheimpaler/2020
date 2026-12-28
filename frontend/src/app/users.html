@@ -1,5 +1,5 @@
 <section class="admin-panel" aria-labelledby="users-title">
-  <h1 id="users-title">Manage users</h1>
+  <h1 id="users-title">Manage Users</h1>
   <p class="muted">Administrators manage accounts and assign databases to maintainers. Maintainers can manage queries and query access only in their assigned databases; they cannot manage accounts.</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
@@ -14,7 +14,7 @@
 
   <label for="manage-user">Create or edit a user</label>
   <select #userSelect id="manage-user" [value]="selected()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectUser(+userSelect.value)">
-    <option value="">New user</option>
+    <option value="">--- New user ---</option>
     @for (user of users(); track user.id) {
       <option [value]="user.id">{{ user.username }} · {{ user.role }} · {{ user.enabled ? 'Enabled' : 'Disabled' }}</option>
     }

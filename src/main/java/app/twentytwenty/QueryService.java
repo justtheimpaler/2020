@@ -83,7 +83,7 @@ public class QueryService {
         log.info("Executing query {}: {} with parameters {}", query.id(), query.sql(), parameterDetails);
         int limit = action == Action.PREVIEW ? Math.min(query.previewLimit(), properties.maxRows())
                 : properties.maxRows();
-        var source = databases.get(query.configCode());
+        var source = databases.get(query.databaseId());
         var manager = new DataSourceTransactionManager(source) {
             @Override
             protected void prepareTransactionalConnection(Connection connection, TransactionDefinition definition) throws SQLException {

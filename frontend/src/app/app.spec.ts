@@ -110,6 +110,8 @@ describe('20/20', () => {
     app.user.set({ username: 'admin', admin: true });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(6);
+    expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
+      .some(button => button.textContent?.trim() === 'Queries')).toBe(true);
     await app.navigate('access');
     fixture.detectChanges();
     http.expectOne('/api/admin/catalog').flush({ users: [], databases: [], queries: [] });
@@ -118,7 +120,7 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelector('#access-title').textContent).toBe('User query access');
     await app.navigate('create');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe('Create query');
+    expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe('Define Queries');
   });
 
   it('resets administrator navigation and catalog state when a session expires', () => {
@@ -199,7 +201,7 @@ describe('20/20', () => {
     http.expectOne('/api/admin/users/settings').flush({ ssoEnabled: true });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#users-title').textContent).toBe('Manage users');
+    expect(fixture.nativeElement.querySelector('#users-title').textContent).toBe('Manage Users');
   });
 
   it('renders boolean parameters as checkboxes and submits required false and true values', async () => {

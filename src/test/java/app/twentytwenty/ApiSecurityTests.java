@@ -216,7 +216,7 @@ class ApiSecurityTests {
 
     @Test
     void emailActionConfirmsQueueSubmissionNotDelivery() throws Exception {
-        var query = new SavedQuery(101, 1, "Accounting", "accounting", "Accounts", "Balances", "select 1",
+        var query = new SavedQuery(101, 1, "Accounting", "Accounts", "Balances", "select 1",
                 new Actions(true, true, true, true), true, "0 0 8 * * ?", 100, "reports@example.com", "Daily", List.of());
         var result = new Result(List.of("amount"), List.of(List.of(12)), true);
         when(queries.authorize("alice", 101, Action.EMAIL)).thenReturn(query);
@@ -233,7 +233,7 @@ class ApiSecurityTests {
 
     @Test
     void emailQueueFailureDoesNotReturnSuccessOrLeakConnectionDetails() throws Exception {
-        var query = new SavedQuery(101, 1, "Accounting", "accounting", "Accounts", "Balances", "select 1",
+        var query = new SavedQuery(101, 1, "Accounting", "Accounts", "Balances", "select 1",
                 new Actions(true, true, true, true), true, "0 0 8 * * ?", 100, "reports@example.com", "Daily", List.of());
         var result = new Result(List.of(), List.of(), false);
         when(queries.authorize("alice", 101, Action.EMAIL)).thenReturn(query);
@@ -248,7 +248,7 @@ class ApiSecurityTests {
 
     @Test
     void nonScheduledQueriesNeverQueueAMessage() throws Exception {
-        var query = new SavedQuery(101, 1, "Accounting", "accounting", "Test", "", "select 1",
+        var query = new SavedQuery(101, 1, "Accounting", "Test", "", "select 1",
                 new Actions(true, true, true, true), false, null, 100, "reports@example.com", null, List.of());
         when(catalog.authorized("alice", 101)).thenReturn(query);
         var authorization = new QueryService(catalog, new ParameterValidator(), null, properties, mock(QueryExecutionLog.class));
@@ -262,7 +262,7 @@ class ApiSecurityTests {
 
     @Test
     void validationErrorsReturnFieldMessages() throws Exception {
-        var query = new SavedQuery(101, 1, "Accounting", "accounting", "Test", "Test", "select :amount",
+        var query = new SavedQuery(101, 1, "Accounting", "Test", "Test", "select :amount",
                 new Actions(true, true, true, false), false, null, 100, null, null, List.of());
         when(queries.authorize("alice", 101, Action.PREVIEW)).thenReturn(query);
         when(queries.execute(eq(query), eq(Action.PREVIEW), anyMap())).thenThrow(

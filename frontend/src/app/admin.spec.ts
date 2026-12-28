@@ -460,7 +460,7 @@ describe('Administration', () => {
 
   it('loads existing SQL and parameter definitions into the editing form and resets for new queries', async () => {
     await editQuery();
-    expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe('Edit query');
+    expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe('Define Queries');
     expect(admin.form.controls.sql.value).toBe('select :vip');
     expect(admin.parameters.at(0).controls.type.value).toBe('BOOLEAN');
     expect(fixture.nativeElement.querySelector('[formGroupName="actions"]')).toBeNull();
@@ -473,6 +473,8 @@ describe('Administration', () => {
 
   it('clones a saved query into a new draft and creates it separately', async () => {
     await editQuery();
+    expect((fixture.nativeElement.querySelector('#edit-query') as HTMLSelectElement).options[0].textContent?.trim())
+      .toBe('--- New query ---');
     admin.form.patchValue({ description: 'Cloned description', scheduled: true, emailTo: 'reports@example.com',
       emailCc: 'audit@example.com', emailBody: 'Source delivery settings' });
     fixture.detectChanges();
@@ -1067,6 +1069,8 @@ describe('Administration', () => {
     expect(checkbox.checked).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Sales totals');
     expect(fixture.nativeElement.querySelector('#access-user').value).toBe('7');
+    expect((fixture.nativeElement.querySelector('#access-user') as HTMLSelectElement).options[0].textContent?.trim())
+      .toBe('--- Select a user ---');
   });
 
   it('assigns and removes only the changed query and reports successful changes', async () => {

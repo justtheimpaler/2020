@@ -46,7 +46,7 @@ class ApplicationTests {
     }
 
     private SavedQuery query(String sql, Actions actions, List<Parameter> parameters) {
-        return new SavedQuery(101, 1, "Accounting", "accounting", "Test", "Test", sql,
+        return new SavedQuery(101, 1, "Accounting", "Test", "Test", sql,
                 actions, false, null, 1, "reports@example.com", "Test", parameters);
     }
 
@@ -112,7 +112,7 @@ class ApplicationTests {
         var databases = mock(SecondaryDatabases.class);
         var service = new QueryService(catalog, validator, databases,
                 new AppProperties(10, 30, "demo", ""), executions);
-        var scheduled = new SavedQuery(101, 1, "Accounting", "accounting", "Balances", "Balances", "select 1",
+        var scheduled = new SavedQuery(101, 1, "Accounting", "Balances", "Balances", "select 1",
                 new Actions(false, false, false, false), true, "0 0 8 * * ?", 100, "reports@example.com", "Daily", List.of());
         when(catalog.authorized("alice", 101)).thenReturn(scheduled);
 
@@ -130,7 +130,7 @@ class ApplicationTests {
         for (boolean scheduled : List.of(false, true)) {
             var expected = new Actions(true, true, true, scheduled);
             for (Actions legacy : Arrays.asList(null, new Actions(false, false, false, !scheduled))) {
-                var saved = new SavedQuery(101, 1, "Accounting", "accounting", "Test", "", "select 1",
+                var saved = new SavedQuery(101, 1, "Accounting", "Test", "", "select 1",
                         legacy, scheduled, null, 100, "reports@example.com", null, List.of());
                 var card = new QueryCard(101, "Test", "", legacy, scheduled, null, List.of());
                 assertEquals(expected, saved.actions());
@@ -180,7 +180,7 @@ class ApplicationTests {
         when(resultSet.next()).thenReturn(true, true, false);
         when(resultSet.getObject(1)).thenReturn(payload);
         var databases = mock(SecondaryDatabases.class);
-        when(databases.get("accounting")).thenReturn(source);
+        when(databases.get(1L)).thenReturn(source);
         var service = new QueryService(mock(CatalogRepository.class), validator, databases,
                 new AppProperties(10, 30, "demo", ""), executions);
         var result = service.execute(query("select :name as value, null as optional", new Actions(true, true, true, true),

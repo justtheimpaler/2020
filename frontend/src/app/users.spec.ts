@@ -51,6 +51,8 @@ describe('User management', () => {
 
   it('leaves new SSO-enabled user passwords entirely to the server', async () => {
     await loadSettings(true, true);
+    expect((fixture.nativeElement.querySelector('#manage-user') as HTMLSelectElement).options[0].textContent?.trim())
+      .toBe('--- New user ---');
     expect(fixture.nativeElement.querySelector('#managed-password')).toBeNull();
     expect(fixture.nativeElement.querySelector('label[for="managed-password"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('#managed-password-hint')).toBeNull();

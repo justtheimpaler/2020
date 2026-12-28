@@ -25,7 +25,6 @@ class CatalogRepositoryTests {
         when(row.getLong("id")).thenReturn(id);
         when(row.getLong("database_id")).thenReturn(1L);
         when(row.getString("database_title")).thenReturn("Accounting");
-        when(row.getString("config_code")).thenReturn("accounting");
         when(row.getString("title")).thenReturn("Query " + id);
         when(row.getString("query_color")).thenReturn(id == 101 ? "#b91c1c" : "#15803d");
         when(row.getString("description")).thenReturn("Description");

@@ -61,6 +61,16 @@ export class JdbcDrivers implements OnInit {
       driverClass: driver?.driverClass ?? '' });
   }
 
+  cloneDriver(): void {
+    const driver = this.selected();
+    if (!driver || this.busy()) return;
+    this.clearMessages();
+    this.selected.set(null);
+    this.form.reset({ databaseEngine: driver.databaseEngine, driverLocation: driver.driverLocation,
+      driverClass: driver.driverClass });
+    this.message.set('Driver properties copied. Save to create a new disabled JDBC driver.');
+  }
+
   async save(): Promise<void> {
     if (this.busy() || !this.loaded()) return;
     this.clearMessages();
