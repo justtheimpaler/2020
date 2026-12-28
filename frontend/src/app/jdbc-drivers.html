@@ -42,6 +42,7 @@
         }
         @for (location of locations(); track location) { <option [value]="location">{{ location }}</option> }
       </select>
+      <p class="field-hint">Driver JARs must be trusted and installed by the operator under the backend lib folder. Paths are relative to lib.</p>
       @if (loaded() && !locations().length) {
         <p class="notice error" role="status">No JDBC driver JARs found. Install a trusted JAR under lib, then refresh.</p>
       }
@@ -50,7 +51,7 @@
       }
       <label for="jdbc-driver-class">JDBC driver class *</label>
       <input id="jdbc-driver-class" formControlName="driverClass" required maxlength="300" autocomplete="off" placeholder="org.postgresql.Driver">
-      <p class="field-hint">Driver JARs must be trusted and installed by the operator under the backend lib folder. Paths are relative to lib. The configured class must implement java.sql.Driver.</p>
+      <p class="field-hint">The configured class must implement java.sql.Driver.</p>
       <button type="submit" class="primary" [disabled]="form.controls.driverLocation.invalid">{{ selected() ? 'Save JDBC driver' : 'Add JDBC driver' }}</button>
     </fieldset>
   </form>
