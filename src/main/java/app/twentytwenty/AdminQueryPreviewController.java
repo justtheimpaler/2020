@@ -51,7 +51,7 @@ public class AdminQueryPreviewController {
         boolean admin = access.requireManagement(principal);
         AdminController.validatePreview(definition);
         access.requireDatabase(principal, admin, definition.databaseId());
-        var codes = jdbc.queryForList("select config_code from query_database where id = ? and enabled",
+        var codes = jdbc.queryForList("select config_code from \"database\" where id = ? and enabled",
                 String.class, definition.databaseId());
         if (codes.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an enabled database");
         var parameters = new ArrayList<Parameter>();

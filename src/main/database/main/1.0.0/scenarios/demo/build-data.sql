@@ -1,8 +1,6 @@
-set search_path to twenty_twenty;
-
 insert into property (name, value) values ('APP_BADGE','FULLY FUNCTIONAL DEMO');
 
-insert into app_user (id,username,password_hash,                                  enabled,admin, maintainer,security_version) values
+insert into "user" (id,username,password_hash,                                  enabled,admin, maintainer,security_version) values
   (1,'admin',      '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   true,  false,     0),
   (2,'no-queries', '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0),
   (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, true,      0),
@@ -12,25 +10,28 @@ insert into app_user (id,username,password_hash,                                
   (7,'mbak',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, true,      0),
   (8,'bak',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0);
 
-select setval(pg_get_serial_sequence('app_user', 'id'),
-              greatest((select max(id) from app_user),
-                       (select last_value from app_user_id_seq)),
-              (select is_called from app_user_id_seq) or exists(select 1 from app_user));
+select setval(pg_get_serial_sequence('user', 'id'),
+              greatest((select max(id) from "user"),
+                       (select last_value from "user_id_seq")),
+              (select is_called from "user_id_seq") or exists(select 1 from "user"));
               
 insert into user_status_history(user_id, enabled, source)
-select u.id, u.enabled, 'MIGRATION' from app_user u;
+select u.id, u.enabled, 'MIGRATION' from "user" u;
 
-insert into query_database(id, title, config_code, foregroung_color, background_color, accent_color, enabled) values
-  (1, 'Accounting', 'accounting', '#30343b','#fff8f0','#f6b26b', false),
-  (2, 'Sales', 'sales', '#172033','#f7f3ea','#168c83', false),
-  (3, 'Research & Development', 'rd', '#30343b','#fff8f0','#86b2fb', false),
-  (4, 'Bakery', 'bakery', '#30343b','#cff8f0','#f90409', false);
+insert into jdbc_driver (id, database_engine, driver_location, driver_class, enabled) values
+  (1, 'PostgreSQL', 'postgresql-42.7.15.jar', 'org.postgresql.Driver', true);
+
+insert into "database" (id, title, config_code, foregroung_color, background_color, accent_color, jdbc_driver_id, enabled) values
+  (1, 'Accounting', 'accounting', '#30343b','#fff8f0','#f6b26b', 1, false),
+  (2, 'Sales', 'sales', '#172033','#f7f3ea','#168c83', 1, false),
+  (3, 'Research & Development', 'rd', '#30343b','#fff8f0','#86b2fb', 1, false),
+  (4, 'Bakery', 'bakery', '#30343b','#cff8f0','#f90409', 1, false);
   
 insert into maintainer_database (user_id, database_id) values
   (3, 1), (4, 2),
   (7, 3), (7, 4);
 
-insert into saved_query(id, database_id, title, description, sql_text,
+insert into "query"(id, database_id, title, description, sql_text,
                        scheduled, email_to, email_subject) values
   (101, 1, 'Account balances', 'Current balances for all accounts.',
    'select id, name, balance from account order by id',
@@ -52,12 +53,12 @@ insert into query_parameter(query_id, query_scheduled, position, name, label, ty
   (102, false, 2, 'account_name', 'Account name', 'STRING', false, '^[A-Za-z0-9_-]+$', 20, null, null),
   (202, false, 1, 'from_date', 'Purchased on or after', 'DATE', true, '^\d{4}-\d{2}-\d{2}$', 10, null, null);
 
-select setval(pg_get_serial_sequence('query_database', 'id'), (select max(id) from query_database));
-select setval(pg_get_serial_sequence('saved_query', 'id'), (select max(id) from saved_query));
+select setval(pg_get_serial_sequence('"database"', 'id'), (select max(id) from "database"));
+select setval(pg_get_serial_sequence('"query"', 'id'), (select max(id) from "query"));
 -- Users are provisioned with BCrypt hashes. BOOTSTRAP_PASSWORD optionally creates
 -- a development user and grants only these four sample queries on first creation.
 
-insert into saved_query(id, database_id, title, description, sql_text,
+insert into "query"(id, database_id, title, description, sql_text,
                         scheduled) values
   (103, 1, 'Transaction totals by account', 'Credit and debit totals, including accounts without transactions.',
    'select a.id, a.name, coalesce(sum(case when t.type = ''CREDIT'' then t.amount else 0 end), 0) as credits,
@@ -93,9 +94,9 @@ insert into query_parameter(query_id, query_scheduled, position, name, label, ty
   (205, false, 2, 'to_date', 'Purchased through', 'DATE', true, '^\d{4}-\d{2}-\d{2}$', 10, null, null, null)
 on conflict (query_id, name) do nothing;
 
-select setval(pg_get_serial_sequence('saved_query', 'id'),
-              greatest((select max(id) from saved_query),
-                       (select last_value from saved_query_id_seq)));
+select setval(pg_get_serial_sequence('query', 'id'),
+              greatest((select max(id) from "query"),
+                       (select last_value from "query_id_seq")));
                        
 
 do $$
@@ -284,11 +285,11 @@ begin
        '[{"name":"from_date","label":"Completed from (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"to_date","label":"Completed through (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10}]'::jsonb)
     ) as definitions(config_code, title, description, sql_text, parameters)
   loop
-    insert into saved_query (database_id, title, description, sql_text, scheduled, preview_limit)
+    insert into "query" (database_id, title, description, sql_text, scheduled, preview_limit)
     select d.id, report.title, report.description, report.sql_text, false, 1000
-    from query_database d
+    from "database" d
     where d.config_code = report.config_code
-      and not exists (select 1 from saved_query q where q.database_id = d.id and q.title = report.title)
+      and not exists (select 1 from "query" q where q.database_id = d.id and q.title = report.title)
     returning id into report_id;
 
     -- Only newly inserted reports receive parameters. Reruns must not reset admin edits.
@@ -304,7 +305,7 @@ begin
 end;
 $$;
   
-update saved_query
+update "query"
 set schedule_options = '{
       "dayOfMonth": {"mode": "ALL"},
       "hour": {"mode": "VALUES", "values": [8]},
@@ -317,14 +318,14 @@ where scheduled
   and schedule_options is null
   and (cron_schedule is null or cron_schedule ~ '^[[:space:]]*$');
 
-update saved_query
+update "query"
 set schedule_options = '{"hour": {"to": null, "from": null, "mode": "VALUES", "every": null, "values": [18, 22], "lastDay": false}, "month": {"to": null, "from": null, "mode": "VALUES", "every": null, "values": [3, 6, 9, 12], "lastDay": false}, "minute": {"to": null, "from": null, "mode": "VALUES", "every": null, "values": [0], "lastDay": false}, "weekday": {"to": null, "from": null, "mode": "ALL", "every": null, "values": [], "lastDay": false}, "dayOfMonth": {"to": null, "from": null, "mode": "VALUES", "every": null, "values": [], "lastDay": true}}'::jsonb,
     cron_schedule = '0 0 18,22 L 3,6,9,12 ?'
 where scheduled
   and id in (103, 203);
   
-update query_database set enabled = false
-where enabled and (trim(url) = '' or trim(username) = '' or trim(driver_location) = '');
+update "database" set enabled = false
+where enabled and (trim(url) = '' or trim(username) = '');
 
 insert into query_access(user_id, query_id) values
   (1, 101),
@@ -371,47 +372,43 @@ insert into query_access(user_id, query_id) values
   (8, 206),
   (8, 207);
 
-update query_database 
+update "database"
 set enabled = true,
     url = 'jdbc:postgresql://192.168.56.200:5418/accounting',
-    driver_location = 'postgresql-42.7.15.jar',
-    driver_class = 'org.postgresql.Driver',
+    jdbc_driver_id = 1,
     username = 'user2',
     password = 'pass2'
 where id = 1;
 
-update query_database 
+update "database"
 set enabled = true,
     url = 'jdbc:postgresql://192.168.56.200:5418/sales',
-    driver_location = 'postgresql-42.7.15.jar',
-    driver_class = 'org.postgresql.Driver',
+    jdbc_driver_id = 1,
     username = 'user3',
     password = 'pass3'
 where id = 2;
 
-update query_database 
+update "database"
 set enabled = true,
     url = 'jdbc:postgresql://192.168.56.200:5418/rd',
-    driver_location = 'postgresql-42.7.15.jar',
-    driver_class = 'org.postgresql.Driver',
+    jdbc_driver_id = 1,
     username = 'user4',
     password = 'pass4'
 where id = 3;
 
-update query_database 
+update "database"
 set enabled = true,
     url = 'jdbc:postgresql://192.168.56.200:5418/baking',
-    driver_location = 'postgresql-42.7.15.jar',
-    driver_class = 'org.postgresql.Driver',
+    jdbc_driver_id = 1,
     username = 'user5',
     password = 'pass5'
 where id = 4;
     
 with palette as (
     select array_agg(id order by id) as ids
-    from twenty_twenty.color
+    from color
 )
-update twenty_twenty.saved_query as q
+update "query" as q
 set color_id = p.ids[
     1 + (
         (hashtextextended(q.id::text, 42) & 9223372036854775807)
@@ -421,7 +418,7 @@ set color_id = p.ids[
 from palette as p
 where cardinality(p.ids) > 0;
    
-update twenty_twenty.saved_query
+update "query"
 set email_to = 'anne.smith@company.com',
     email_subject = 'Automated Report',
     email_body = 'This is an automated report.'

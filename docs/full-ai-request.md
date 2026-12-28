@@ -4,6 +4,8 @@ This is a record of the entire list of request used to develop the app. It was u
 
 ---
 
+## Day 1
+
 Please create a project with title "20/20" using an Angular 21 frontend and a Spring Boot 4 with Java 25 backend, that has a primary PostgreSQL database (at jdbc:postgresql://192.168.56.200:5418/data with username user1 and password pass1) that stores queries, and also a variable number of secondary databases where those queries will be run. The two initial secondary databases are at jdbc:postgresql://192.168.56.200:5418/accounting with username user2 and pass2 and at jdbc:postgresql://192.168.56.200:5418/sales with username user3 and password pass3. Consider that more database can be added in the future.
 
 Once a user is logged in, the list of queries he has access to shows up. They are separated in groups per database, and in three columns within each group. Each query includes the buttons to preview, produce a CSV, produce an XLSX, or to send an email, that could be present or absent according to the query configuration. Use FastExcel to generate XLSX.
@@ -109,6 +111,8 @@ Add a "Preview" button to run the query in the edit screen for saved and unsaved
 
 Please create a bash script that will build the whole application (frontend and backend) into a single spring boot jar deployable. Just focus in the Bash script creation.
 
+## Day 2
+
 In the Query Library page add a clock icon to the email schedule for queries that are scheduled.
 
 Add a new column called query_color in the saved_query table and add an icon that precedes each query with a query icon of that color. Set different colors for each query. When creating a query offer a color that hasn't been used in that database but allow the maintainer to change it from a palette of 40 colors.
@@ -169,6 +173,45 @@ Please display the query preview as an overlay.
 In the preview add a button to copy the data, including headers, to the clipboard with tabular format. Use the typical copy icon instead of the button with the "Copy Data" text. For the copy icon, remove the button border and just keetp the icon. Apart from copying the data in TSV format to the clipboard, please also copy it in HTML format.
 
 Add two new types of parameters: STRING_SELECT_MANY and NUMERIC_SELECT_MANY. They will allow the user to select one or more values from a list of values using a checkbox for each value. The list of values is specified as a comma-separated list of values when defining the parameter.
+
+## Day 3
+
+Edit the build.sql and clean.sql at src/main/database/main and rename the table app_user as user, query_database as database, and saved_query as query. Also change the script to consider the tables are in the public schema.
+
+Change all references to the table app_user for "user", query_database for "database", and saved_query for "query"; all three enclosed in double quotes.
+
+Define JDBC Drivers as a separate page
+
+The database table was separated into two tables in the build.sql and clean.sql scripts, and in the running database: the jdbc_driver table that stores the driver properties, and the database table that references it. Please add a new page to define JDBC Drivers, only accessible by the admin users. Change the database page to select JDBC drivers as a dropdown; only allow enable JDBC drivers.
+
+Remove the database config_code column.
+
+Define teams and roles:
+
+  - The end-user role will be assigned to a user for a team.
+  - The maintainer role will be assigned to a user for a team.
+
+User and roles should always have a begin date and and end date. The end date can be extended as needed. The begin date can only be updated if in the future.
+
+The initial values for dropdowns such as "Select a user", "New query", "New user", and "New database" should be enclosed in "---".
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

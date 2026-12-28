@@ -12,7 +12,7 @@ final class AdministrationAccess {
 
     boolean isAdmin(Principal principal) {
         return principal != null && Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from app_user where username = ? and enabled and admin)
+                select exists(select 1 from "user" where username = ? and enabled and admin)
                 """, Boolean.class, principal.getName()));
     }
 
@@ -24,7 +24,7 @@ final class AdministrationAccess {
     boolean requireManagement(Principal principal) {
         if (isAdmin(principal)) return true;
         if (principal == null || !Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from app_user where username = ? and enabled and maintainer)
+                select exists(select 1 from "user" where username = ? and enabled and maintainer)
                 """, Boolean.class, principal.getName())))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator or maintainer access required");
         return false;
@@ -32,7 +32,7 @@ final class AdministrationAccess {
 
     void requireDatabase(Principal principal, boolean admin, long databaseId) {
         if (!admin && !Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from maintainer_database m join app_user u on u.id = m.user_id
+                select exists(select 1 from maintainer_database m join "user" u on u.id = m.user_id
                 where u.username = ? and u.enabled and u.maintainer and m.database_id = ?)
                 """, Boolean.class, principal.getName(), databaseId)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Database is not assigned to this maintainer");
@@ -40,8 +40,8 @@ final class AdministrationAccess {
 
     void requireQuery(Principal principal, boolean admin, long queryId) {
         if (!admin && !Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from saved_query q join maintainer_database m on m.database_id = q.database_id
-                join app_user u on u.id = m.user_id
+                select exists(select 1 from "query" q join maintainer_database m on m.database_id = q.database_id
+                join "user" u on u.id = m.user_id
                 where u.username = ? and u.enabled and u.maintainer and q.id = ?)
                 """, Boolean.class, principal.getName(), queryId)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Query is outside this maintainer's assigned databases");

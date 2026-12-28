@@ -49,7 +49,7 @@ public class SecurityConfiguration {
     @Bean
     UserDetailsService users(JdbcTemplate jdbc) {
         return username -> {
-            var users = jdbc.query("select id, username, password_hash, enabled, admin, maintainer, security_version from app_user where username = ?",
+            var users = jdbc.query("select id, username, password_hash, enabled, admin, maintainer, security_version from \"user\" where username = ?",
                     (rs, row) -> new AccountUser(User.withUsername(rs.getString("username"))
                             .password(rs.getString("password_hash"))
                             .roles(rs.getBoolean("admin") ? new String[]{"USER", "MAINTAINER", "ADMIN"}
@@ -88,7 +88,7 @@ public class SecurityConfiguration {
                         var authentication = SecurityContextHolder.getContext().getAuthentication();
                         if (authentication != null && authentication.getPrincipal() instanceof AccountUser account
                                 && !Boolean.TRUE.equals(jdbc.queryForObject("""
-                                select exists(select 1 from app_user where id = ? and username = ?
+                                select exists(select 1 from "user" where id = ? and username = ?
                                   and enabled and security_version = ?)
                                 """, Boolean.class, account.id, account.getUsername(), account.securityVersion))) {
                             SecurityContextHolder.clearContext();

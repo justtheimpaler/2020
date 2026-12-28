@@ -86,20 +86,20 @@ public class AdminController {
     @GetMapping("/catalog")
     public Catalog catalog(Principal principal) {
         boolean admin = access.requireManagement(principal);
-        return new Catalog(jdbc.query("select id, username, enabled, admin, maintainer from app_user order by username",
+        return new Catalog(jdbc.query("select id, username, enabled, admin, maintainer from \"user\" order by username",
                 (rs, row) -> new ManagedUser(rs.getLong("id"), rs.getString("username"),
                         rs.getBoolean("enabled"), rs.getBoolean("admin"), rs.getBoolean("maintainer"))),
                 jdbc.query("""
-                        select id, title, enabled from query_database d where ? or exists (
-                          select 1 from maintainer_database m join app_user u on u.id = m.user_id
+                        select id, title, enabled from "database" d where ? or exists (
+                          select 1 from maintainer_database m join "user" u on u.id = m.user_id
                           where m.database_id = d.id and u.username = ? and u.enabled and u.maintainer)
                         order by title
                         """, (rs, row) -> new ManagedDatabase(rs.getLong("id"), rs.getString("title"), rs.getBoolean("enabled")),
                         admin, principal.getName()),
                 jdbc.query("""
                         select q.id, q.database_id, d.title as database_title, q.title, q.enabled and d.enabled as enabled, q.color_id
-                        from saved_query q join query_database d on d.id = q.database_id
-                        where ? or exists (select 1 from maintainer_database m join app_user u on u.id = m.user_id
+                        from "query" q join "database" d on d.id = q.database_id
+                        where ? or exists (select 1 from maintainer_database m join "user" u on u.id = m.user_id
                           where m.database_id = q.database_id and u.username = ? and u.enabled and u.maintainer)
                         order by d.title, q.title
                         """, (rs, row) -> new ManagedQuery(rs.getLong("id"), rs.getLong("database_id"),
@@ -114,9 +114,9 @@ public class AdminController {
         requireUser(userId);
         if (admin) return jdbc.queryForList("select query_id from query_access where user_id = ? order by query_id", Long.class, userId);
         return jdbc.queryForList("""
-                select a.query_id from query_access a join saved_query q on q.id = a.query_id
+                select a.query_id from query_access a join "query" q on q.id = a.query_id
                 where a.user_id = ? and exists (
-                  select 1 from maintainer_database m join app_user u on u.id = m.user_id
+                  select 1 from maintainer_database m join "user" u on u.id = m.user_id
                   where m.database_id = q.database_id and u.username = ? and u.enabled and u.maintainer)
                 order by a.query_id
                 """, Long.class, userId, principal.getName());
@@ -149,20 +149,20 @@ public class AdminController {
     }
 
     private void requireUser(long id) {
-        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from app_user where id = ?)", Boolean.class, id)))
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from \"user\" where id = ?)", Boolean.class, id)))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
     }
 
     private void requireQuery(long id) {
-        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from saved_query where id = ?)", Boolean.class, id)))
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from \"query\" where id = ?)", Boolean.class, id)))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Query not found");
     }
 
     private boolean lockQuery(long id) {
-        // All assignment/status/edit operations serialize on the same saved_query row.
+        // All assignment/status/edit operations serialize on the same "query" row.
         var states = jdbc.queryForList("""
-                select q.enabled and d.enabled as enabled from saved_query q
-                join query_database d on d.id = q.database_id where q.id = ? for update of q, d
+                select q.enabled and d.enabled as enabled from "query" q
+                join "database" d on d.id = q.database_id where q.id = ? for update of q, d
                 """, Boolean.class, id);
         if (states.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Query not found");
         return Boolean.TRUE.equals(states.getFirst());
@@ -175,7 +175,7 @@ public class AdminController {
         access.requireQuery(principal, admin, queryId);
         var matches = jdbc.query("""
                 select q.*, (select count(*) from query_access a where a.query_id = q.id) as assigned_users
-                from saved_query q where q.id = ?
+                from "query" q where q.id = ?
                 """, (rs, row) -> new QueryDetails(rs.getLong("id"), rs.getBoolean("enabled"), rs.getLong("assigned_users"),
                 new NewQuery(rs.getLong("database_id"), rs.getString("title"), rs.getString("description"), rs.getString("sql_text"),
                         Actions.forSchedule(rs.getBoolean("scheduled")),
@@ -211,7 +211,7 @@ public class AdminController {
         // The entire replacement rolls back if any update or parameter insert fails.
         jdbc.update("delete from query_parameter where query_id = ?", queryId);
         jdbc.update("""
-                update saved_query set database_id = ?, title = ?, description = ?, sql_text = ?,
+                update "query" set database_id = ?, title = ?, description = ?, sql_text = ?,
                   scheduled = ?, cron_schedule = ?, preview_limit = ?,
                   email_to = ?, email_subject = ?, schedule_options = cast(? as jsonb), attachment_type = ?,
                   email_cc = ?, email_body = ?, color_id = coalesce(?, color_id) where id = ?
@@ -234,12 +234,12 @@ public class AdminController {
         if (!status.enabled() && Boolean.TRUE.equals(jdbc.queryForObject(
                 "select exists(select 1 from query_access where query_id = ?)", Boolean.class, queryId)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Query is in use. Remove all user assignments before disabling it");
-        jdbc.update("update saved_query set enabled = ? where id = ?", status.enabled(), queryId);
+        jdbc.update("update \"query\" set enabled = ? where id = ?", status.enabled(), queryId);
     }
 
     private void requireEnabledDatabase(long databaseId) {
         if (!Boolean.TRUE.equals(jdbc.queryForObject(
-                "select exists(select 1 from query_database where id = ? and enabled)", Boolean.class, databaseId)))
+                "select exists(select 1 from \"database\" where id = ? and enabled)", Boolean.class, databaseId)))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an enabled database");
     }
 
@@ -255,7 +255,7 @@ public class AdminController {
         if (colorId == null) {
             var suggestions = jdbc.queryForList("""
                     select c.id from color c
-                    left join saved_query q on q.color_id = c.id and q.database_id = ?
+                    left join "query" q on q.color_id = c.id and q.database_id = ?
                     group by c.id order by count(q.id), c.id limit 1
                     """, Long.class, query.databaseId());
             if (suggestions.isEmpty()) throw new ParameterValidator.InvalidParameters(
@@ -263,7 +263,7 @@ public class AdminController {
             colorId = suggestions.getFirst();
         }
         Long id = jdbc.queryForObject("""
-                insert into saved_query(database_id, title, description, sql_text,
+                insert into "query"(database_id, title, description, sql_text,
                   scheduled, cron_schedule, preview_limit, email_to, email_subject, schedule_options, attachment_type, email_cc, email_body, color_id)
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?) returning id
                 """, Long.class, query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(),

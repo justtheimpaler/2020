@@ -85,9 +85,9 @@ The **process working directory must be `/opt/twenty-twenty`** in this layout. S
 
 | Connection | Stored/configured in | Required behavior |
 | --- | --- | --- |
-| Primary catalog | `PRIMARY_DB_*` settings | Writable metadata, accounts, grants, and execution history in `twenty_twenty` schema |
+| Primary catalog | `PRIMARY_DB_*` settings | Writable metadata, accounts, grants, and execution history in the `public` schema |
 | Email queue | `EMAIL_DB_*` settings | Inserts into `public.email` and `public.attachment` in the email database |
-| Each report database | `twenty_twenty.query_database`, through **Databases** | Read-only reporting using an external JDBC driver |
+| Each report database | `public."database"`, through **Databases** | Read-only reporting using an external JDBC driver |
 
 These database logins are **not application login accounts**. Provision the databases and roles with normal DBA tooling; the supplied scripts do not create databases or roles. Physical database names are site-specific. Use a separate owner/migration role for DDL and runtime roles without ownership, superuser, or unnecessary write privileges.
 
@@ -103,7 +103,7 @@ The current primary catalog target is **1.20.0**. There is **no main/1.1.0 migra
 
 **Important supplied-script warning:** `main/1.17.0/build.sql` includes unconditional updates to registrations with **IDs 1–4**, setting them enabled and replacing their URLs/usernames/passwords with development values at `192.168.56.200:5418`. This is not just a driver-location migration and must not be assumed to preserve site connection settings. Protect/export existing settings before applying it, review the script with the DBA, and restore the correct site settings before enabling service. Do not point production traffic at these development targets. Rerunning the script can overwrite administrator changes again.
 
-For a **new catalog only**, with no existing `twenty_twenty` catalog tables, set `CATALOG_OWNER_URL` to the owner's libpq URL and run:
+For a **new catalog only**, with no existing catalog tables in `public`, set `CATALOG_OWNER_URL` to the owner's libpq URL and run:
 
 ```bash
 for version in 1.0.0 1.2.0 1.3.0 1.4.0 1.5.0 1.6.0 1.7.0 1.8.0 1.9.0 1.10.0 1.11.0 1.12.0 1.13.0 1.14.0 1.15.0 1.16.0 1.17.0 1.18.0 1.19.0 1.20.0; do
@@ -112,7 +112,7 @@ for version in 1.0.0 1.2.0 1.3.0 1.4.0 1.5.0 1.6.0 1.7.0 1.8.0 1.9.0 1.10.0 1.11
 done
 ```
 
-Each script runs in one transaction and stops on SQL errors. Record each successful version in the site's migration/change record. The fresh catalog scripts create a sample library of 21 reports; they do not create application users. They use `twenty_twenty` and leave unrelated legacy `public` catalog tables untouched; legacy data is not automatically imported.
+Each script runs in one transaction and stops on SQL errors. Record each successful version in the site's migration/change record. The fresh catalog scripts create a sample library of 21 reports; they do not create application users. They use `public`; legacy data is not automatically imported.
 
 For an **existing catalog**, run **only missing scripts**, in order, using the same `psql -X -v ON_ERROR_STOP=1 -1 -f` pattern. For example, a catalog at 1.19.0 needs 1.20.0. Do not run the fresh-install loop, rerun 1.0.0, replay historical migrations, or use `clean.sql`. If the version is unknown, reconcile migration records/schema with the DBA before proceeding. Do not guess from the application JAR version.
 
@@ -130,7 +130,7 @@ Relevant upgrade effects to review:
 After all catalog scripts, while instances remain stopped, inspect the registration list with authorized tooling. Record which databases should ultimately be enabled. For controlled first preparation, or a planned upgrade verification window, disable report registrations before starting:
 
 ```sql
-update twenty_twenty.query_database set enabled = false;
+update public."database" set enabled = false;
 ```
 
 This preserves queries, schedules, and grants while preventing report access until connections are corrected and reviewed. It deliberately changes availability; plan the maintenance window and later re-enable only the intended registrations. Use **Databases** to restore verified site details, not the development values from the script.
@@ -173,24 +173,24 @@ In the catalog database:
 
 ```sql
 grant connect on database data to twenty_twenty_app; -- replace the physical database name
-grant usage on schema twenty_twenty to twenty_twenty_app;
-grant select on twenty_twenty.app_user, twenty_twenty.query_database,
-  twenty_twenty.saved_query, twenty_twenty.query_parameter,
-  twenty_twenty.query_access, twenty_twenty.maintainer_database,
-  twenty_twenty.color, twenty_twenty.user_status_history,
-  twenty_twenty.query_execution_log to twenty_twenty_app;
-grant insert, update on twenty_twenty.app_user, twenty_twenty.query_database,
-  twenty_twenty.saved_query to twenty_twenty_app;
-grant insert, delete on twenty_twenty.query_parameter,
-  twenty_twenty.query_access, twenty_twenty.maintainer_database to twenty_twenty_app;
-grant insert on twenty_twenty.user_status_history,
-  twenty_twenty.query_execution_log to twenty_twenty_app;
+grant usage on schema public to twenty_twenty_app;
+grant select on public."user", public."database",
+  public."query", public.query_parameter,
+  public.query_access, public.maintainer_database,
+  public.color, public.user_status_history,
+  public.query_execution_log to twenty_twenty_app;
+grant insert, update on public."user", public."database",
+  public."query" to twenty_twenty_app;
+grant insert, delete on public.query_parameter,
+  public.query_access, public.maintainer_database to twenty_twenty_app;
+grant insert on public.user_status_history,
+  public.query_execution_log to twenty_twenty_app;
 grant update (status, ended_at, error_type)
-  on twenty_twenty.query_execution_log to twenty_twenty_app;
-grant usage, select on sequence twenty_twenty.app_user_id_seq,
-  twenty_twenty.query_database_id_seq, twenty_twenty.saved_query_id_seq,
-  twenty_twenty.query_parameter_id_seq, twenty_twenty.user_status_history_id_seq,
-  twenty_twenty.query_execution_log_id_seq to twenty_twenty_app;
+  on public.query_execution_log to twenty_twenty_app;
+grant usage, select on sequence public.user_id_seq,
+  public.database_id_seq, public.query_id_seq,
+  public.query_parameter_id_seq, public.user_status_history_id_seq,
+  public.query_execution_log_id_seq to twenty_twenty_app;
 ```
 
 These grants also permit metadata row locking. Audit triggers insert account history using the runtime role; verify the final triggers are present after migrations. Do **not** grant runtime UPDATE/DELETE on `user_status_history` or DELETE on `query_execution_log`. Keep retention, palette administration, and DDL with separate DBA roles. Review inherited/public privileges as well: omitting a GRANT does not revoke privileges the role already has.
@@ -361,7 +361,7 @@ No passwords are changed on bootstrap reruns. With bootstrap name `demo`, reruns
 For an existing catalog with no usable administrator, use a trusted database recovery procedure rather than assuming bootstrap will reset/promote an account. If an appropriate existing account and its password are known, the DBA can promote it:
 
 ```sql
-update twenty_twenty.app_user
+update public."user"
 set admin = true, maintainer = false, enabled = true
 where username = 'approved-existing-account';
 ```
@@ -413,7 +413,7 @@ There is no configured Actuator health endpoint; do not assume `/actuator/health
 
 ### Inspecting logs and queue state
 
-The DBA can inspect `twenty_twenty.query_execution_log` and, in the queue database, `public.email`/`public.attachment` using authorized tools:
+The DBA can inspect `public.query_execution_log` and, in the queue database, `public.email`/`public.attachment` using authorized tools:
 
 - Manual Preview/CSV/XLSX/Run now and draft previews are `INTERACTIVE` executions. Background firings are `SCHEDULED`, with NULL initiating `user_id`.
 - Execution records start as `IN_PROGRESS` and finish `SUCCESSFUL` or `FAILED`. A row left in progress after shutdown means no final outcome was recorded; it is not proof that a query remains active.

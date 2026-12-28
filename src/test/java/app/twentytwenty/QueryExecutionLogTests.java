@@ -53,7 +53,7 @@ class QueryExecutionLogTests {
         when(primary.getConnection()).thenReturn(catalogConnection);
         when(catalogConnection.getAutoCommit()).thenReturn(true);
         doReturn(71L).when(jdbc).queryForObject(anyString(), eq(Long.class), any(Object[].class));
-        doReturn(17L).when(jdbc).queryForObject(contains("app_user"), eq(Long.class), eq("alice"));
+        doReturn(17L).when(jdbc).queryForObject(contains("\"user\""), eq(Long.class), eq("alice"));
         doReturn(1).when(jdbc).update(anyString(), any(Object[].class));
         executions = new QueryExecutionLog(jdbc);
         service = new QueryService(mock(CatalogRepository.class), new ParameterValidator(), databases,
@@ -91,7 +91,7 @@ class QueryExecutionLogTests {
         assertEquals(List.of(List.of(42)), result.rows());
 
         var order = inOrder(jdbc, catalogConnection, databases, reportConnection);
-        order.verify(jdbc).queryForObject(contains("app_user"), eq(Long.class), eq("alice"));
+        order.verify(jdbc).queryForObject(contains("\"user\""), eq(Long.class), eq("alice"));
         order.verify(jdbc).queryForObject(contains("database_id, action, user_id"), eq(Long.class), eq(101L),
                 eq("Audit report"), eq(1L), eq(action.name()), eq(17L), eq("INTERACTIVE"));
         order.verify(catalogConnection).commit();
@@ -119,7 +119,7 @@ class QueryExecutionLogTests {
         service.executeScheduled(query(101));
         verify(jdbc).queryForObject(anyString(), eq(Long.class), eq(101L), eq("Audit report"),
                 eq(1L), eq("EMAIL"), isNull(), eq("SCHEDULED"));
-        verify(jdbc, never()).queryForObject(contains("app_user"), eq(Long.class), any(Object[].class));
+        verify(jdbc, never()).queryForObject(contains("\"user\""), eq(Long.class), any(Object[].class));
         verify(jdbc).update(anyString(), eq("SUCCESSFUL"), isNull(), eq(71L));
     }
 
@@ -128,7 +128,7 @@ class QueryExecutionLogTests {
         service.executeScheduled(query(101));
         verify(jdbc).queryForObject(anyString(), eq(Long.class), eq(101L), eq("Audit report"),
                 eq(1L), eq("EMAIL"), isNull(), eq("SCHEDULED"));
-        verify(jdbc, never()).queryForObject(contains("app_user"), eq(Long.class), any(Object[].class));
+        verify(jdbc, never()).queryForObject(contains("\"user\""), eq(Long.class), any(Object[].class));
     }
 
     @Test
@@ -211,7 +211,7 @@ class QueryExecutionLogTests {
     @Test
     void refusesInteractiveExecutionIfTheUserNoLongerExists() throws Exception {
         doThrow(new EmptyResultDataAccessException(1)).when(jdbc)
-                .queryForObject(contains("app_user"), eq(Long.class), eq("alice"));
+                .queryForObject(contains("\"user\""), eq(Long.class), eq("alice"));
         assertThrows(EmptyResultDataAccessException.class,
                 () -> service.execute(query(101), Action.PREVIEW, Map.of()));
         verify(jdbc, never()).queryForObject(contains("query_execution_log"), eq(Long.class), any(Object[].class));

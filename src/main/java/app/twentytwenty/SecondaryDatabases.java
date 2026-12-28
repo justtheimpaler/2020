@@ -52,7 +52,10 @@ public class SecondaryDatabases {
 
     @EventListener(ApplicationReadyEvent.class)
     public void discover() {
-        for (String code : jdbc.queryForList("select config_code from query_database where enabled order by id", String.class)) {
+        for (String code : jdbc.queryForList("""
+                select d.config_code from \"database\" d join jdbc_driver j on j.id = d.jdbc_driver_id
+                where d.enabled and j.enabled order by d.id
+                """, String.class)) {
             try { get(code); }
             catch (RuntimeException exception) {
                 LoggerFactory.getLogger(getClass()).warn("Could not initialize an active secondary database driver");
@@ -83,8 +86,9 @@ public class SecondaryDatabases {
 
     private Definition active(String code) {
         var matches = jdbc.query("""
-                select config_code, url, username, password, driver_location, driver_class from query_database
-                where config_code = ? and enabled
+                select d.config_code, d.url, d.username, d.password, j.driver_location, j.driver_class
+                from "database" d join jdbc_driver j on j.id = d.jdbc_driver_id
+                where d.config_code = ? and d.enabled and j.enabled
                 """, (rs, row) -> new Definition(rs.getString("config_code"), rs.getString("url"),
                 rs.getString("username"), rs.getString("password"), rs.getString("driver_location"), rs.getString("driver_class")), code);
         if (matches.isEmpty()) {

@@ -49,7 +49,7 @@ class UserManagementTests {
         ssoProperty();
         when(jdbc.queryForList(contains("for update of q, d"), eq(Boolean.class), anyLong())).thenReturn(List.of(true));
         lockUser("alice", true);
-        when(jdbc.queryForObject(startsWith("insert into app_user"), eq(Long.class), any(Object[].class))).thenReturn(7L);
+        when(jdbc.queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class))).thenReturn(7L);
         when(jdbc.queryForObject(startsWith("select id, username"), any(RowMapper.class), eq(7L)))
                 .thenReturn(new UserManagementController.Account(7, "alice", true, UserManagementController.Role.MAINTAINER, List.of(2L)));
     }
@@ -129,7 +129,7 @@ class UserManagementTests {
                     .andExpect(jsonPath("$.passwordHash").doesNotExist());
         }
         var args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc, times(definitions.size())).queryForObject(startsWith("insert into app_user"), eq(Long.class), args.capture());
+        verify(jdbc, times(definitions.size())).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
         for (Object[] values : args.getAllValues()) {
             String hash = (String) values[1];
             assertNotEquals("a", hash);
@@ -144,7 +144,7 @@ class UserManagementTests {
         mvc.perform(post("/api/admin/users").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER.replace("alice1", "short")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.username").isNotEmpty());
-        verify(jdbc, never()).queryForObject(startsWith("insert into app_user"), eq(Long.class), any(Object[].class));
+        verify(jdbc, never()).queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class));
     }
 
     @Test
@@ -157,7 +157,7 @@ class UserManagementTests {
                     .content(MAINTAINER.replace("\"password\":\"a-long-new-password\",", "")))
                     .andExpect(status().isCreated());
             var args = ArgumentCaptor.forClass(Object[].class);
-            verify(jdbc, times(++created)).queryForObject(startsWith("insert into app_user"), eq(Long.class), args.capture());
+            verify(jdbc, times(++created)).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
 
             var rs = mock(ResultSet.class);
             when(rs.getLong("id")).thenReturn(7L);
@@ -196,7 +196,7 @@ class UserManagementTests {
                     .andExpect(jsonPath("$.passwordHash").doesNotExist());
         }
         var args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc, times(3)).queryForObject(startsWith("insert into app_user"), eq(Long.class), args.capture());
+        verify(jdbc, times(3)).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
         for (Object[] values : args.getAllValues()) {
             String hash = (String) values[1];
             assertNotNull(hash);
@@ -214,7 +214,7 @@ class UserManagementTests {
         mvc.perform(post("/api/admin/users").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER)).andExpect(status().isCreated());
         var args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc).queryForObject(startsWith("insert into app_user"), eq(Long.class), args.capture());
+        verify(jdbc).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
         assertTrue(encoder.matches("a-long-new-password", (String) args.getValue()[1]));
         assertFalse(encoder.matches("a", (String) args.getValue()[1]));
     }
@@ -232,7 +232,7 @@ class UserManagementTests {
                         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.password").isNotEmpty());
             }
         }
-        verify(jdbc, never()).queryForObject(startsWith("insert into app_user"), eq(Long.class), any(Object[].class));
+        verify(jdbc, never()).queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class));
     }
 
     @Test
@@ -242,8 +242,8 @@ class UserManagementTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(MAINTAINER.replace("\"password\":\"a-long-new-password\",", "")))
                 .andExpect(status().isOk());
-        verify(jdbc, never()).update(startsWith("update app_user set password_hash"), any(Object[].class));
-        verify(jdbc).update(contains("update app_user set username"), eq("alice1"), eq(false), eq(true), eq(7L));
+        verify(jdbc, never()).update(startsWith("update \"user\" set password_hash"), any(Object[].class));
+        verify(jdbc).update(contains("update \"user\" set username"), eq("alice1"), eq(false), eq(true), eq(7L));
     }
 
     @Test
@@ -254,7 +254,7 @@ class UserManagementTests {
                 .andExpect(jsonPath("$.databaseIds[0]").value(2)).andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
         var args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc).queryForObject(startsWith("insert into app_user"), eq(Long.class), args.capture());
+        verify(jdbc).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
         assertTrue(encoder.matches("a-long-new-password", (String) args.getValue()[1]));
         assertEquals(false, args.getValue()[2]);
         assertEquals(true, args.getValue()[3]);
@@ -269,14 +269,14 @@ class UserManagementTests {
         mvc.perform(put("/api/admin/users/7").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER.replace("a-long-new-password", "")))
                 .andExpect(status().isOk());
-        verify(jdbc, never()).update(startsWith("update app_user set password_hash"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("update \"user\" set password_hash"), any(Object[].class));
         mvc.perform(put("/api/admin/users/7").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER.replace("MAINTAINER", "USER").replace("[2]", "[]")))
                 .andExpect(status().isOk());
-        verify(jdbc).update(eq("update app_user set password_hash = ? where id = ?"), anyString(), eq(7L));
+        verify(jdbc).update(eq("update \"user\" set password_hash = ? where id = ?"), anyString(), eq(7L));
         verify(jdbc, times(2)).update("delete from maintainer_database where user_id = ?", 7L);
         verify(jdbc, never()).update(startsWith("delete from query_access"), any(Object[].class));
-        verify(jdbc, never()).update(startsWith("update app_user set enabled"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("update \"user\" set enabled"), any(Object[].class));
     }
 
     @Test
@@ -299,7 +299,7 @@ class UserManagementTests {
                         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors").isNotEmpty());
             }
         }
-        verify(jdbc, never()).queryForObject(startsWith("insert into app_user"), eq(Long.class), any(Object[].class));
+        verify(jdbc, never()).queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class));
         verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
 
@@ -312,16 +312,16 @@ class UserManagementTests {
                     .contentType(MediaType.APPLICATION_JSON).content(invalid))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors").isNotEmpty());
         }
-        verify(jdbc, never()).queryForObject(startsWith("insert into app_user"), eq(Long.class), any(Object[].class));
+        verify(jdbc, never()).queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class));
         verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
 
     @Test
     void duplicateUsernamesReturnASafeConflict() throws Exception {
-        when(jdbc.queryForObject(startsWith("insert into app_user"), eq(Long.class), any(Object[].class)))
-                .thenThrow(duplicateConstraint("app_user_username_key"));
-        when(jdbc.update(contains("update app_user set username"), any(Object[].class)))
-                .thenThrow(duplicateConstraint("app_user_username_key"));
+        when(jdbc.queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class)))
+                .thenThrow(duplicateConstraint("user_username_key"));
+        when(jdbc.update(contains("update \"user\" set username"), any(Object[].class)))
+                .thenThrow(duplicateConstraint("user_username_key"));
         for (var request : List.of(post("/api/admin/users"), put("/api/admin/users/7"))) {
             mvc.perform(request.with(user("root").roles("ADMIN")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER))
@@ -332,9 +332,9 @@ class UserManagementTests {
 
     @Test
     void otherUniqueViolationsAreNotReportedAsDuplicateUsernames() throws Exception {
-        for (var conflict : List.of(duplicateConstraint("app_user_pkey"),
+        for (var conflict : List.of(duplicateConstraint("user_pkey"),
                 duplicateConstraint("user_status_history_pkey"), new DuplicateKeyException("private catalog detail"))) {
-            when(jdbc.queryForObject(startsWith("insert into app_user"), eq(Long.class), any(Object[].class)))
+            when(jdbc.queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class)))
                     .thenThrow(conflict);
             mvc.perform(post("/api/admin/users").with(user("root").roles("ADMIN")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER))
@@ -352,14 +352,14 @@ class UserManagementTests {
     void statusChangesSetTheAuditActorAndRepeatedRequestsDoNotCreateTransitions() throws Exception {
         mvc.perform(put("/api/admin/users/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}")).andExpect(status().isNoContent());
-        verify(jdbc, never()).update(startsWith("update app_user set enabled"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("update \"user\" set enabled"), any(Object[].class));
         mvc.perform(put("/api/admin/users/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}")).andExpect(status().isNoContent());
-        verify(jdbc).update("update app_user set enabled = ? where id = ?", false, 7L);
+        verify(jdbc).update("update \"user\" set enabled = ? where id = ?", false, 7L);
         lockUser("alice", false);
         mvc.perform(put("/api/admin/users/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}")).andExpect(status().isNoContent());
-        verify(jdbc).update("update app_user set enabled = ? where id = ?", true, 7L);
+        verify(jdbc).update("update \"user\" set enabled = ? where id = ?", true, 7L);
         verify(jdbc, times(3)).queryForObject("select set_config('app.changed_by', ?, true)", String.class, "root");
     }
 
@@ -392,7 +392,7 @@ class UserManagementTests {
     void maintainersCanCreateQueriesAndChangeGrantsOnlyInsideTheirScope() throws Exception {
         maintainer(true);
         when(jdbc.queryForList(contains("select c.id from color c"), eq(Long.class), eq(2L))).thenReturn(List.of(1L));
-        when(jdbc.queryForObject(startsWith("insert into saved_query"), eq(Long.class), any(Object[].class))).thenReturn(301L);
+        when(jdbc.queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class))).thenReturn(301L);
         mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isCreated());
         mvc.perform(put("/api/admin/users/7/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
@@ -411,7 +411,7 @@ class UserManagementTests {
                 .andExpect(status().isForbidden());
         mvc.perform(delete("/api/admin/users/7/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
                 .andExpect(status().isForbidden());
-        verify(jdbc, times(1)).queryForObject(startsWith("insert into saved_query"), eq(Long.class), any(Object[].class));
+        verify(jdbc, times(1)).queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class));
     }
 
     @Test
@@ -436,7 +436,7 @@ class UserManagementTests {
         mvc.perform(put("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY.replace("\"databaseId\":2", "\"databaseId\":1")))
                 .andExpect(status().isForbidden());
-        verify(jdbc, times(1)).update(startsWith("update saved_query set database_id"), any(Object[].class));
+        verify(jdbc, times(1)).update(startsWith("update \"query\" set database_id"), any(Object[].class));
         verify(jdbc, times(1)).update("delete from query_parameter where query_id = ?", 301L);
     }
 

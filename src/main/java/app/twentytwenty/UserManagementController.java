@@ -51,7 +51,7 @@ public class UserManagementController {
     public ResponseEntity<?> duplicateKey(DuplicateKeyException exception) {
         boolean duplicateUsername = exception.getMostSpecificCause() instanceof PSQLException postgres
                 && postgres.getServerErrorMessage() != null
-                && "app_user_username_key".equals(postgres.getServerErrorMessage().getConstraint());
+                && "user_username_key".equals(postgres.getServerErrorMessage().getConstraint());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", duplicateUsername
                 ? "This username is already in use"
                 : "Unable to save user because of a database conflict. Contact an administrator."));
@@ -61,7 +61,7 @@ public class UserManagementController {
     @Transactional(readOnly = true)
     public List<Account> users(Principal principal) {
         access.requireAdmin(principal);
-        return jdbc.query("select id, username, enabled, admin, maintainer from app_user order by username",
+        return jdbc.query("select id, username, enabled, admin, maintainer from \"user\" order by username",
                 (rs, row) -> new Account(rs.getLong("id"), rs.getString("username"), rs.getBoolean("enabled"),
                         rs.getBoolean("admin") ? Role.ADMIN : rs.getBoolean("maintainer") ? Role.MAINTAINER : Role.USER,
                         databases(rs.getLong("id"))));
@@ -89,7 +89,7 @@ public class UserManagementController {
         String passwordHash = encoder.encode(password);
 
         Long id = jdbc.queryForObject("""
-                insert into app_user(username, password_hash, admin, maintainer) values (?, ?, ?, ?) returning id
+                insert into "user"(username, password_hash, admin, maintainer) values (?, ?, ?, ?) returning id
                 """, Long.class, definition.username().trim(), passwordHash,
                 definition.role() == Role.ADMIN, definition.role() == Role.MAINTAINER);
         if (id == null) throw new IllegalStateException("User ID was not returned");
@@ -106,10 +106,10 @@ public class UserManagementController {
         if (target.username().equals(principal.getName()) && definition.role() != Role.ADMIN)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot remove your own administrator role");
         jdbc.update("""
-                update app_user set username = ?, admin = ?, maintainer = ? where id = ?
+                update "user" set username = ?, admin = ?, maintainer = ? where id = ?
                 """, definition.username().trim(), definition.role() == Role.ADMIN, definition.role() == Role.MAINTAINER, userId);
         if (definition.password() != null && !definition.password().isEmpty())
-            jdbc.update("update app_user set password_hash = ? where id = ?", encoder.encode(definition.password()), userId);
+            jdbc.update("update \"user\" set password_hash = ? where id = ?", encoder.encode(definition.password()), userId);
         saveDatabases(userId, definition);
         return account(userId);
     }
@@ -126,7 +126,7 @@ public class UserManagementController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot disable your own account");
         // The database trigger records real transitions only, in this same transaction.
         if (target.enabled() != status.enabled())
-            jdbc.update("update app_user set enabled = ? where id = ?", status.enabled(), userId);
+            jdbc.update("update \"user\" set enabled = ? where id = ?", status.enabled(), userId);
     }
 
     @GetMapping("/{userId}/history")
@@ -146,25 +146,25 @@ public class UserManagementController {
     private void beginChange(Principal principal) {
         access.requireAdmin(principal);
         // Serialize administrator changes and recheck after waiting for concurrent revocations.
-        jdbc.queryForList("select id from app_user where enabled and admin order by id for update", Long.class);
+        jdbc.queryForList("select id from \"user\" where enabled and admin order by id for update", Long.class);
         access.requireAdmin(principal);
         jdbc.queryForObject("select set_config('app.changed_by', ?, true)", String.class, principal.getName());
     }
 
     private LockedUser lockUser(long userId) {
-        var users = jdbc.query("select username, enabled from app_user where id = ? for update",
+        var users = jdbc.query("select username, enabled from \"user\" where id = ? for update",
                 (rs, row) -> new LockedUser(rs.getString("username"), rs.getBoolean("enabled")), userId);
         if (users.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         return users.getFirst();
     }
 
     private void requireUser(long userId) {
-        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from app_user where id = ?)", Boolean.class, userId)))
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from \"user\" where id = ?)", Boolean.class, userId)))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
     }
 
     private Account account(long userId) {
-        return jdbc.queryForObject("select id, username, enabled, admin, maintainer from app_user where id = ?",
+        return jdbc.queryForObject("select id, username, enabled, admin, maintainer from \"user\" where id = ?",
                 (rs, row) -> new Account(rs.getLong("id"), rs.getString("username"), rs.getBoolean("enabled"),
                         rs.getBoolean("admin") ? Role.ADMIN : rs.getBoolean("maintainer") ? Role.MAINTAINER : Role.USER,
                         databases(userId)), userId);
@@ -208,7 +208,7 @@ public class UserManagementController {
         else if (definition.role() != Role.MAINTAINER && !ids.isEmpty())
             errors.put("databaseIds", "Only maintainers need database assignments; administrators can manage every database");
         else for (Long id : new LinkedHashSet<>(ids)) {
-            if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from query_database where id = ?)", Boolean.class, id)))
+            if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from \"database\" where id = ?)", Boolean.class, id)))
                 errors.put("databaseIds", "One or more selected databases no longer exist");
         }
         if (new LinkedHashSet<>(ids).size() != ids.size()) errors.put("databaseIds", "Select each database only once");

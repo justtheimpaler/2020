@@ -2,10 +2,11 @@ import { Component, OnInit, inject, output, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom, forkJoin } from 'rxjs';
+import type { ManagedJdbcDriver } from './jdbc-drivers';
 
 export interface ManagedDatabase {
   id: number; title: string; configCode: string; url: string; username: string;
-  driverLocation: string; driverClass: string; enabled: boolean;
+  jdbcDriverId: number; enabled: boolean;
 }
 
 @Component({ selector: 'app-databases', imports: [ReactiveFormsModule], templateUrl: './databases.html' })
@@ -14,7 +15,7 @@ export class Databases implements OnInit {
   readonly sessionExpired = output<void>();
   readonly databasesChanged = output<void>();
   readonly databases = signal<ManagedDatabase[]>([]);
-  readonly driverLocations = signal<string[]>([]);
+  readonly jdbcDrivers = signal<ManagedJdbcDriver[]>([]);
   readonly selected = signal<ManagedDatabase | null>(null);
   readonly loaded = signal(false);
   readonly busy = signal(false);
@@ -29,12 +30,8 @@ export class Databases implements OnInit {
     username: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(200)] }),
     password: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(4096)] }),
     clearPassword: new FormControl(false, { nonNullable: true }),
-    driverClass: new FormControl('', { nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(300), Validators.pattern(/^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$/)] }),
-    driverLocation: new FormControl('', { nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(4000),
-        Validators.pattern(/^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[^/\\:?#\x00-\x1f\x7f]+(?:\/[^/\\:?#\x00-\x1f\x7f]+)*\.jar$/),
-        control => !control.value || this.driverLocations().includes(control.value) ? null : { unavailable: true }] })
+    jdbcDriverId: new FormControl<number | null>(null, { validators: [Validators.required,
+      control => control.value == null || this.jdbcDrivers().some(driver => driver.id === control.value) ? null : { unavailable: true }] })
   });
 
   ngOnInit(): void { void this.load(); }
@@ -47,11 +44,11 @@ export class Databases implements OnInit {
     try {
       const { databases, drivers } = await firstValueFrom(forkJoin({
         databases: this.http.get<ManagedDatabase[]>('/api/admin/databases'),
-        drivers: this.http.get<string[]>('/api/admin/databases/drivers')
+        drivers: this.http.get<ManagedJdbcDriver[]>('/api/admin/jdbc-drivers/enabled')
       }));
       this.databases.set(databases);
-      this.driverLocations.set(drivers);
-      this.form.controls.driverLocation.updateValueAndValidity();
+      this.jdbcDrivers.set(drivers);
+      this.form.controls.jdbcDriverId.updateValueAndValidity();
       this.loaded.set(true);
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
@@ -69,7 +66,7 @@ export class Databases implements OnInit {
     if (this.busy() || !this.loaded()) return;
     this.clearMessages();
     this.form.markAllAsTouched();
-    if (this.form.invalid) { this.error.set('Enter a title, unique database code, JDBC URL, username, and JDBC driver class, and select an available driver JAR.'); return; }
+    if (this.form.invalid) { this.error.set('Enter a title, unique database code, JDBC URL, username, and select an enabled JDBC driver.'); return; }
     const editing = this.selected();
     const { clearPassword, ...fields } = this.form.getRawValue();
     const body = { ...fields, password: clearPassword ? '' : (fields.password || (editing ? null : '')) };
@@ -111,8 +108,7 @@ export class Databases implements OnInit {
   private resetForm(database: ManagedDatabase | null): void {
     this.form.reset({ title: database?.title ?? '', configCode: database?.configCode ?? '',
       url: database?.url ?? '', username: database?.username ?? '', password: '', clearPassword: false,
-      driverLocation: database?.driverLocation ?? '',
-      driverClass: database?.driverClass ?? '' });
+      jdbcDriverId: database?.jdbcDriverId ?? null });
   }
 
   private clearMessages(): void { this.error.set(''); this.message.set(''); this.validationErrors.set([]); }

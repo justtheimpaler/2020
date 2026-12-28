@@ -45,7 +45,7 @@ class CatalogRepositoryTests {
 
     private void authorizedRow(long id, ResultSet row) {
         doAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)))
-                .when(jdbc).query(contains("from saved_query"), any(RowMapper.class), eq("alice"), eq(id));
+                .when(jdbc).query(contains("from \"query\""), any(RowMapper.class), eq("alice"), eq(id));
     }
 
     private Parameter parameterRow(long queryId) throws SQLException {

@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { Admin } from './admin';
 import { Users } from './users';
 import { Databases } from './databases';
+import { JdbcDrivers } from './jdbc-drivers';
 import { QuerySchedule, cronDescription, scheduleDescription } from './schedule';
 import { ParameterInput } from './parameter-input';
 import { ParameterType, parameterInputType, parameterValueValidator, supportsMaxLength } from './parameters';
@@ -46,7 +47,7 @@ interface User { username: string; admin?: boolean; maintainer?: boolean }
 
 @Component({
   selector: 'app-root',
-  imports: [ReactiveFormsModule, Admin, Users, Databases, ParameterInput],
+  imports: [ReactiveFormsModule, Admin, Users, Databases, JdbcDrivers, ParameterInput],
   templateUrl: './app.html'
 })
 export class App implements OnInit {
@@ -58,7 +59,7 @@ export class App implements OnInit {
   readonly appBadge = signal('');
   readonly user = signal<User | null>(null);
   readonly canManage = computed(() => !!(this.user()?.admin || this.user()?.maintainer));
-  readonly screen = signal<'library' | 'access' | 'create' | 'users' | 'databases'>('library');
+  readonly screen = signal<'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers'>('library');
   private readonly usernameInput = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
   private readonly parameterPanel = viewChild<ElementRef<HTMLElement>>('parameterPanel');
   private readonly previewPanel = viewChild<ElementRef<HTMLElement>>('previewPanel');
@@ -174,9 +175,9 @@ export class App implements OnInit {
     finally { this.busy.set(false); }
   }
 
-  async navigate(screen: 'library' | 'access' | 'create' | 'users' | 'databases'): Promise<void> {
+  async navigate(screen: 'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers'): Promise<void> {
     if (this.busy() || (screen !== 'library' && !this.canManage())
-        || ((screen === 'users' || screen === 'databases') && !this.user()?.admin)) return;
+        || ((screen === 'users' || screen === 'databases' || screen === 'jdbc-drivers') && !this.user()?.admin)) return;
     this.selected.set(null);
     this.result.set(null);
     this.clearMessages();

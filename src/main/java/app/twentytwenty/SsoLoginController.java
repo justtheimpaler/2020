@@ -58,7 +58,7 @@ public class SsoLoginController {
 
     var targets = jdbc.query("""
         select id, username, password_hash, admin, maintainer, security_version
-        from app_user where username = ? and enabled
+        from "user" where username = ? and enabled
         """, (rs, row) -> new Target(rs.getLong("id"), rs.getString("username"), rs.getString("password_hash"),
         rs.getBoolean("admin"), rs.getBoolean("maintainer"), rs.getLong("security_version")), username);
     if (targets.isEmpty())

@@ -19,12 +19,12 @@ public class CatalogRepository {
             select q.*, c.rbg as query_color, d.title as database_title, d.config_code,
                    d.foregroung_color as database_foreground_color,
                    d.background_color as database_background_color, d.accent_color as database_accent_color
-            from saved_query q join query_database d on d.id = q.database_id
+            from "query" q join "database" d on d.id = q.database_id
             join color c on c.id = q.color_id
             """;
     private static final String SELECT = BASE_SELECT + """
             join query_access a on a.query_id = q.id
-            join app_user u on u.id = a.user_id
+            join "user" u on u.id = a.user_id
             where u.username = ? and u.enabled and q.enabled and d.enabled
             """;
     private static final String SCHEDULED_SELECT = BASE_SELECT + """

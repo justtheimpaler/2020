@@ -43,10 +43,10 @@ public class QueryExecutionLog {
         // Commit before validation or opening the secondary database connection.
         Long id = transaction.execute(status -> {
             Long userId = username == null ? null : Objects.requireNonNull(jdbc.queryForObject(
-                    "select id from twenty_twenty.app_user where username = ?", Long.class, username),
+                    "select id from public.\"user\" where username = ?", Long.class, username),
                     "Authenticated user did not return an ID");
             return jdbc.queryForObject("""
-                    insert into twenty_twenty.query_execution_log
+                    insert into public.query_execution_log
                         (query_id, query_title, database_id, action, user_id, execution_type)
                     values (?, ?, ?, ?, ?, ?) returning id
                     """, Long.class, query.id() > 0 ? query.id() : null, query.title(), query.databaseId(),
@@ -67,7 +67,7 @@ public class QueryExecutionLog {
         try {
             transaction.executeWithoutResult(status -> {
                 int updated = jdbc.update("""
-                        update twenty_twenty.query_execution_log
+                        update public.query_execution_log
                         set status = ?, ended_at = greatest(clock_timestamp(), started_at), error_type = ?
                         where id = ? and status = 'IN_PROGRESS'
                         """, outcome, errorType, id);

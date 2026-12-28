@@ -98,6 +98,23 @@ public class JdbcDrivers {
         throw unavailable();
     }
 
+    public synchronized void validate(String location, String driverClass) {
+        try {
+            if (!validClass(driverClass)) throw new IllegalArgumentException("A JDBC driver class is required");
+            var path = jar(location);
+            var loader = loaders.get(path);
+            if (loader == null) {
+                loader = load(path);
+                loaders.put(path, loader);
+            }
+            var type = Class.forName(driverClass, true, loader).asSubclass(Driver.class);
+            if (type.getClassLoader() != loader) throw new IllegalArgumentException("Driver is not supplied by lib");
+            instance(type);
+        } catch (ReflectiveOperationException | IOException | RuntimeException | ServiceConfigurationError | LinkageError exception) {
+            throw unavailable();
+        }
+    }
+
     private Path jar(String location) throws IOException {
         var relative = relative(location);
         var root = library.toRealPath();

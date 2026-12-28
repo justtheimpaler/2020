@@ -37,27 +37,38 @@ class DatabaseManagementTests {
     @MockitoBean SecondaryDatabases databases;
     @MockitoBean JdbcDrivers drivers;
     private ResultSet row;
+    private ResultSet driverRow;
     private static final String DEFINITION = """
             {"title":"Reports","configCode":"reports","url":"jdbc:postgresql://localhost/reports",
-             "username":"reader","password":"private secret","driverLocation":"postgres/postgresql.jar","driverClass":"org.postgresql.Driver"}
+             "username":"reader","password":"private secret","jdbcDriverId":4}
             """;
 
     @BeforeEach
     void setup() throws Exception {
         when(jdbc.queryForObject(contains("and enabled and admin"), eq(Boolean.class), eq("root"))).thenReturn(true);
         row = mock(ResultSet.class);
+        driverRow = mock(ResultSet.class);
         when(row.getLong("id")).thenReturn(7L);
         when(row.getString("title")).thenReturn("Reports");
         when(row.getString("config_code")).thenReturn("reports");
         when(row.getString("url")).thenReturn("jdbc:postgresql://localhost/reports");
         when(row.getString("username")).thenReturn("reader");
         when(row.getString("password")).thenReturn("existing secret");
+        when(row.getLong("jdbc_driver_id")).thenReturn(4L);
+        when(row.getBoolean("driver_enabled")).thenReturn(true);
         when(row.getString("driver_location")).thenReturn("postgres/postgresql.jar");
         when(row.getString("driver_class")).thenReturn("org.postgresql.Driver");
         when(row.getBoolean("enabled")).thenReturn(false);
-        when(jdbc.query(contains("where id = ? for update"), any(RowMapper.class), eq(7L)))
+        when(jdbc.query(contains("from \"database\" d join jdbc_driver"), any(RowMapper.class), eq(7L)))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
-        when(jdbc.queryForObject(startsWith("insert into query_database"), eq(Long.class), any(Object[].class))).thenReturn(7L);
+        when(driverRow.getLong("id")).thenReturn(4L);
+        when(driverRow.getString("database_engine")).thenReturn("PostgreSQL");
+        when(driverRow.getString("driver_location")).thenReturn("postgres/postgresql.jar");
+        when(driverRow.getString("driver_class")).thenReturn("org.postgresql.Driver");
+        when(driverRow.getBoolean("enabled")).thenReturn(true);
+        when(jdbc.query(contains("from jdbc_driver where id = ? for update"), any(RowMapper.class), eq(4L)))
+                .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(driverRow, 0)));
+        when(jdbc.queryForObject(startsWith("insert into \"database\""), eq(Long.class), any(Object[].class))).thenReturn(7L);
     }
 
     @Test
@@ -86,17 +97,17 @@ class DatabaseManagementTests {
 
     @Test
     void administratorsCanListInstalledDriverPathsWithoutLoadingDrivers() throws Exception {
-        when(drivers.availableLocations()).thenReturn(List.of("postgres/driver.jar", "vendor/nested/driver.jar"));
+        when(jdbc.query(contains("from jdbc_driver where enabled"), any(RowMapper.class)))
+                .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(driverRow, 0)));
         mvc.perform(get("/api/admin/databases/drivers").with(user("root").roles("ADMIN")))
-                .andExpect(status().isOk()).andExpect(content().json("[\"postgres/driver.jar\",\"vendor/nested/driver.jar\"]"));
-        verify(drivers).availableLocations();
-        verifyNoMoreInteractions(drivers);
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].databaseEngine").value("PostgreSQL"));
+        verify(jdbc).query(contains("from jdbc_driver where enabled"), any(RowMapper.class));
         verifyNoInteractions(databases);
     }
 
     @Test
     void driverListingCanBeEmpty() throws Exception {
-        when(drivers.availableLocations()).thenReturn(List.of());
+        when(jdbc.query(contains("from jdbc_driver where enabled"), any(RowMapper.class))).thenReturn(List.of());
         mvc.perform(get("/api/admin/databases/drivers").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(content().json("[]"));
     }
@@ -107,8 +118,8 @@ class DatabaseManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.password").doesNotExist());
-        verify(jdbc).queryForObject(startsWith("insert into query_database"), eq(Long.class), eq("Reports"), eq("reports"),
-                eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq("private secret"), eq("postgres/postgresql.jar"), eq("org.postgresql.Driver"));
+        verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq("Reports"), eq("reports"),
+                eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq("private secret"), eq(4L));
         verifyNoInteractions(databases);
     }
 
@@ -118,8 +129,7 @@ class DatabaseManagementTests {
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         mvc.perform(get("/api/admin/databases").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].configCode").value("reports"))
-                .andExpect(jsonPath("$[0].driverLocation").value("postgres/postgresql.jar"))
-                .andExpect(jsonPath("$[0].driverClass").value("org.postgresql.Driver"))
+                .andExpect(jsonPath("$[0].jdbcDriverId").value(4))
                 .andExpect(jsonPath("$[0].password").doesNotExist());
         verify(row, never()).getString("password");
     }
@@ -130,12 +140,12 @@ class DatabaseManagementTests {
             mvc.perform(put("/api/admin/databases/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":" + enabled + "}"))
                     .andExpect(status().isNoContent());
-            verify(jdbc).update("update query_database set enabled = ? where id = ?", enabled, 7L);
+            verify(jdbc).update("update \"database\" set enabled = ? where id = ?", enabled, 7L);
         }
         verify(databases, times(1)).prepare(any());
         verify(databases, times(1)).checkConnection(any());
         verify(databases, times(2)).invalidate("reports");
-        verify(jdbc, never()).update(contains("saved_query"), any(Object[].class));
+        verify(jdbc, never()).update(contains("\"query\""), any(Object[].class));
         verify(jdbc, never()).update(contains("query_access"), any(Object[].class));
     }
 
@@ -145,7 +155,7 @@ class DatabaseManagementTests {
                 .when(databases).prepare(any());
         mvc.perform(put("/api/admin/databases/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.driverLocation").isNotEmpty());
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.jdbcDriverId").isNotEmpty());
         verify(jdbc, never()).update(anyString(), any(Object[].class));
         verify(databases, never()).invalidate(anyString());
     }
@@ -159,7 +169,7 @@ class DatabaseManagementTests {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.url").value(
                         "Unable to connect using the saved database details. Check the URL, credentials, and network access. "
                         + "Database error: Access denied for user 'user1'@'192.168.56.1'"));
-        verify(jdbc, never()).update("update query_database set enabled = ? where id = ?", true, 7L);
+        verify(jdbc, never()).update("update \"database\" set enabled = ? where id = ?", true, 7L);
         verify(databases, never()).invalidate(anyString());
     }
 
@@ -170,9 +180,9 @@ class DatabaseManagementTests {
             mvc.perform(put("/api/admin/databases/7").with(user("root").roles("ADMIN")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(definition))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.password").doesNotExist());
-            verify(jdbc).update(startsWith("update query_database set title"), eq("Reports"),
+            verify(jdbc).update(startsWith("update \"database\" set title"), eq("Reports"),
                     eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq(password.equals("null") ? "existing secret" : ""),
-                    eq("postgres/postgresql.jar"), eq("org.postgresql.Driver"), eq(7L));
+                    eq(4L), eq(7L));
         }
         verify(databases, never()).prepare(any());
     }
@@ -182,7 +192,7 @@ class DatabaseManagementTests {
         mvc.perform(post("/api/admin/databases").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.url").isNotEmpty())
-                .andExpect(jsonPath("$.errors.driverClass").isNotEmpty());
+                .andExpect(jsonPath("$.errors.jdbcDriverId").isNotEmpty());
         mvc.perform(put("/api/admin/databases/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
@@ -192,40 +202,16 @@ class DatabaseManagementTests {
     }
 
     @Test
-    void rejectsNonrelativeAndTraversalPathsEvenForDisabledRegistrations() throws Exception {
-        for (String location : List.of("/opt/drivers/postgresql.jar", "classpath:org.postgresql.Driver",
-                "../outside.jar", "postgres/../../outside.jar", "postgres/./driver.jar", "https://example.com/driver.jar")) {
-            mvc.perform(post("/api/admin/databases").with(user("root").roles("ADMIN")).with(csrf())
-                    .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("postgres/postgresql.jar", location)))
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.driverLocation").isNotEmpty());
-        }
-        verify(jdbc, never()).queryForObject(startsWith("insert into query_database"), eq(Long.class), any(Object[].class));
-        verifyNoInteractions(databases);
-    }
-
-    @Test
-    void requiresAValidDriverClassAndPersistsMySqlClassOnEdit() throws Exception {
-        for (String name : List.of("", "1Driver", "org..Driver", "org/postgresql/Driver", "org.Driver()", "x".repeat(301))) {
-            for (var request : List.of(post("/api/admin/databases"), put("/api/admin/databases/7"))) {
-                mvc.perform(request.with(user("root").roles("ADMIN")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("org.postgresql.Driver", name)))
-                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.driverClass")
-                                .value("Enter the JDBC driver class supplied by the selected JAR (at most 300 characters)"));
-            }
-        }
-        String mysql = DEFINITION.replace("jdbc:postgresql://localhost/reports", "jdbc:mysql://localhost/reports")
-                .replace("org.postgresql.Driver", "com.mysql.cj.jdbc.Driver").replace("postgres/postgresql.jar", "mysql/mysql.jar");
-        mvc.perform(put("/api/admin/databases/7").with(user("root").roles("ADMIN")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(mysql))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.driverClass").value("com.mysql.cj.jdbc.Driver"));
-        verify(jdbc).update(startsWith("update query_database set title"), eq("Reports"), eq("jdbc:mysql://localhost/reports"),
-                eq("reader"), eq("private secret"), eq("mysql/mysql.jar"), eq("com.mysql.cj.jdbc.Driver"), eq(7L));
-        verify(databases, never()).prepare(any());
+    void rejectsUnknownDriverReference() throws Exception {
+        mvc.perform(post("/api/admin/databases").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"jdbcDriverId\":4", "\"jdbcDriverId\":99")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.jdbcDriverId").isNotEmpty());
+        verify(jdbc, never()).queryForObject(startsWith("insert into \"database\""), eq(Long.class), any(Object[].class));
     }
 
     @Test
     void poolEvictionWaitsForCommitAndDoesNotRunOnRollback() {
-        var controller = new DatabaseManagementController(jdbc, databases, drivers);
+        var controller = new DatabaseManagementController(jdbc, databases);
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
         try {
             controller.status(() -> "root", 7, new DatabaseManagementController.Status(false));
@@ -261,7 +247,7 @@ class SecondaryDatabasesTests {
         when(row.getString("driver_location")).thenReturn("postgresql-42.7.15.jar");
         when(row.getString("driver_class")).thenReturn("org.postgresql.Driver");
         when(row.getBoolean("enabled")).thenReturn(true);
-        when(jdbc.query(contains("where config_code = ? and enabled"), any(RowMapper.class), eq("reports")))
+        when(jdbc.query(contains("where d.config_code = ? and d.enabled and j.enabled"), any(RowMapper.class), eq("reports")))
                 .thenAnswer(invocation -> row.getBoolean("enabled")
                         ? List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)) : List.of());
         when(drivers.resolve(anyString(), anyString(), anyString())).thenReturn(driver);
@@ -305,7 +291,7 @@ class SecondaryDatabasesTests {
 
     @Test
     void discoveryLoadsActiveDriversOnlyAndRefreshesChangedDefinitions() throws Exception {
-        when(jdbc.queryForList(contains("where enabled"), eq(String.class))).thenReturn(List.of("reports"));
+        when(jdbc.queryForList(contains("where d.enabled and j.enabled"), eq(String.class))).thenReturn(List.of("reports"));
         var databases = new SecondaryDatabases(jdbc, drivers, new AppProperties(10, 30, "demo", ""));
         try {
             databases.discover();
@@ -452,6 +438,7 @@ class JdbcDriversTests {
         try (var output = new java.util.jar.JarOutputStream(Files.newOutputStream(empty))) { }
         var drivers = new JdbcDrivers(lib);
         try {
+            drivers.validate("external.jar", "ExternalDriver");
             var driver = drivers.resolve("external.jar", "ExternalDriver", "jdbc:postgresql://localhost/one");
             assertEquals("ExternalDriver", driver.getClass().getName());
             assertNotSame(getClass().getClassLoader(), driver.getClass().getClassLoader());
@@ -461,6 +448,7 @@ class JdbcDriversTests {
             assertNotSame(driver, alternate);
             assertSame(driver.getClass().getClassLoader(), alternate.getClass().getClassLoader());
             assertThrows(ResponseStatusException.class, () -> drivers.resolve("empty.jar", "ExternalDriver", "jdbc:postgresql://localhost/one"));
+            assertThrows(ResponseStatusException.class, () -> drivers.validate("external.jar", "missing.Driver"));
         } finally { drivers.close(); }
     }
 

@@ -47,27 +47,24 @@
       <label for="database-password">{{ selected() ? 'Password (leave empty to keep the current password)' : 'Password' }}</label>
       <input id="database-password" type="password" formControlName="password" maxlength="4096" autocomplete="new-password">
       @if (selected()) { <label class="checkbox-label"><input type="checkbox" formControlName="clearPassword">Clear the saved password (passwordless connection)</label> }
-      <label for="database-driver">JDBC driver path relative to lib *</label>
-      <select id="database-driver" formControlName="driverLocation" required aria-describedby="database-driver-hint">
-        <option value="" disabled>Select a JDBC driver JAR</option>
-        @if (form.controls.driverLocation.value && !driverLocations().includes(form.controls.driverLocation.value)) {
-          <option [value]="form.controls.driverLocation.value" disabled>{{ form.controls.driverLocation.value }} (unavailable)</option>
+      <label for="database-driver">JDBC driver *</label>
+      <select id="database-driver" formControlName="jdbcDriverId" required aria-describedby="database-driver-hint">
+        <option [ngValue]="null">Select an enabled JDBC driver</option>
+        @if (form.controls.jdbcDriverId.value && !jdbcDrivers().some(driver => driver.id === form.controls.jdbcDriverId.value)) {
+          <option [ngValue]="form.controls.jdbcDriverId.value" disabled>Saved driver #{{ form.controls.jdbcDriverId.value }} (unavailable)</option>
         }
-        @for (location of driverLocations(); track location) {
-          <option [value]="location">{{ location }}</option>
+        @for (driver of jdbcDrivers(); track driver.id) {
+          <option [ngValue]="driver.id">{{ driver.databaseEngine }} · {{ driver.driverClass }} · {{ driver.driverLocation }}</option>
         }
       </select>
-      @if (loaded() && !driverLocations().length) {
-        <p class="notice error" role="status">No JDBC driver JARs found. Install a trusted JAR under lib or one of its subfolders, then refresh databases.</p>
+      @if (loaded() && !jdbcDrivers().length) {
+        <p class="notice error" role="status">No enabled JDBC drivers are configured. Ask an administrator to define and enable a JDBC driver before adding a database.</p>
       }
-      @if (loaded() && form.controls.driverLocation.hasError('unavailable')) {
-        <p class="notice error" role="alert">The selected driver JAR is unavailable. Select an installed JAR, or restore the file under lib and refresh databases.</p>
+      @if (loaded() && form.controls.jdbcDriverId.hasError('unavailable')) {
+        <p class="notice error" role="alert">The saved JDBC driver is unavailable or disabled. Select an enabled driver.</p>
       }
-      <p class="field-hint" id="database-driver-hint">Select a JAR from the backend working directory's lib folder or any of its subfolders. Paths are relative to lib, such as postgresql-42.7.15.jar or postgres/postgresql.jar (without lib/). Refresh databases after installing a JAR. Absolute paths, classpath references, . / .. segments, and symlinks escaping lib are not allowed. JARs must be trusted, installed read-only by the operator. The configured driver class is loaded directly; a JDBC service declaration is not required. Drivers load only for enabled databases and are shared between connections using the same JAR and class. Restart the backend after replacing a loaded JAR.</p>
-      <label for="database-driver-class">JDBC driver class *</label>
-      <input id="database-driver-class" formControlName="driverClass" required maxlength="300" autocomplete="off" aria-describedby="database-driver-class-hint">
-      <p class="field-hint" id="database-driver-class-hint">Enter the fully qualified java.sql.Driver implementation class supplied by the selected JAR.</p>
-      <button type="submit" class="primary" [disabled]="form.controls.driverLocation.invalid">{{ selected() ? 'Save database' : 'Add database' }}</button>
+      <p class="field-hint" id="database-driver-hint">Only enabled JDBC drivers can be assigned. Driver JAR path and class are configured on the JDBC Drivers page; JAR files must be trusted and installed by the operator under lib.</p>
+      <button type="submit" class="primary" [disabled]="form.controls.jdbcDriverId.invalid">{{ selected() ? 'Save database' : 'Add database' }}</button>
     </fieldset>
   </form>
 </section>

@@ -109,7 +109,7 @@ describe('20/20', () => {
 
     app.user.set({ username: 'admin', admin: true });
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(5);
+    expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(6);
     await app.navigate('access');
     fixture.detectChanges();
     http.expectOne('/api/admin/catalog').flush({ users: [], databases: [], queries: [] });
