@@ -32,6 +32,7 @@
         <button type="button" [class.primary]="screen() === 'library'" [attr.aria-current]="screen() === 'library' ? 'page' : null" (click)="navigate('library')" [disabled]="busy()">Query Library</button>
         <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Role access</button>
         <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
+        <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
         @if (user()?.admin) {
           <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
           <button type="button" [class.primary]="screen() === 'role-grants'" [attr.aria-current]="screen() === 'role-grants' ? 'page' : null" (click)="navigate('role-grants')" [disabled]="busy()">Grants</button>
@@ -43,6 +44,8 @@
     }
     @if (user()?.admin && screen() === 'users') {
       <app-users [currentUsername]="user()!.username" (usersChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
+    } @else if (canManage() && screen() === 'team-summary') {
+      <app-team-summary (sessionExpired)="adminSessionExpired()" />
     } @else if (user()?.admin && screen() === 'databases') {
       <app-databases (databasesChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
     } @else if (user()?.admin && screen() === 'jdbc-drivers') {
@@ -184,7 +187,7 @@
             <p class="eyebrow" id="preview-label">Query preview</p>
             <h2 id="preview-title">{{ resultTitle() }}</h2>
           </div>
-          <span class="count">{{ preview.rows.length }} {{ preview.rows.length === 1 ? 'row' : 'rows' }}</span>
+          <span class="count">{{ previewSearchTerm().trim() ? previewRows().length + ' of ' + preview.rows.length + ' rows' : preview.rows.length + ' ' + (preview.rows.length === 1 ? 'row' : 'rows') }}</span>
           @if (selected(); as selection) {
             @if (selection.action === 'preview' && !selection.query.scheduled && selection.query.parameters.length) {
               <button type="button" class="secondary preview-back-button" aria-label="Back to parameters"
@@ -211,10 +214,26 @@
             @if (copyStatus()) { <p class="notice success">{{ copyStatus() }}</p> }
           </div>
           @if (preview.truncated) { <p class="notice warning">Preview limit reached. More rows may be available through export.</p> }
-          <div class="table-scroll"><table><thead><tr>@for (column of preview.columns; track $index) { <th scope="col">{{ column }}</th> }</tr></thead>
-            <tbody>@for (row of preview.rows; track $index) { <tr>@for (cell of row; track $index) { <td>{{ cell === null ? '—' : cell }}</td> }</tr> }</tbody>
+          <div class="preview-row-search" role="search" aria-label="Search preview rows">
+            <label for="preview-row-search">Search rows</label>
+            <div class="preview-search-controls">
+              <input #previewSearch id="preview-row-search" type="search" placeholder="Search matching text in any column"
+                autocomplete="off" [value]="previewSearchTerm()" (input)="previewSearchTerm.set(previewSearch.value)">
+              <button type="button" class="secondary reset-search" aria-label="Reset row search" title="Reset row search"
+                [disabled]="!previewSearchTerm() && !previewSort()" (click)="resetPreviewSearch(previewSearch)">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6" /></svg>
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll"><table><thead><tr>@for (column of preview.columns; track $index) {
+            <th scope="col" [attr.aria-sort]="previewSort()?.column === $index ? (previewSort()?.direction === 'asc' ? 'ascending' : 'descending') : null">
+              <button type="button" class="preview-sort-button" [attr.aria-label]="'Sort by ' + column + (previewSort()?.column === $index ? ', currently ' + previewSort()?.direction : '')"
+              (click)="sortPreview($index)">{{ column }} @if (previewSort()?.column === $index) { {{ previewSort()?.direction === 'asc' ? '▲' : '▼' }} }</button></th>
+          }</tr></thead>
+            <tbody>@for (row of previewRows(); track $index) { <tr>@for (cell of row; track $index) { <td>{{ cell === null ? '—' : cell }}</td> }</tr> }</tbody>
           </table></div>
-          @if (!preview.rows.length) { <p class="empty">The query returned no rows.</p> }
+          @if (!previewRows().length) { <p class="empty">{{ preview.rows.length ? 'No rows match your search.' : 'The query returned no rows.' }}</p> }
         </div>
       </section>
       </div>

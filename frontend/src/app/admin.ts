@@ -112,7 +112,7 @@ export class Admin implements OnInit {
     sql: ['', [Validators.required, Validators.maxLength(100000)]],
     scheduled: false,
     attachmentType: new FormControl<'CSV' | 'XLSX'>('XLSX', { nonNullable: true, validators: [Validators.required] }),
-    previewLimit: [1000, [Validators.required, Validators.min(1), Validators.max(20000)]],
+    previewLimit: [10000, [Validators.required, Validators.min(1), Validators.max(20000)]],
     emailTo: ['', [Validators.maxLength(200), emailList]],
     emailCc: ['', [Validators.maxLength(200), emailList]],
     emailBody: ['', Validators.maxLength(1000)],

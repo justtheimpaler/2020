@@ -7,6 +7,7 @@ import { Users } from './users';
 import { Databases } from './databases';
 import { JdbcDrivers } from './jdbc-drivers';
 import { Teams } from './teams';
+import { TeamSummary } from './team-summary';
 import { RoleGrants } from './role-grants';
 import { QuerySchedule, cronDescription, scheduleDescription } from './schedule';
 import { ParameterInput } from './parameter-input';
@@ -49,7 +50,7 @@ interface User { username: string; admin?: boolean; maintainer?: boolean }
 
 @Component({
   selector: 'app-root',
-  imports: [ReactiveFormsModule, Admin, Users, Databases, JdbcDrivers, Teams, RoleGrants, ParameterInput],
+  imports: [ReactiveFormsModule, Admin, Users, Databases, JdbcDrivers, Teams, TeamSummary, RoleGrants, ParameterInput],
   templateUrl: './app.html'
 })
 export class App implements OnInit {
@@ -61,7 +62,7 @@ export class App implements OnInit {
   readonly appBadge = signal('');
   readonly user = signal<User | null>(null);
   readonly canManage = computed(() => !!(this.user()?.admin || this.user()?.maintainer));
-  readonly screen = signal<'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers' | 'teams' | 'role-grants'>('library');
+  readonly screen = signal<'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers' | 'teams' | 'role-grants' | 'team-summary'>('library');
   private readonly usernameInput = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
   private readonly parameterPanel = viewChild<ElementRef<HTMLElement>>('parameterPanel');
   private readonly previewPanel = viewChild<ElementRef<HTMLElement>>('previewPanel');
@@ -89,6 +90,26 @@ export class App implements OnInit {
   readonly result = signal<QueryResult | null>(null);
   readonly resultTitle = signal('');
   readonly resultQueryId = signal<number | null>(null);
+  readonly previewSearchTerm = signal('');
+  readonly previewSort = signal<{ column: number; direction: 'asc' | 'desc' } | null>(null);
+  readonly previewRows = computed(() => {
+    const preview = this.result();
+    if (!preview) return [];
+    const term = this.previewSearchTerm().trim().toLocaleLowerCase();
+    const rows = preview.rows.filter(row => !term || row.some(value => this.cellText(value).toLocaleLowerCase().includes(term)));
+    const sort = this.previewSort();
+    if (!sort) return rows;
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    return [...rows].sort((left, right) => {
+      const a = left[sort.column];
+      const b = right[sort.column];
+      if (a === null || a === undefined) return b === null || b === undefined ? 0 : 1;
+      if (b === null || b === undefined) return -1;
+      const order = typeof a === 'number' && typeof b === 'number' ? a - b
+        : collator.compare(this.cellText(a), this.cellText(b));
+      return sort.direction === 'asc' ? order : -order;
+    });
+  });
   readonly copyStatus = signal('');
   readonly loginForm = new FormGroup({
     username: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
@@ -177,7 +198,7 @@ export class App implements OnInit {
     finally { this.busy.set(false); }
   }
 
-  async navigate(screen: 'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers' | 'teams' | 'role-grants'): Promise<void> {
+  async navigate(screen: 'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers' | 'teams' | 'role-grants' | 'team-summary'): Promise<void> {
     if (this.busy() || (screen !== 'library' && !this.canManage())
         || ((screen === 'users' || screen === 'databases' || screen === 'jdbc-drivers' || screen === 'teams' || screen === 'role-grants') && !this.user()?.admin)) return;
     this.selected.set(null);
@@ -223,6 +244,8 @@ export class App implements OnInit {
     this.result.set(null);
     this.selected.set(null);
     this.copyStatus.set('');
+    this.previewSearchTerm.set('');
+    this.previewSort.set(null);
     this.previewTrigger?.focus();
     this.previewTrigger = null;
   }
@@ -239,7 +262,8 @@ export class App implements OnInit {
     const preview = this.result();
     if (!preview) return;
     this.copyStatus.set('');
-    const rows = [preview.columns, ...preview.rows];
+    const visibleRows = this.previewRows();
+    const rows = [preview.columns, ...visibleRows];
     const text = rows.map(row => row.map(value => this.tsvCell(value)).join('\t')).join('\r\n');
     try {
       const clipboard = navigator.clipboard;
@@ -247,7 +271,7 @@ export class App implements OnInit {
         try {
           const item = new ClipboardItem({
             'text/plain': new Blob([text], { type: 'text/plain' }),
-            'text/html': new Blob([this.previewHtml(preview)], { type: 'text/html' })
+            'text/html': new Blob([this.previewHtml(preview.columns, visibleRows)], { type: 'text/html' })
           });
           await clipboard.write([item]);
           this.copyStatus.set('Preview data copied to the clipboard in tabular and HTML formats.');
@@ -267,10 +291,20 @@ export class App implements OnInit {
     }
   }
 
-  private previewHtml(preview: QueryResult): string {
-    const header = preview.columns.map(column => `<th scope="col">${this.htmlCell(column)}</th>`).join('');
-    const rows = preview.rows.map(row => `<tr>${row.map(value => `<td>${this.htmlCell(value)}</td>`).join('')}</tr>`).join('');
+  private previewHtml(columns: string[], visibleRows: unknown[][]): string {
+    const header = columns.map(column => `<th scope="col">${this.htmlCell(column)}</th>`).join('');
+    const rows = visibleRows.map(row => `<tr>${row.map(value => `<td>${this.htmlCell(value)}</td>`).join('')}</tr>`).join('');
     return `<table><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  sortPreview(column: number): void {
+    const current = this.previewSort();
+    this.previewSort.set({ column, direction: current?.column === column && current.direction === 'asc' ? 'desc' : 'asc' });
+  }
+
+  resetPreviewSearch(input?: HTMLInputElement): void {
+    this.previewSearchTerm.set('');
+    input?.focus();
   }
 
   private htmlCell(value: unknown): string {
@@ -337,6 +371,8 @@ export class App implements OnInit {
     const url = `/api/queries/${selection.query.id}/${selection.action}`;
     try {
       if (selection.action === 'preview') {
+        this.previewSearchTerm.set('');
+        this.previewSort.set(null);
         this.result.set(await firstValueFrom(this.http.post<QueryResult>(url, body)).finally(() => minimumRunningTime));
         this.resultTitle.set(selection.query.title);
         this.resultQueryId.set(selection.query.id);

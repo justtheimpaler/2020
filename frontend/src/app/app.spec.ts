@@ -110,10 +110,10 @@ describe('20/20', () => {
 
     app.user.set({ username: 'admin', admin: true });
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(8);
+    expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(9);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .map(button => button.textContent?.trim())).toEqual([
-        'Query Library', 'Role access', 'Queries', 'Users', 'Grants', 'Teams', 'Databases', 'JDBC Drivers'
+        'Query Library', 'Role access', 'Queries', 'Team summary', 'Users', 'Grants', 'Teams', 'Databases', 'JDBC Drivers'
       ]);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Queries')).toBe(true);
@@ -189,7 +189,7 @@ describe('20/20', () => {
     app.user.set({ username: 'maintainer', maintainer: true });
     fixture.detectChanges();
     const navigation = fixture.nativeElement.querySelector('.admin-navigation');
-    expect(navigation.querySelectorAll('button')).toHaveLength(3);
+    expect(navigation.querySelectorAll('button')).toHaveLength(4);
     expect(navigation.textContent).not.toContain('Users');
     await app.navigate('users');
     expect(app.screen()).toBe('library');
@@ -200,6 +200,12 @@ describe('20/20', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#create-title')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-users')).toBeNull();
+    await app.navigate('team-summary');
+    fixture.detectChanges();
+    http.expectOne('/api/maintainer/summary').flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#team-summary-title')).not.toBeNull();
   });
 
   it('focuses the username on initial login and when a session ends', async () => {
@@ -672,6 +678,31 @@ describe('20/20', () => {
     expect(status.textContent).toContain('Preview data copied to the clipboard');
   });
 
+  it('filters preview rows by text and sorts them by clicking a column heading', () => {
+    showCatalog();
+    app.result.set({ columns: ['account', 'balance'], rows: [['Savings', 20], ['Checking', 3], ['Reserve', 12]], truncated: false });
+    fixture.detectChanges();
+
+    const balanceHeader: HTMLButtonElement = fixture.nativeElement.querySelectorAll('.preview-sort-button')[1];
+    balanceHeader.click();
+    fixture.detectChanges();
+    expect(app.previewRows().map(row => row[1])).toEqual([3, 12, 20]);
+    expect(balanceHeader.parentElement?.getAttribute('aria-sort')).toBe('ascending');
+
+    const searchInput: HTMLInputElement = fixture.nativeElement.querySelector('#preview-row-search');
+    searchInput.value = 'sav';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(app.previewRows()).toEqual([['Savings', 20]]);
+    expect(fixture.nativeElement.querySelector('.results-heading .count').textContent).toContain('1 of 3');
+
+    (fixture.nativeElement.querySelector('[aria-label="Reset row search"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(app.previewSearchTerm()).toBe('');
+    expect(app.previewSort()).toEqual({ column: 1, direction: 'asc' });
+    expect(app.previewRows().map(row => row[0])).toEqual(['Checking', 'Reserve', 'Savings']);
+  });
+
   it('immediately previews parameterless interactive queries without reusing previous parameters', async () => {
     showCatalog();
     app.choose(query, 'preview');
@@ -1082,7 +1113,7 @@ describe('20/20', () => {
     expect(panel.querySelector('.results-heading #preview-label')?.textContent).toBe('Query preview');
     expect(panel.querySelector('.results-heading h2')?.textContent).toBe(query.title);
     expect(panel.querySelector('.results-heading .count')?.textContent?.trim()).toBe('2 rows');
-    expect(panel.querySelector('.results-body th')?.textContent).toBe('amount');
+    expect(panel.querySelector('.results-body th')?.textContent?.trim()).toBe('amount');
     const cells = Array.from(panel.querySelectorAll('.results-body td'));
     expect(cells.map(cell => cell.textContent?.trim())).toEqual(['12.5', '—']);
 

@@ -1,0 +1,57 @@
+<section class="admin-panel team-summary-panel" aria-labelledby="team-summary-title">
+  <div class="team-summary-heading">
+    <div><p class="eyebrow">TEAM OVERVIEW</p><h1 id="team-summary-title">Team summary</h1></div>
+    <button type="button" class="secondary" (click)="load()" [disabled]="busy()">Refresh</button>
+  </div>
+  <p class="muted">Databases, query access, and query activity for the teams you maintain.</p>
+  @if (error()) { <div class="notice error" role="alert">{{ error() }} <button type="button" class="admin-retry" (click)="load()">Retry</button></div> }
+  @if (busy()) { <p class="muted" role="status">Loading team summary…</p> }
+  @if (loaded() && !teams().length) { <p class="empty" role="status">No teams are assigned to your maintainer role.</p> }
+  @if (teams().length > 1) {
+    <label for="summary-team">Team</label>
+    <select id="summary-team" [value]="selectedTeamId()" (change)="selectedTeamId.set(+$any($event.target).value)">
+      @for (team of teams(); track team.id) { <option [value]="team.id">{{ team.name }} · {{ team.enabled ? 'Enabled' : 'Disabled' }}</option> }
+    </select>
+  }
+  @if (selectedTeam(); as team) {
+    <div class="team-summary-subheading"><h2>{{ team.name }}</h2><span class="status-pill" [class.status-pill--disabled]="!team.enabled">{{ team.enabled ? 'Enabled' : 'Disabled' }}</span></div>
+
+    <section class="team-summary-section" aria-labelledby="summary-databases-title">
+      <h2 id="summary-databases-title">Databases <span class="count">{{ team.databases.length }}</span></h2>
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Database</th><th scope="col">Status</th></tr></thead>
+        <tbody>
+          @for (database of team.databases; track database.id) {
+            <tr><td>{{ database.title }}</td><td><span class="status-pill" [class.status-pill--disabled]="!database.enabled">{{ database.enabled ? 'Enabled' : 'Disabled' }}</span></td></tr>
+          } @empty { <tr><td colspan="2">No databases are assigned to this team.</td></tr> }
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="team-summary-section" aria-labelledby="summary-users-title">
+      <h2 id="summary-users-title">Team users <span class="count">{{ team.users.length }}</span></h2>
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Username</th><th scope="col">Role(s)</th><th scope="col">Account status</th></tr></thead>
+        <tbody>
+          @for (user of team.users; track user.id) {
+            <tr><td>{{ user.username }}</td><td>{{ user.roles }}</td><td><span class="status-pill" [class.status-pill--disabled]="!user.enabled">{{ user.enabled ? 'Enabled' : 'Disabled' }}</span></td></tr>
+          } @empty { <tr><td colspan="3">No users currently have roles in this team.</td></tr> }
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="team-summary-section" aria-labelledby="summary-queries-title">
+      <h2 id="summary-queries-title">Queries <span class="count">{{ team.queries.length }}</span></h2>
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Query</th><th scope="col">Schedule</th><th scope="col">Database</th><th scope="col">Status</th><th scope="col">Runs · 7 days</th><th scope="col">Runs · 30 days</th><th scope="col">Runs · all time</th></tr></thead>
+        <tbody>
+          @for (query of team.queries; track query.id) {
+            <tr><td>{{ query.title }}</td><td>{{ query.scheduled ? 'Scheduled' : 'Not scheduled' }}</td><td>{{ query.databaseTitle }}</td>
+              <td><span class="status-pill" [class.status-pill--disabled]="!query.enabled">{{ query.enabled ? 'Enabled' : 'Disabled' }}</span></td>
+              <td>{{ query.runsLast7Days }}</td><td>{{ query.runsLast30Days }}</td><td>{{ query.runsAllTime }}</td></tr>
+          } @empty { <tr><td colspan="7">No queries have been created for this team.</td></tr> }
+        </tbody>
+      </table></div>
+    </section>
+  }
+</section>

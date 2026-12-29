@@ -163,7 +163,7 @@ class AdminQueryPreviewTests {
         mvc.perform(post("/api/admin/queries/preview").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"definition\":" + definition + "}"))
                 .andExpect(status().isOk());
-        verify(queries).execute(argThat(query -> query.scheduled() && query.previewLimit() == 1000), eq(Action.PREVIEW), isNull());
+        verify(queries).execute(argThat(query -> query.scheduled() && query.previewLimit() == 10000), eq(Action.PREVIEW), isNull());
     }
 
     @Test

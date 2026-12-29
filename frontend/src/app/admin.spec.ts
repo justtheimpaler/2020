@@ -34,6 +34,10 @@ describe('Administration', () => {
 
   afterEach(() => http.verify());
 
+  it('defaults the query preview row limit to 10000', () => {
+    expect(admin.form.controls.previewLimit.value).toBe(10000);
+  });
+
   function openColorDropdown(): HTMLButtonElement {
     fixture.componentRef.setInput('mode', 'create');
     fixture.detectChanges();

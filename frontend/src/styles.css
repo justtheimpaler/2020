@@ -3,7 +3,7 @@
 body { margin: 0; }
 app-root { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 app-root:has(app-admin [aria-labelledby="access-title"]), app-root:has(app-admin [aria-labelledby="create-title"]) { background: #ffedd5; }
-app-root:has(app-users), app-root:has(app-databases), app-root:has(app-jdbc-drivers), app-root:has(app-teams), app-root:has(app-role-grants) { background: #111c36; }
+app-root:has(app-users), app-root:has(app-databases), app-root:has(app-jdbc-drivers), app-root:has(app-teams), app-root:has(app-role-grants), app-root:has(app-team-summary) { background: #111c36; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; border: 1px solid var(--border); border-radius: 5px; min-height: 32px; padding: .35rem .65rem; background: #fff; color: #254578; font-size: .8125rem; font-weight: 600; }
 button:hover:not(:disabled) { background: #e5edfc; border-color: #3e5c8b; }
@@ -22,7 +22,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .account button:hover:not(:disabled) { background: #263958; }
 main { flex: 1; width: 100%; max-width: 1360px; margin: 0 auto; padding: 1rem 1.25rem 2rem; }
 .app-footer { width: 100%; max-width: 1360px; margin: 0 auto; padding: .75rem 1.25rem; border-top: 1px solid var(--border); color: #52617a; font-size: .75rem; text-align: right; overflow-wrap: anywhere; }
-app-root:has(app-users) .app-footer, app-root:has(app-databases) .app-footer, app-root:has(app-jdbc-drivers) .app-footer, app-root:has(app-teams) .app-footer, app-root:has(app-role-grants) .app-footer { color: #d4ddf0; }
+app-root:has(app-users) .app-footer, app-root:has(app-databases) .app-footer, app-root:has(app-jdbc-drivers) .app-footer, app-root:has(app-teams) .app-footer, app-root:has(app-role-grants) .app-footer, app-root:has(app-team-summary) .app-footer { color: #d4ddf0; }
 h1, h2, h3, p { margin-top: 0; }
 h1 { font-size: 1.6rem; letter-spacing: -.04rem; margin-bottom: .4rem; }
 h2 { font-size: 1.1rem; margin-bottom: 0; }
@@ -92,8 +92,14 @@ body:has(.preview-backdrop) { overflow: hidden; }
 .results-heading .copy-preview-button, .results-heading .preview-back-button, .results-heading .preview-close-button { border: 0; background: transparent; color: inherit; padding: .35rem; }
 .results-heading .copy-preview-button:hover:not(:disabled), .results-heading .preview-back-button:hover:not(:disabled), .results-heading .preview-close-button:hover:not(:disabled) { border-color: transparent; background: #ffffff20; }
 .results-body { min-height: 0; overflow: auto; padding: .85rem; }
-.copy-status-slot { height: 4.5rem; overflow: auto; margin-bottom: .75rem; }
+.copy-status-slot { max-height: 4.5rem; overflow: auto; margin-bottom: .25rem; }
 .copy-status-slot .notice { margin-bottom: 0; }
+.preview-row-search { display: flex; align-items: center; gap: .6rem; margin-bottom: .65rem; }
+.preview-row-search label { margin: 0; white-space: nowrap; }
+.preview-search-controls { display: flex; gap: .35rem; flex: 1; min-width: 0; }
+.preview-search-controls input { flex: 1; min-width: 0; }
+.preview-sort-button { min-height: 0; border: 0; padding: .15rem; color: inherit; background: transparent; text-align: left; }
+.preview-sort-button:hover:not(:disabled) { background: #d3e0fa; }
 .results .table-scroll { max-height: 70vh; max-height: 70dvh; background: #fff; border: 1px solid #8ea7d0; border-radius: 5px; }
 .results th { color: #203b75; background: #e2ebff; }
 .results .empty { margin-bottom: 0; }
@@ -111,6 +117,13 @@ th, td { padding: .4rem .6rem; border-bottom: 1px solid var(--border); white-spa
 .field-error { display: block; color: #a63030; margin-top: .2rem; }
 .admin-navigation { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .admin-panel { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; }
+.team-summary-heading, .team-summary-subheading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.team-summary-heading h1 { margin-bottom: 0; }
+.team-summary-subheading { justify-content: flex-start; margin: 1.25rem 0 .75rem; }
+.team-summary-section { margin-top: 1.25rem; }
+.team-summary-section h2 { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.status-pill { display: inline-block; border: 1px solid #34734f; border-radius: 999px; padding: .1rem .45rem; color: #256442; background: #edf9f1; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+.status-pill--disabled { border-color: #9a5b58; color: #923d38; background: #fff0ef; }
 .database-status-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .database-status-actions [role=status] { color: #354f87; font-size: .875rem; font-weight: 600; }
 .jdbc-driver-clone { margin-left: .5rem; }
@@ -138,4 +151,4 @@ th, td { padding: .4rem .6rem; border-bottom: 1px solid var(--border); white-spa
 .clone-query-button { margin-left: .5rem; }
 .admin-panel .ng-invalid.ng-touched { border-color: #cf4646; }
 @media (max-width: 960px) { .query-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .query-grid { grid-template-columns: 1fr; } main { padding: .75rem; } .topbar { padding: .4rem .75rem; gap: .5rem; } .tagline, .page-heading .muted { display: none; } .query-search { display: block; } .query-search label { margin-bottom: .25rem; } .library-toolbar { align-items: flex-end; gap: .5rem; } button, .actions button, input { min-height: 44px; } .reset-search { flex-basis: 44px; } .login-panel { padding: 1.25rem; } }
+@media (max-width: 600px) { .query-grid { grid-template-columns: 1fr; } main { padding: .75rem; } .topbar { padding: .4rem .75rem; gap: .5rem; } .tagline, .page-heading .muted { display: none; } .query-search { display: block; } .query-search label, .preview-row-search label { margin-bottom: .25rem; } .preview-row-search { display: block; } .library-toolbar { align-items: flex-end; gap: .5rem; } button, .actions button, input { min-height: 44px; } .reset-search { flex-basis: 44px; } .login-panel { padding: 1.25rem; } }

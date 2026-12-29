@@ -67,7 +67,7 @@ public class AdminQueryPreviewController {
         }
         return new SavedQuery(0, definition.databaseId(), titles.getFirst(), definition.title(), definition.description(),
                 definition.sql(), definition.actions(), definition.scheduled(), null,
-                definition.previewLimit() == null ? 1000 : definition.previewLimit(), null, null, List.copyOf(parameters));
+                definition.previewLimit() == null ? 10000 : definition.previewLimit(), null, null, List.copyOf(parameters));
     }
 
     private static String executionMessage(Throwable exception) {

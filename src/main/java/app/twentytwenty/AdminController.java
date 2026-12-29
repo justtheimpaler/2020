@@ -278,7 +278,7 @@ public class AdminController {
                   email_cc = ?, email_body = ?, color_id = coalesce(?, color_id) where id = ?
                 """, query.databaseId(), query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(), query.sql(),
                 query.scheduled(), query.effectiveCron(),
-                query.previewLimit() == null ? 1000 : query.previewLimit(), blankToNull(EmailRecipients.normalize(query.emailTo(), query.scheduled())), blankToNull(query.emailSubject()),
+                query.previewLimit() == null ? 10000 : query.previewLimit(), blankToNull(EmailRecipients.normalize(query.emailTo(), query.scheduled())), blankToNull(query.emailSubject()),
                 query.scheduleJson(), query.attachmentType().name(), blankToNull(EmailRecipients.normalize(query.emailCc(), false)),
                 blankToNull(query.emailBody()), query.colorId(), queryId);
         saveParameters(queryId, query);
@@ -329,7 +329,7 @@ public class AdminController {
                 values ((select team_id from "database" where id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?) returning id
                 """, Long.class, query.databaseId(), query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(),
                 query.sql(), query.scheduled(),
-                query.effectiveCron(), query.previewLimit() == null ? 1000 : query.previewLimit(),
+                query.effectiveCron(), query.previewLimit() == null ? 10000 : query.previewLimit(),
                 blankToNull(EmailRecipients.normalize(query.emailTo(), query.scheduled())), blankToNull(query.emailSubject()),
                 query.scheduleJson(), query.attachmentType().name(), blankToNull(EmailRecipients.normalize(query.emailCc(), false)),
                 blankToNull(query.emailBody()), colorId);
