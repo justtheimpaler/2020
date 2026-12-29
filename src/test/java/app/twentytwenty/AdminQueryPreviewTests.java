@@ -167,13 +167,14 @@ class AdminQueryPreviewTests {
     }
 
     @Test
-    void maintainersAreRestrictedToAssignedEnabledDatabasesAtBothStages() throws Exception {
-        when(jdbc.queryForObject(contains("and enabled and maintainer"), eq(Boolean.class), eq("boss"))).thenReturn(true);
-        when(jdbc.queryForObject(contains("maintainer_database"), eq(Boolean.class), eq("boss"), eq(2L))).thenReturn(true);
+    void maintainersAreRestrictedToDatabasesOwnedByTheirEnabledTeamAtBothStages() throws Exception {
+        when(jdbc.queryForObject(contains("g.role = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
+        when(jdbc.queryForObject(contains("g.role = 'MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
+        when(jdbc.queryForObject(contains("d.id = ?"), eq(Boolean.class), eq("boss"), eq(2L))).thenReturn(true);
         mvc.perform(post("/api/admin/queries/preview").with(user("boss").roles("MAINTAINER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(request(DEFINITION))).andExpect(status().isOk());
         clearInvocations(queries);
-        when(jdbc.queryForObject(contains("maintainer_database"), eq(Boolean.class), eq("boss"), eq(2L))).thenReturn(false);
+        when(jdbc.queryForObject(contains("d.id = ?"), eq(Boolean.class), eq("boss"), eq(2L))).thenReturn(false);
         for (String endpoint : List.of("/api/admin/queries/preview/validate", "/api/admin/queries/preview")) {
             mvc.perform(post(endpoint).with(user("boss").roles("MAINTAINER")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(endpoint.endsWith("validate") ? DEFINITION : request(DEFINITION)))

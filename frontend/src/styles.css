@@ -3,7 +3,7 @@
 body { margin: 0; }
 app-root { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 app-root:has(app-admin [aria-labelledby="access-title"]), app-root:has(app-admin [aria-labelledby="create-title"]) { background: #ffedd5; }
-app-root:has(app-users), app-root:has(app-databases), app-root:has(app-jdbc-drivers) { background: #111c36; }
+app-root:has(app-users), app-root:has(app-databases), app-root:has(app-jdbc-drivers), app-root:has(app-teams), app-root:has(app-role-grants) { background: #111c36; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; border: 1px solid var(--border); border-radius: 5px; min-height: 32px; padding: .35rem .65rem; background: #fff; color: #254578; font-size: .8125rem; font-weight: 600; }
 button:hover:not(:disabled) { background: #e5edfc; border-color: #3e5c8b; }
@@ -22,7 +22,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .account button:hover:not(:disabled) { background: #263958; }
 main { flex: 1; width: 100%; max-width: 1360px; margin: 0 auto; padding: 1rem 1.25rem 2rem; }
 .app-footer { width: 100%; max-width: 1360px; margin: 0 auto; padding: .75rem 1.25rem; border-top: 1px solid var(--border); color: #52617a; font-size: .75rem; text-align: right; overflow-wrap: anywhere; }
-app-root:has(app-users) .app-footer, app-root:has(app-databases) .app-footer, app-root:has(app-jdbc-drivers) .app-footer { color: #d4ddf0; }
+app-root:has(app-users) .app-footer, app-root:has(app-databases) .app-footer, app-root:has(app-jdbc-drivers) .app-footer, app-root:has(app-teams) .app-footer, app-root:has(app-role-grants) .app-footer { color: #d4ddf0; }
 h1, h2, h3, p { margin-top: 0; }
 h1 { font-size: 1.6rem; letter-spacing: -.04rem; margin-bottom: .4rem; }
 h2 { font-size: 1.1rem; margin-bottom: 0; }

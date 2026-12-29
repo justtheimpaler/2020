@@ -34,7 +34,7 @@
 
   <form [formGroup]="form" (ngSubmit)="save()">
     <fieldset [disabled]="busy() || !loaded()">
-      <legend>{{ selected() ? 'Edit connection' : 'New database (disabled on creation)' }}</legend>
+      <legend>{{ selected() ? 'Edit database' : 'New database (disabled on creation)' }}</legend>
       <div class="admin-fields">
         <div><label for="database-title">Title *</label><input id="database-title" formControlName="title" required maxlength="100"></div>
       </div>
@@ -46,6 +46,14 @@
       <label for="database-password">{{ selected() ? 'Password (leave empty to keep the current password)' : 'Password' }}</label>
       <input id="database-password" type="password" formControlName="password" maxlength="4096" autocomplete="new-password">
       @if (selected()) { <label class="checkbox-label"><input type="checkbox" formControlName="clearPassword">Clear the saved password (passwordless connection)</label> }
+      <label for="database-team">Owning team *</label>
+      <select id="database-team" formControlName="teamId" required>
+        <option [ngValue]="null">--- Select a team ---</option>
+        @for (team of teams(); track team.id) {
+          <option [ngValue]="team.id">{{ team.name }}{{ team.enabled ? '' : ' (disabled)' }}</option>
+        }
+      </select>
+      <p class="field-hint">Maintainers granted to this team can manage queries for this database.</p>
       <label for="database-driver">JDBC driver *</label>
       <select id="database-driver" formControlName="jdbcDriverId" required aria-describedby="database-driver-hint">
         <option [ngValue]="null">--- Select an enabled JDBC driver ---</option>

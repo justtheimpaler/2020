@@ -19,13 +19,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class DatabaseManagementController {
     public record Definition(String title, String url, String username,
                              @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String password,
-                             Long jdbcDriverId) {
+                             Long jdbcDriverId, Long teamId) {
         @Override public String toString() { return "DatabaseDefinition[" + title + "]"; }
     }
-    public record Database(long id, String title, String url, String username,
+    public record Database(long id, String title, String url, String username, long teamId,
                            long jdbcDriverId, boolean enabled) {}
     public record Status(Boolean enabled) {}
-    private record Locked(SecondaryDatabases.Definition connection, boolean enabled, long jdbcDriverId, boolean driverEnabled) {}
+    private record Locked(SecondaryDatabases.Definition connection, boolean enabled, long teamId, long jdbcDriverId, boolean driverEnabled) {}
 
     private final JdbcTemplate jdbc;
     private final SecondaryDatabases databases;
@@ -49,9 +49,10 @@ public class DatabaseManagementController {
     public List<Database> list(Principal principal) {
         access.requireAdmin(principal);
         // Never select passwords for responses, including responses to administrators.
-        return jdbc.query("select id, title, url, username, jdbc_driver_id, enabled from \"database\" order by title, id",
+        return jdbc.query("select id, title, url, username, team_id, jdbc_driver_id, enabled from \"database\" order by title, id",
                 (rs, row) -> new Database(rs.getLong("id"), rs.getString("title"),
-                        rs.getString("url"), rs.getString("username"), rs.getLong("jdbc_driver_id"), rs.getBoolean("enabled")));
+                        rs.getString("url"), rs.getString("username"), rs.getLong("team_id"),
+                        rs.getLong("jdbc_driver_id"), rs.getBoolean("enabled")));
     }
 
     @PostMapping
@@ -62,13 +63,13 @@ public class DatabaseManagementController {
         var driver = validate(definition);
         // New registrations are deliberately disabled. No driver is loaded until enabled.
         Long id = jdbc.queryForObject("""
-                insert into "database"(title, url, username, password, jdbc_driver_id, enabled)
-                values (?, ?, ?, ?, ?, false) returning id
-                """, Long.class, definition.title().trim(), definition.url().trim(),
+                insert into "database"(team_id, title, url, username, password, jdbc_driver_id, enabled)
+                values (?, ?, ?, ?, ?, ?, false) returning id
+                """, Long.class, definition.teamId(), definition.title().trim(), definition.url().trim(),
                 definition.username().trim(), definition.password() == null ? "" : definition.password(),
                 driver.id());
         if (id == null) throw new IllegalStateException("Database ID was not returned");
-        return response(id, definition, driver.id(), false);
+        return response(id, definition, definition.teamId(), driver.id(), false);
     }
 
     @PutMapping("/{databaseId}")
@@ -81,11 +82,11 @@ public class DatabaseManagementController {
         if (existing.enabled()) prepare(new SecondaryDatabases.Definition(existing.connection().databaseId(),
                 definition.url().trim(), definition.username().trim(), password, driver.driverLocation(), driver.driverClass()));
         jdbc.update("""
-                update "database" set title = ?, url = ?, username = ?, password = ?, jdbc_driver_id = ? where id = ?
-                """, definition.title().trim(), definition.url().trim(), definition.username().trim(), password,
+                update "database" set team_id = ?, title = ?, url = ?, username = ?, password = ?, jdbc_driver_id = ? where id = ?
+                """, definition.teamId(), definition.title().trim(), definition.url().trim(), definition.username().trim(), password,
                 driver.id(), databaseId);
         invalidateAfterCommit(existing.connection().databaseId());
-        return response(databaseId, definition, driver.id(), existing.enabled());
+        return response(databaseId, definition, definition.teamId(), driver.id(), existing.enabled());
     }
 
     @PutMapping("/{databaseId}/enabled")
@@ -99,7 +100,7 @@ public class DatabaseManagementController {
         if (status.enabled()) {
             var connection = existing.connection();
             validate(new Definition("Database", connection.url(), connection.username(),
-                    connection.password(), existing.jdbcDriverId()));
+                    connection.password(), existing.jdbcDriverId(), existing.teamId()));
             if (!existing.driverEnabled())
                 throw new ParameterValidator.InvalidParameters(Map.of("jdbcDriverId", "Select an enabled JDBC driver"));
             prepare(connection);
@@ -112,18 +113,22 @@ public class DatabaseManagementController {
 
     private void beginChange(Principal principal) {
         access.requireAdmin(principal);
-        jdbc.queryForList("select id from \"user\" where username = ? and enabled and admin for update", Long.class, principal.getName());
+        jdbc.queryForList("""
+                select u.id from \"user\" u where u.enabled and exists (
+                  select 1 from \"grant\" g where g.user_id = u.id and g.role = 'ADMIN' and g.team_id is null and g.revoked_at is null
+                ) order by u.id for update
+                """, Long.class);
         access.requireAdmin(principal);
     }
 
     private Locked lock(long id) {
         var matches = jdbc.query("""
-                select d.id, d.url, d.username, d.password, d.enabled, d.jdbc_driver_id, j.enabled as driver_enabled,
+                select d.id, d.url, d.username, d.password, d.enabled, d.team_id, d.jdbc_driver_id, j.enabled as driver_enabled,
                        j.driver_location, j.driver_class
                 from "database" d join jdbc_driver j on j.id = d.jdbc_driver_id where d.id = ? for update of d, j
                 """, (rs, row) -> new Locked(new SecondaryDatabases.Definition(rs.getLong("id"),
                 rs.getString("url"), rs.getString("username"), rs.getString("password"),
-                rs.getString("driver_location"), rs.getString("driver_class")), rs.getBoolean("enabled"),
+                rs.getString("driver_location"), rs.getString("driver_class")), rs.getBoolean("enabled"), rs.getLong("team_id"),
                 rs.getLong("jdbc_driver_id"), rs.getBoolean("driver_enabled")), id);
         if (matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Database not found");
         return matches.getFirst();
@@ -153,9 +158,9 @@ public class DatabaseManagementController {
         });
     }
 
-    private Database response(long id, Definition definition, long jdbcDriverId, boolean enabled) {
+    private Database response(long id, Definition definition, long teamId, long jdbcDriverId, boolean enabled) {
         return new Database(id, definition.title().trim(), definition.url().trim(),
-                definition.username().trim(), jdbcDriverId, enabled);
+                definition.username().trim(), teamId, jdbcDriverId, enabled);
     }
 
     private JdbcDriverManagementController.JdbcDriver validate(Definition definition) {
@@ -168,6 +173,10 @@ public class DatabaseManagementController {
             errors.put("url", "Enter a JDBC URL (at most 4000 characters)");
         if (definition.jdbcDriverId() == null || definition.jdbcDriverId() <= 0)
             errors.put("jdbcDriverId", "Select an enabled JDBC driver");
+        if (definition.teamId() == null || definition.teamId() <= 0
+                || !Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from team where id = ?)",
+                Boolean.class, definition.teamId())))
+            errors.put("teamId", "Select an existing team");
         if (definition.password() != null && definition.password().length() > 4096)
             errors.put("password", "Maximum length is 4096");
         if (!errors.isEmpty()) throw new ParameterValidator.InvalidParameters(errors);

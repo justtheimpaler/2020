@@ -1,14 +1,30 @@
 insert into property (name, value) values ('APP_BADGE','FULLY FUNCTIONAL DEMO');
 
-insert into "user" (id,username,password_hash,                                  enabled,admin, maintainer,security_version) values
-  (1,'admin',      '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   true,  false,     0),
-  (2,'no-queries', '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0),
-  (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, true,      0),
-  (4,'msal',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, true,      0),
-  (5,'acc',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0),
-  (6,'sal',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0),
-  (7,'mbak',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, true,      0),
-  (8,'bak',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   false, false,     0);
+insert into "user" (id,username,password_hash,                                  enabled,security_version) values
+--  (1,'admin',      '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
+  (2,'no-team',    '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
+  (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
+  (4,'msal',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
+  (5,'acc',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
+  (6,'sal',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
+  (7,'mbak',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
+  (8,'bak',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0);
+
+insert into team (id, name, created_at, created_by, enabled) values
+  (1, 'Accounting Team', current_timestamp, 1, true),
+  (2, 'Sales Team', current_timestamp, 1, true),
+  (3, 'Bakery and R&D Team', current_timestamp, 1, true);
+
+insert into "grant" (id, user_id, role, team_id, granted_at) values
+--  (100, 1, 'ADMIN', null, current_timestamp),
+  (101, 3, 'MAINTAINER', 1, current_timestamp),
+  (102, 5, 'REPORTER', 1, current_timestamp),
+  (103, 4, 'MAINTAINER', 2, current_timestamp),
+  (104, 6, 'REPORTER', 2, current_timestamp),
+  (105, 7, 'MAINTAINER', 3, current_timestamp),
+  (106, 8, 'REPORTER', 3, current_timestamp);
+select setval(pg_get_serial_sequence('team', 'id'), (select max(id) from team));
+select setval(pg_get_serial_sequence('"grant"', 'id'), (select max(id) from "grant"));
 
 select setval(pg_get_serial_sequence('user', 'id'),
               greatest((select max(id) from "user"),
@@ -21,16 +37,12 @@ select u.id, u.enabled, 'MIGRATION' from "user" u;
 insert into jdbc_driver (id, database_engine, driver_location, driver_class, enabled) values
   (1, 'PostgreSQL', 'postgresql-42.7.15.jar', 'org.postgresql.Driver', true);
 
-insert into "database" (id, title, foregroung_color, background_color, accent_color, jdbc_driver_id, enabled) values
-  (1, 'Accounting', '#30343b','#fff8f0','#f6b26b', 1, false),
-  (2, 'Sales', '#172033','#f7f3ea','#168c83', 1, false),
-  (3, 'Research & Development', '#30343b','#fff8f0','#86b2fb', 1, false),
-  (4, 'Bakery', '#30343b','#cff8f0','#f90409', 1, false);
+insert into "database" (id, team_id, title, foregroung_color, background_color, accent_color, jdbc_driver_id, enabled) values
+  (1, 1, 'Accounting', '#30343b','#fff8f0','#f6b26b', 1, false),
+  (2, 2, 'Sales', '#172033','#f7f3ea','#168c83', 1, false),
+  (3, 3, 'Research & Development', '#30343b','#fff8f0','#86b2fb', 1, false),
+  (4, 3, 'Bakery', '#30343b','#cff8f0','#f90409', 1, false);
   
-insert into maintainer_database (user_id, database_id) values
-  (3, 1), (4, 2),
-  (7, 3), (7, 4);
-
 insert into "query"(id, database_id, title, description, sql_text,
                        scheduled, email_to, email_subject) values
   (101, 1, 'Account balances', 'Current balances for all accounts.',

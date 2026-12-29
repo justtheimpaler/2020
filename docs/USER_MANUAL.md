@@ -1,19 +1,19 @@
 # 20/20 User Manual
 
-This manual explains normal browser operations for the three application roles: **User**, **Maintainer**, and **Administrator**. For server deployment and initial preparation, see the [Installation Manual](INSTALLATION_MANUAL.md).
+This manual explains normal browser operations for the three application roles: **Reporter**, **Maintainer**, and **Administrator**. For server deployment and initial preparation, see the [Installation Manual](INSTALLATION_MANUAL.md).
 
 ## Contents
 
 1. [Roles and access](#1-roles-and-access)
 2. [Signing in and common navigation](#2-signing-in-and-common-navigation)
-3. [User: finding and running reports](#3-user-finding-and-running-reports)
+3. [Reporter: finding and running reports](#3-reporter-finding-and-running-reports)
 4. [Maintainer: maintaining reports and access](#4-maintainer-maintaining-reports-and-access)
 5. [Administrator: managing the application](#5-administrator-managing-the-application)
 6. [Troubleshooting and support](#6-troubleshooting-and-support)
 
 ## 1. Roles and access
 
-| Operation | User | Maintainer | Administrator |
+| Operation | Reporter | Maintainer | Administrator |
 | --- | --- | --- | --- |
 | Run reports in Query Library | Individually granted reports | Individually granted reports | Individually granted reports |
 | Create, edit, and preview query definitions | No | Assigned databases only | All registered databases |
@@ -21,6 +21,7 @@ This manual explains normal browser operations for the three application roles: 
 | Enable or disable queries | No | Assigned databases only | All registered databases |
 | Create/edit accounts, reset passwords, and enable/disable accounts | No | No | Yes |
 | Assign databases to maintainers | No | No | Yes |
+| Manage teams and grant/revoke roles | No | No | Yes |
 | Configure and enable/disable database connections | No | No | Yes |
 
 **Management authority and report execution access are separate.** Being an administrator, maintaining a database, or creating a query does not automatically put that query in your Query Library. An individual report grant is still required. The editor's Preview is a management operation, not a Query Library grant.
@@ -32,7 +33,7 @@ Only enabled accounts may use the application. A report must be granted to the c
 1. Open the application address supplied by the installer or administrator. Use the production HTTPS address, not a development server address.
 2. Enter your supplied **Username** and **Password**, then select **Sign in**. The cursor starts in the username field.
 3. The application opens **Query Library**. Your username and **Sign out** appear at the top; the application version appears in the footer.
-4. Maintainers also see **User access** and **Manage queries**. Administrators additionally see **Users** and **Databases**.
+4. Maintainers also see **User access** and **Queries**. Administrators additionally see **Users**, **Databases**, **JDBC Drivers**, **Teams**, and **Role grants**.
 5. Select **Sign out** when finished, especially on shared computers. Signing out does not stop background schedules.
 
 There is no public registration or self-service password-reset page. Ask an administrator to create your account or reset a forgotten password.
@@ -42,14 +43,14 @@ Sessions expire after 30 minutes of inactivity by default; an installation may c
 ### Recognizing the work areas
 
 - **Query Library** uses a light-blue outer background.
-- **User access** and **Manage queries** use an orange outer background.
-- **Users** and **Databases** use a dark outer background.
+- **User access** and **Queries** use an orange outer background.
+- Administrator management pages use a dark outer background.
 
-Management work areas have a red main border. These visual differences are reminders to check which screen you are using before changing settings; they are not substitutes for checking permissions.
+These visual differences are reminders to check which screen you are using before changing settings; they are not substitutes for checking permissions.
 
 **Saving rules:** form edits require the appropriate Create/Save button. Access checkboxes and Enable/Disable buttons save immediately and do not save unrelated form edits. Save or copy unfinished work before switching screens, selecting another record, refreshing, or reloading; do not rely on an unsaved-change warning.
 
-## 3. User: finding and running reports
+## 3. Reporter: finding and running reports
 
 This section applies to all three roles when using **Query Library**.
 
@@ -242,27 +243,33 @@ Only reports whose query and database are enabled may receive new grants. Existi
 
 ## 5. Administrator: managing the application
 
-Administrators perform all procedures in sections 3 and 4 across all databases, plus the following account and connection operations. A normal onboarding order is: **configure/enable database → create maintainer and assign scope → create/test queries → create users → grant reports → verify as each role**.
+Administrators perform all procedures in sections 3 and 4 across all databases, plus the following account, team, role, and connection operations. A normal onboarding order is: **configure/enable database → create teams → create accounts → grant roles and assign maintainer database scope → create/test queries → grant reports → verify as each role**.
 
 ### 5.1 Create and maintain accounts
 
 1. Open **Users** and select **New user** in **Create or edit a user**.
 2. Enter a unique **Username** of 6–100 characters: letters, digits, dots, underscores, `@`, or hyphens, starting with a letter or digit.
-3. Choose **User**, **Maintainer**, or **Administrator**. Prefer User unless management authority is required.
-4. If the **Password** field is shown, enter a unique password of at least 6 characters and at most **72 UTF-8 bytes**. Non-ASCII characters can occupy several bytes. Use a substantially stronger password than the minimum and share it securely.
-5. For **Maintainer**, check the **Assigned databases** the account may manage. Administrators need no database assignments.
-6. Select **Create user**. New accounts start enabled, but receive no automatic report grants.
-7. Use **User access** to grant approved reports separately, then provide the application address and credentials securely.
+3. If the **Password** field is shown, enter a unique password of at least 6 characters and at most **72 UTF-8 bytes**. Non-ASCII characters can occupy several bytes. Use a substantially stronger password than the minimum and share it securely.
+4. Select **Create user**. New accounts start enabled and receive no roles or report grants automatically.
+5. Grant application roles separately in **Role grants**. Assign any required maintainer database scope in the account's **Maintainer database scope** section.
+6. Use **User access** to grant approved reports separately, then provide the application address and credentials securely.
 
-To edit an account, select it, change the desired fields, and select **Save user**. If **Reset password** is shown, leave it empty to keep the existing password; enter a new value to reset it. Existing passwords are not displayed. Changing away from Maintainer clears its maintainer database assignments, not its report grants.
+To edit an account, select it, change the desired fields, and select **Save user**. Account editing does not grant or revoke roles. If **Reset password** is shown, leave it empty to keep the existing password; enter a new value to reset it. Existing passwords are not displayed. Maintainer database scope is managed separately from role grants and report grants.
 
 When the catalog's `property` table has `SSO_ENABLED` set to `false`, neither password field is shown or required. Edits preserve existing passwords; new accounts created without a supplied password receive `a`, encoded using the same BCrypt encoder as sign-in. A valid password supplied directly to the API is preserved in this mode. Accounts created by older versions with random credentials require an administrator password reset; changing the creation default does not overwrite existing accounts. An operator can set `SSO_ENABLED` to `true` to expose the existing-account reset field. Missing or invalid property values retain the password fields.
 
 When `SSO_ENABLED` is explicitly `true`, new accounts receive the initial password `a` automatically on the server, stored as a BCrypt hash. The creation form does not request or submit a password; any creation password supplied directly to the API is ignored in this mode. Existing accounts are not changed, and their optional **Reset password** field remains available with the usual password validation. **Security warning:** `a` is a weak, shared password for password-free creation in either mode, and the current password-login endpoint still accepts it. This setting does not configure external SSO or disable local password login. Missing or invalid property values do not activate this automatic password.
 
-Username, password, role, and enabled-status changes invalidate existing sessions. Changing your own credentials returns you to sign-in. You cannot remove your own administrator role or disable your own account. Maintain a second verified administrator account for recovery; do not rely on one person or credential.
+Username, password, and enabled-status changes invalidate existing sessions. Role grants and revocations also invalidate the affected user's session. Changing your own credentials returns you to sign-in. You cannot disable your own account or revoke your own administrator grant. Maintain a second verified administrator account for recovery; do not rely on one person or credential.
 
-### 5.2 Disable, restore, and audit accounts
+### 5.2 Manage teams and role grants
+
+1. In **Teams**, create a named team. Teams start enabled; edit a team to rename it or disable/reenable it. Disabling a team retains its grant history and prevents new grants to that team.
+2. In **Role grants**, select a user and role. **Administrator** grants are global and have no team. **Maintainer** and **Reporter** grants require an enabled team. Users may hold multiple roles and team-scoped grants.
+3. The role-grant history lists both current and revoked grants. Select **Revoke** only for an active grant. Revocation is recorded rather than deleting the grant row; the user's session is invalidated. The final enabled administrator grant cannot be revoked.
+4. A maintainer's database-management scope is assigned separately on the account record. Role membership does not automatically grant report execution; use **User access** for individual query grants.
+
+### 5.3 Disable, restore, and audit accounts
 
 1. In **Users**, select the account and confirm its identity.
 2. Select **Disable user** to block login and invalidate current sessions, or **Enable user** to restore login eligibility.
@@ -273,7 +280,7 @@ History lists Active/Inactive intervals with From/Until timestamps in **UTC**, t
 
 Disabling an account does **not** stop background report schedules: those belong to queries and run without an initiating user. Stop the relevant query's automation separately if required.
 
-### 5.3 Add or update a report database
+### 5.4 Add or update a report database
 
 The installer must provision the target database/read-only account and install a trusted JDBC JAR under the backend working directory's `lib` folder first. An administrator cannot upload/install driver JARs through this screen.
 
@@ -293,7 +300,7 @@ Use **Refresh databases** after the installer adds/removes JARs. An unavailable 
 
 Connection passwords are recoverable catalog data, not login-password hashes. Restrict administrator access and protect the catalog/backups. Driver code runs with application privileges; use only operator-approved JARs.
 
-### 5.4 Disable or restore a database
+### 5.5 Disable or restore a database
 
 1. Open **Databases**, select the registration, and confirm its title/code.
 2. Select **Disable database** to block new library actions, downloads, manual emails, editor previews, and scheduled executions for all of its queries.

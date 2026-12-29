@@ -3,9 +3,10 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import type { ManagedJdbcDriver } from './jdbc-drivers';
+import type { ManagedTeam } from './teams';
 
 export interface ManagedDatabase {
-  id: number; title: string; url: string; username: string;
+  id: number; title: string; url: string; username: string; teamId: number;
   jdbcDriverId: number; enabled: boolean;
 }
 
@@ -16,6 +17,7 @@ export class Databases implements OnInit {
   readonly databasesChanged = output<void>();
   readonly databases = signal<ManagedDatabase[]>([]);
   readonly jdbcDrivers = signal<ManagedJdbcDriver[]>([]);
+  readonly teams = signal<ManagedTeam[]>([]);
   readonly selected = signal<ManagedDatabase | null>(null);
   readonly loaded = signal(false);
   readonly busy = signal(false);
@@ -29,6 +31,8 @@ export class Databases implements OnInit {
     username: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(200)] }),
     password: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(4096)] }),
     clearPassword: new FormControl(false, { nonNullable: true }),
+    teamId: new FormControl<number | null>(null, { validators: [Validators.required,
+      control => control.value == null || this.teams().some(team => team.id === control.value) ? null : { unavailable: true }] }),
     jdbcDriverId: new FormControl<number | null>(null, { validators: [Validators.required,
       control => control.value == null || this.jdbcDrivers().some(driver => driver.id === control.value) ? null : { unavailable: true }] })
   });
@@ -41,12 +45,15 @@ export class Databases implements OnInit {
     this.loaded.set(false);
     this.clearMessages();
     try {
-      const { databases, drivers } = await firstValueFrom(forkJoin({
+      const { databases, drivers, teams } = await firstValueFrom(forkJoin({
         databases: this.http.get<ManagedDatabase[]>('/api/admin/databases'),
-        drivers: this.http.get<ManagedJdbcDriver[]>('/api/admin/jdbc-drivers/enabled')
+        drivers: this.http.get<ManagedJdbcDriver[]>('/api/admin/jdbc-drivers/enabled'),
+        teams: this.http.get<ManagedTeam[]>('/api/admin/teams')
       }));
       this.databases.set(databases);
       this.jdbcDrivers.set(drivers);
+      this.teams.set(teams);
+      this.form.controls.teamId.updateValueAndValidity();
       this.form.controls.jdbcDriverId.updateValueAndValidity();
       this.loaded.set(true);
     } catch (error) { this.showError(error); }
@@ -67,7 +74,7 @@ export class Databases implements OnInit {
     this.clearMessages();
     this.selected.set(null);
     this.form.reset({ title: `${database.title.slice(0, 94)} (copy)`, url: database.url,
-      username: database.username, password: '', clearPassword: false, jdbcDriverId: database.jdbcDriverId });
+      username: database.username, password: '', clearPassword: false, teamId: database.teamId, jdbcDriverId: database.jdbcDriverId });
     this.message.set('Connection details copied. Enter a password if needed, then add the new database.');
   }
 
@@ -117,7 +124,7 @@ export class Databases implements OnInit {
   private resetForm(database: ManagedDatabase | null): void {
     this.form.reset({ title: database?.title ?? '',
       url: database?.url ?? '', username: database?.username ?? '', password: '', clearPassword: false,
-      jdbcDriverId: database?.jdbcDriverId ?? null });
+      teamId: database?.teamId ?? null, jdbcDriverId: database?.jdbcDriverId ?? null });
   }
 
   private clearMessages(): void { this.error.set(''); this.message.set(''); this.validationErrors.set([]); }

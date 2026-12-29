@@ -9,7 +9,8 @@ describe('Database management', () => {
   let page: Databases;
   let http: HttpTestingController;
   const database: ManagedDatabase = { id: 7, title: 'Reports',
-    url: 'jdbc:postgresql://localhost/reports', username: 'reader', jdbcDriverId: 4, enabled: false };
+    url: 'jdbc:postgresql://localhost/reports', username: 'reader', teamId: 3, jdbcDriverId: 4, enabled: false };
+  const teams = [{ id: 3, name: 'Analytics', enabled: true }];
   const drivers = [
     { id: 4, databaseEngine: 'PostgreSQL', driverLocation: 'postgresql-42.7.15.jar', driverClass: 'org.postgresql.Driver', enabled: true },
     { id: 5, databaseEngine: 'MySQL', driverLocation: 'mysql-connector.jar', driverClass: 'com.mysql.cj.jdbc.Driver', enabled: true }
@@ -23,6 +24,7 @@ describe('Database management', () => {
     fixture.detectChanges();
     http.expectOne('/api/admin/databases').flush([database]);
     http.expectOne('/api/admin/jdbc-drivers/enabled').flush(drivers);
+    http.expectOne('/api/admin/teams').flush(teams);
     await fixture.whenStable();
     fixture.detectChanges();
   });
@@ -44,11 +46,11 @@ describe('Database management', () => {
 
   it('saves a selected driver ID when creating and editing a database', async () => {
     page.form.patchValue({ title: database.title, url: database.url,
-      username: database.username, jdbcDriverId: 5 });
+      username: database.username, teamId: 3, jdbcDriverId: 5 });
     const creating = page.save();
     const createRequest = http.expectOne('/api/admin/databases');
     expect(createRequest.request.body).toEqual({ title: 'Reports',
-      url: database.url, username: 'reader', password: '', jdbcDriverId: 5 });
+      url: database.url, username: 'reader', password: '', teamId: 3, jdbcDriverId: 5 });
     createRequest.flush({ ...database, jdbcDriverId: 5 });
     await creating;
 
@@ -66,7 +68,7 @@ describe('Database management', () => {
     page.cloneDatabase();
     expect(page.selected()).toBeNull();
     expect(page.form.getRawValue()).toEqual({ title: 'Reports (copy)', url: database.url,
-      username: database.username, password: '', clearPassword: false, jdbcDriverId: database.jdbcDriverId });
+      username: database.username, password: '', clearPassword: false, teamId: 3, jdbcDriverId: database.jdbcDriverId });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#database-title').value).toBe('Reports (copy)');
     expect(fixture.nativeElement.querySelector('button[type="submit"]').textContent).toContain('Add database');

@@ -32,7 +32,7 @@ class JdbcDriverManagementTests {
 
     @BeforeEach
     void setup() {
-        when(jdbc.queryForObject(contains("and enabled and admin"), eq(Boolean.class), eq("root"))).thenReturn(true);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("root"))).thenReturn(true);
     }
 
     @Test

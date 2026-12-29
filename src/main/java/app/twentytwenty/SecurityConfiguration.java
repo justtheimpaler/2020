@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.ArrayList;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,12 +50,25 @@ public class SecurityConfiguration {
     @Bean
     UserDetailsService users(JdbcTemplate jdbc) {
         return username -> {
-            var users = jdbc.query("select id, username, password_hash, enabled, admin, maintainer, security_version from \"user\" where username = ?",
-                    (rs, row) -> new AccountUser(User.withUsername(rs.getString("username"))
-                            .password(rs.getString("password_hash"))
-                            .roles(rs.getBoolean("admin") ? new String[]{"USER", "MAINTAINER", "ADMIN"}
-                                    : rs.getBoolean("maintainer") ? new String[]{"USER", "MAINTAINER"} : new String[]{"USER"})
-                            .disabled(!rs.getBoolean("enabled")).build(), rs.getLong("id"), rs.getLong("security_version")), username);
+            var users = jdbc.query("""
+                    select u.id, u.username, u.password_hash, u.enabled, u.security_version,
+                      exists(select 1 from \"grant\" g where g.user_id = u.id and g.role = 'ADMIN'
+                        and g.team_id is null and g.revoked_at is null) as is_admin,
+                      exists(select 1 from \"grant\" g join team t on t.id = g.team_id where g.user_id = u.id
+                        and g.role = 'MAINTAINER' and g.revoked_at is null and t.enabled) as is_maintainer,
+                      exists(select 1 from \"grant\" g join team t on t.id = g.team_id where g.user_id = u.id
+                        and g.role = 'REPORTER' and g.revoked_at is null and t.enabled) as is_reporter
+                    from \"user\" u where u.username = ?
+                    """, (rs, row) -> {
+                var roles = new ArrayList<String>();
+                roles.add("USER");
+                if (rs.getBoolean("is_admin")) roles.add("ADMIN");
+                if (rs.getBoolean("is_maintainer")) roles.add("MAINTAINER");
+                if (rs.getBoolean("is_reporter")) roles.add("REPORTER");
+                return new AccountUser(User.withUsername(rs.getString("username")).password(rs.getString("password_hash"))
+                        .roles(roles.toArray(String[]::new)).disabled(!rs.getBoolean("enabled")).build(),
+                        rs.getLong("id"), rs.getLong("security_version"));
+            }, username);
             if (users.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
             return users.getFirst();
         };
@@ -78,6 +92,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/config/badge", "/api/config/version", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MAINTAINER")
+                        .requestMatchers("/api/queries", "/api/queries/**").hasAnyRole("ADMIN", "MAINTAINER", "REPORTER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .securityContext(context -> context.securityContextRepository(repository))

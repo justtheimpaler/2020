@@ -86,21 +86,30 @@ public class AdminController {
     @GetMapping("/catalog")
     public Catalog catalog(Principal principal) {
         boolean admin = access.requireManagement(principal);
-        return new Catalog(jdbc.query("select id, username, enabled, admin, maintainer from \"user\" order by username",
+        return new Catalog(jdbc.query("""
+                select u.id, u.username, u.enabled,
+                  exists(select 1 from \"grant\" g where g.user_id = u.id and g.role = 'ADMIN' and g.team_id is null and g.revoked_at is null) as admin,
+                  exists(select 1 from \"grant\" g join team t on t.id = g.team_id where g.user_id = u.id and g.role = 'MAINTAINER' and g.revoked_at is null and t.enabled) as maintainer
+                from \"user\" u order by u.username
+                """,
                 (rs, row) -> new ManagedUser(rs.getLong("id"), rs.getString("username"),
                         rs.getBoolean("enabled"), rs.getBoolean("admin"), rs.getBoolean("maintainer"))),
                 jdbc.query("""
                         select id, title, enabled from "database" d where ? or exists (
-                          select 1 from maintainer_database m join "user" u on u.id = m.user_id
-                          where m.database_id = d.id and u.username = ? and u.enabled and u.maintainer)
+                          select 1 from "user" u join "grant" g on g.user_id = u.id
+                          join team t on t.id = g.team_id
+                          where d.team_id = t.id and u.username = ? and u.enabled and g.role = 'MAINTAINER'
+                            and g.revoked_at is null and t.enabled)
                         order by title
                         """, (rs, row) -> new ManagedDatabase(rs.getLong("id"), rs.getString("title"), rs.getBoolean("enabled")),
                         admin, principal.getName()),
                 jdbc.query("""
                         select q.id, q.database_id, d.title as database_title, q.title, q.enabled and d.enabled as enabled, q.color_id
                         from "query" q join "database" d on d.id = q.database_id
-                        where ? or exists (select 1 from maintainer_database m join "user" u on u.id = m.user_id
-                          where m.database_id = q.database_id and u.username = ? and u.enabled and u.maintainer)
+                        where ? or exists (select 1 from "user" u join "grant" g on g.user_id = u.id
+                          join team t on t.id = g.team_id
+                          where d.team_id = t.id and u.username = ? and u.enabled and g.role = 'MAINTAINER'
+                            and g.revoked_at is null and t.enabled)
                         order by d.title, q.title
                         """, (rs, row) -> new ManagedQuery(rs.getLong("id"), rs.getLong("database_id"),
                         rs.getString("database_title"), rs.getString("title"), rs.getBoolean("enabled"), rs.getLong("color_id")),
@@ -114,10 +123,12 @@ public class AdminController {
         requireUser(userId);
         if (admin) return jdbc.queryForList("select query_id from query_access where user_id = ? order by query_id", Long.class, userId);
         return jdbc.queryForList("""
-                select a.query_id from query_access a join "query" q on q.id = a.query_id
+                  select a.query_id from query_access a join "query" q on q.id = a.query_id
                 where a.user_id = ? and exists (
-                  select 1 from maintainer_database m join "user" u on u.id = m.user_id
-                  where m.database_id = q.database_id and u.username = ? and u.enabled and u.maintainer)
+                  select 1 from "query" scoped_query join "database" d on d.id = scoped_query.database_id
+                  join "grant" g on g.team_id = d.team_id join "user" u on u.id = g.user_id join team t on t.id = g.team_id
+                  where scoped_query.id = a.query_id and u.username = ? and u.enabled and g.role = 'MAINTAINER'
+                    and g.revoked_at is null and t.enabled)
                 order by a.query_id
                 """, Long.class, userId, principal.getName());
     }

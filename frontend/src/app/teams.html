@@ -1,0 +1,47 @@
+<section class="admin-panel" aria-labelledby="teams-title">
+  <h1 id="teams-title">Manage Teams</h1>
+  <p class="muted">Create and maintain teams used to scope maintainer and reporter role grants. Disabled teams cannot receive new grants; existing grants remain in the audit history.</p>
+  @if (error()) {
+    <div class="notice error" role="alert">{{ error() }}
+      @if (validationErrors().length) { <ul>@for (entry of validationErrors(); track entry[0]) { <li><strong>{{ entry[0] }}:</strong> {{ entry[1] }}</li> }</ul> }
+    </div>
+  }
+  @if (message()) { <p class="notice success" role="status">{{ message() }}</p> }
+  @if (busy()) { <p class="muted" role="status">Working…</p> }
+  @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading teams</button> }
+
+  <label for="manage-team">Create or edit a team</label>
+  <select #teamSelect id="manage-team" [value]="selected()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectTeam(+teamSelect.value)">
+    <option value="">--- New team ---</option>
+    @for (team of teams(); track team.id) {
+      <option [value]="team.id">{{ team.name }} · {{ team.enabled ? 'Enabled' : 'Disabled' }} · #{{ team.id }}</option>
+    }
+  </select>
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <fieldset [disabled]="busy() || !loaded()">
+      <legend>{{ selected() ? 'Edit team' : 'New team (enabled on creation)' }}</legend>
+      <label for="team-name">Team name *</label>
+      <input id="team-name" formControlName="name" required maxlength="100">
+      @if (form.controls.name.touched && form.controls.name.invalid) {
+        <p class="field-error" role="alert">Enter a team name of at most 100 characters.</p>
+      }
+      @if (selected()) {
+        <label class="checkbox-label"><input type="checkbox" formControlName="enabled"> Enabled</label>
+        <p class="field-hint">Disabling a team prevents new role grants. Existing grant records are retained for audit.</p>
+      }
+      <button type="submit" class="primary" [disabled]="form.invalid">{{ selected() ? 'Save team' : 'Create team' }}</button>
+    </fieldset>
+  </form>
+
+  <h2>Teams</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th scope="col">Team</th><th scope="col">Status</th><th scope="col">Created (UTC)</th><th scope="col">Modified (UTC)</th></tr></thead>
+    <tbody>
+      @for (team of teams(); track team.id) {
+        <tr><td>{{ team.name }} <span class="muted">#{{ team.id }}</span></td><td>{{ team.enabled ? 'Enabled' : 'Disabled' }}</td>
+          <td>{{ team.createdAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }} by #{{ team.createdBy }}</td>
+          <td>{{ team.modifiedAt ? (team.modifiedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}{{ team.modifiedBy ? ' by #' + team.modifiedBy : '' }}</td></tr>
+      } @empty { <tr><td colspan="4">No teams have been created.</td></tr> }
+    </tbody>
+  </table></div>
+</section>

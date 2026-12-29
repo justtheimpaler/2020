@@ -190,12 +190,24 @@ In the JDBC Drivers page add some margin between the buttons "Disable JDBC Drive
 
 Use dark mode for the furthermost background of the "JDBC Drivers" page.
 
-Define teams and roles:
 
-  - The end-user role will be assigned to a user for a team.
-  - The maintainer role will be assigned to a user for a team.
+The database was modified in the build.sql and clean.sql scripts, and in the running database: the tables "team" and "grant" were added, and the table "user" was modified. All roles now granted and revoked are recorded in the "grant" table, for all roles (admin, maintainer, and reporter). Please add a new page to manage teams only available to admin roles, and another page to grant/revoke roles, also available to admin roles only.
 
-User and roles should always have a begin date and and end date. The end date can be extended as needed. The begin date can only be updated if in the future.
+The database was modified in the build.sql and clean.sql scripts, and in the running database: the database table now has a foreign key to the team table to ensure that a database belongs to a team. Also, the maintainer_database table was removed; now the maintainers of a database are solely determined by the grant of the user to the team.
+
+```
+    jdbc-driver
+        ^
+        |
+    database  ---> team <-------------- query <--- parameter
+                    ^                     ^
+                    |                     |
+                   grant ---> user <--- access
+```
+
+
+
+
 
 
 

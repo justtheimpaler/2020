@@ -34,6 +34,8 @@
         <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
         @if (user()?.admin) {
           <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
+          <button type="button" [class.primary]="screen() === 'role-grants'" [attr.aria-current]="screen() === 'role-grants' ? 'page' : null" (click)="navigate('role-grants')" [disabled]="busy()">Grants</button>
+          <button type="button" [class.primary]="screen() === 'teams'" [attr.aria-current]="screen() === 'teams' ? 'page' : null" (click)="navigate('teams')" [disabled]="busy()">Teams</button>
           <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
           <button type="button" [class.primary]="screen() === 'jdbc-drivers'" [attr.aria-current]="screen() === 'jdbc-drivers' ? 'page' : null" (click)="navigate('jdbc-drivers')" [disabled]="busy()">JDBC Drivers</button>
         }
@@ -45,6 +47,10 @@
       <app-databases (databasesChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
     } @else if (user()?.admin && screen() === 'jdbc-drivers') {
       <app-jdbc-drivers (sessionExpired)="adminSessionExpired()" />
+    } @else if (user()?.admin && screen() === 'teams') {
+      <app-teams (sessionExpired)="adminSessionExpired()" />
+    } @else if (user()?.admin && screen() === 'role-grants') {
+      <app-role-grants (sessionExpired)="adminSessionExpired()" />
     } @else if (canManage() && (screen() === 'access' || screen() === 'create')) {
       <app-admin [mode]="screen() === 'access' ? 'access' : 'create'" (catalogChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
     } @else {

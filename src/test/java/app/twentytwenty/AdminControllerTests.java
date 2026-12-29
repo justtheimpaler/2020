@@ -93,12 +93,12 @@ class AdminControllerTests {
 
     @Test
     @SuppressWarnings("unchecked")
-    void loadsAdministratorRolesFromTheDatabaseFlag() throws Exception {
+    void loadsAdministratorRolesFromActiveGrantRecords() throws Exception {
         var rs = mock(ResultSet.class);
         when(rs.getString("username")).thenReturn("root");
         when(rs.getString("password_hash")).thenReturn("stored-password-hash");
         when(rs.getBoolean("enabled")).thenReturn(true);
-        when(rs.getBoolean("admin")).thenReturn(true, false);
+        when(rs.getBoolean("is_admin")).thenReturn(true, false);
         when(jdbc.query(anyString(), any(RowMapper.class), eq("root"))).thenAnswer(invocation -> {
             RowMapper<UserDetails> mapper = invocation.getArgument(1);
             return List.of(mapper.mapRow(rs, 0));

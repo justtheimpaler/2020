@@ -104,7 +104,11 @@ public class JdbcDriverManagementController {
 
     private void beginChange(Principal principal) {
         access.requireAdmin(principal);
-        jdbc.queryForList("select id from \"user\" where username = ? and enabled and admin for update", Long.class, principal.getName());
+        jdbc.queryForList("""
+                select u.id from \"user\" u where u.enabled and exists (
+                  select 1 from \"grant\" g where g.user_id = u.id and g.role = 'ADMIN' and g.team_id is null and g.revoked_at is null
+                ) order by u.id for update
+                """, Long.class);
         access.requireAdmin(principal);
     }
 

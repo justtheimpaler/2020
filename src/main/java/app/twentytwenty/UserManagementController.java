@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -22,11 +21,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/admin/users")
 public class UserManagementController {
-    public enum Role { USER, MAINTAINER, ADMIN }
-    public record UserDefinition(String username, String password, Role role, List<Long> databaseIds) {}
+    public enum Role { ADMIN, MAINTAINER, REPORTER }
+    public record UserDefinition(String username, String password) {}
     public record UserStatus(Boolean enabled) {}
     public record UserSettings(boolean ssoEnabled, boolean automaticPassword) {}
-    public record Account(long id, String username, boolean enabled, Role role, List<Long> databaseIds) {}
+    public record Account(long id, String username, boolean enabled, List<Role> roles) {}
     public record StatusPeriod(long id, boolean enabled, OffsetDateTime from, OffsetDateTime until,
                                String changedBy, String source) {}
     private record LockedUser(String username, boolean enabled) {}
@@ -61,10 +60,9 @@ public class UserManagementController {
     @Transactional(readOnly = true)
     public List<Account> users(Principal principal) {
         access.requireAdmin(principal);
-        return jdbc.query("select id, username, enabled, admin, maintainer from \"user\" order by username",
+        return jdbc.query("select id, username, enabled from \"user\" order by username",
                 (rs, row) -> new Account(rs.getLong("id"), rs.getString("username"), rs.getBoolean("enabled"),
-                        rs.getBoolean("admin") ? Role.ADMIN : rs.getBoolean("maintainer") ? Role.MAINTAINER : Role.USER,
-                        databases(rs.getLong("id"))));
+                        roles(rs.getLong("id"))));
     }
 
     @GetMapping("/settings")
@@ -82,18 +80,16 @@ public class UserManagementController {
         var settings = userSettings();
         // In SSO mode, creation credentials are assigned on the server, not by the client.
         var validationDefinition = settings.automaticPassword()
-                ? new UserDefinition(definition.username(), null, definition.role(), definition.databaseIds()) : definition;
+                ? new UserDefinition(definition.username(), null) : definition;
         validate(validationDefinition, settings.ssoEnabled() && !settings.automaticPassword());
         String password = settings.automaticPassword() ? "a" : definition.password();
         if (password == null || password.isEmpty()) password = "a";
         String passwordHash = encoder.encode(password);
 
         Long id = jdbc.queryForObject("""
-                insert into "user"(username, password_hash, admin, maintainer) values (?, ?, ?, ?) returning id
-                """, Long.class, definition.username().trim(), passwordHash,
-                definition.role() == Role.ADMIN, definition.role() == Role.MAINTAINER);
+                insert into "user"(username, password_hash) values (?, ?) returning id
+                """, Long.class, definition.username().trim(), passwordHash);
         if (id == null) throw new IllegalStateException("User ID was not returned");
-        saveDatabases(id, definition);
         return account(id);
     }
 
@@ -103,14 +99,11 @@ public class UserManagementController {
         beginChange(principal);
         var target = lockUser(userId);
         validate(definition, false);
-        if (target.username().equals(principal.getName()) && definition.role() != Role.ADMIN)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot remove your own administrator role");
         jdbc.update("""
-                update "user" set username = ?, admin = ?, maintainer = ? where id = ?
-                """, definition.username().trim(), definition.role() == Role.ADMIN, definition.role() == Role.MAINTAINER, userId);
+                update "user" set username = ? where id = ?
+                """, definition.username().trim(), userId);
         if (definition.password() != null && !definition.password().isEmpty())
             jdbc.update("update \"user\" set password_hash = ? where id = ?", encoder.encode(definition.password()), userId);
-        saveDatabases(userId, definition);
         return account(userId);
     }
 
@@ -146,7 +139,11 @@ public class UserManagementController {
     private void beginChange(Principal principal) {
         access.requireAdmin(principal);
         // Serialize administrator changes and recheck after waiting for concurrent revocations.
-        jdbc.queryForList("select id from \"user\" where enabled and admin order by id for update", Long.class);
+        jdbc.queryForList("""
+                select u.id from \"user\" u where u.enabled and exists (
+                  select 1 from \"grant\" g where g.user_id = u.id and g.role = 'ADMIN' and g.team_id is null and g.revoked_at is null
+                ) order by u.id for update
+                """, Long.class);
         access.requireAdmin(principal);
         jdbc.queryForObject("select set_config('app.changed_by', ?, true)", String.class, principal.getName());
     }
@@ -164,24 +161,17 @@ public class UserManagementController {
     }
 
     private Account account(long userId) {
-        return jdbc.queryForObject("select id, username, enabled, admin, maintainer from \"user\" where id = ?",
+        return jdbc.queryForObject("select id, username, enabled from \"user\" where id = ?",
                 (rs, row) -> new Account(rs.getLong("id"), rs.getString("username"), rs.getBoolean("enabled"),
-                        rs.getBoolean("admin") ? Role.ADMIN : rs.getBoolean("maintainer") ? Role.MAINTAINER : Role.USER,
-                        databases(userId)), userId);
+                        roles(userId)), userId);
     }
 
-    private List<Long> databases(long userId) {
-        return jdbc.queryForList("select database_id from maintainer_database where user_id = ? order by database_id", Long.class, userId);
-    }
-
-    private void saveDatabases(long userId, UserDefinition definition) {
-        jdbc.update("delete from maintainer_database where user_id = ?", userId);
-        for (Long databaseId : databaseIds(definition))
-            jdbc.update("insert into maintainer_database(user_id, database_id) values (?, ?)", userId, databaseId);
-    }
-
-    private List<Long> databaseIds(UserDefinition definition) {
-        return definition.databaseIds() == null ? List.of() : definition.databaseIds();
+    private List<Role> roles(long userId) {
+        return jdbc.query("""
+                select distinct g.role from \"grant\" g left join team t on t.id = g.team_id
+                where g.user_id = ? and g.revoked_at is null and (g.role = 'ADMIN' and g.team_id is null or t.enabled)
+                order by g.role
+                """, (rs, row) -> Role.valueOf(rs.getString("role")), userId);
     }
 
     private UserSettings userSettings() {
@@ -201,17 +191,6 @@ public class UserManagementController {
                     || password.getBytes(StandardCharsets.UTF_8).length > 72)
                 errors.put("password", "Use at least 6 characters and at most 72 UTF-8 bytes");
         }
-        if (definition.role() == null) errors.put("role", "Select a user type");
-        var ids = databaseIds(definition);
-        if (ids.size() > 500 || ids.stream().anyMatch(id -> id == null || id <= 0))
-            errors.put("databaseIds", "Select valid databases (at most 500)");
-        else if (definition.role() != Role.MAINTAINER && !ids.isEmpty())
-            errors.put("databaseIds", "Only maintainers need database assignments; administrators can manage every database");
-        else for (Long id : new LinkedHashSet<>(ids)) {
-            if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from \"database\" where id = ?)", Boolean.class, id)))
-                errors.put("databaseIds", "One or more selected databases no longer exist");
-        }
-        if (new LinkedHashSet<>(ids).size() != ids.size()) errors.put("databaseIds", "Select each database only once");
         if (!errors.isEmpty()) throw new ParameterValidator.InvalidParameters(errors);
     }
 }

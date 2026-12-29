@@ -104,14 +104,19 @@ describe('20/20', () => {
     showCatalog();
     expect(fixture.nativeElement.querySelector('.admin-navigation')).toBeNull();
     await app.navigate('access');
+    await app.navigate('teams');
     expect(app.screen()).toBe('library');
     http.expectNone('/api/admin/catalog');
 
     app.user.set({ username: 'admin', admin: true });
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(6);
+    expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(8);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Queries')).toBe(true);
+    expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
+      .some(button => button.textContent?.trim() === 'Teams')).toBe(true);
+    expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
+      .some(button => button.textContent?.trim() === 'Role grants')).toBe(true);
     await app.navigate('access');
     fixture.detectChanges();
     http.expectOne('/api/admin/catalog').flush({ users: [], databases: [], queries: [] });
@@ -121,6 +126,18 @@ describe('20/20', () => {
     await app.navigate('create');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe('Define Queries');
+    await app.navigate('teams');
+    fixture.detectChanges();
+    http.expectOne('/api/admin/teams').flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#teams-title').textContent).toBe('Manage Teams');
+    await app.navigate('role-grants');
+    fixture.detectChanges();
+    http.expectOne('/api/admin/grants').flush({ users: [], teams: [], grants: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Grant or Revoke Roles');
   });
 
   it('resets administrator navigation and catalog state when a session expires', () => {

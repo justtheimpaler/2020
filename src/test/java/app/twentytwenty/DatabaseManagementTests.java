@@ -40,18 +40,20 @@ class DatabaseManagementTests {
     private ResultSet driverRow;
     private static final String DEFINITION = """
             {"title":"Reports","url":"jdbc:postgresql://localhost/reports",
-             "username":"reader","password":"private secret","jdbcDriverId":4}
+             "username":"reader","password":"private secret","jdbcDriverId":4,"teamId":3}
             """;
 
     @BeforeEach
     void setup() throws Exception {
-        when(jdbc.queryForObject(contains("and enabled and admin"), eq(Boolean.class), eq("root"))).thenReturn(true);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("root"))).thenReturn(true);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), anyLong())).thenReturn(true);
         row = mock(ResultSet.class);
         driverRow = mock(ResultSet.class);
         when(row.getLong("id")).thenReturn(7L);
         when(row.getString("title")).thenReturn("Reports");
         when(row.getString("url")).thenReturn("jdbc:postgresql://localhost/reports");
         when(row.getString("username")).thenReturn("reader");
+        when(row.getLong("team_id")).thenReturn(3L);
         when(row.getString("password")).thenReturn("existing secret");
         when(row.getLong("jdbc_driver_id")).thenReturn(4L);
         when(row.getBoolean("driver_enabled")).thenReturn(true);
@@ -117,7 +119,7 @@ class DatabaseManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.password").doesNotExist());
-        verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq("Reports"),
+        verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), eq("Reports"),
                 eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq("private secret"), eq(4L));
         verifyNoInteractions(databases);
     }
@@ -128,6 +130,7 @@ class DatabaseManagementTests {
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         mvc.perform(get("/api/admin/databases").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Reports"))
+                .andExpect(jsonPath("$[0].teamId").value(3))
                 .andExpect(jsonPath("$[0].jdbcDriverId").value(4))
                 .andExpect(jsonPath("$[0].password").doesNotExist());
         verify(row, never()).getString("password");
@@ -179,7 +182,7 @@ class DatabaseManagementTests {
             mvc.perform(put("/api/admin/databases/7").with(user("root").roles("ADMIN")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(definition))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.password").doesNotExist());
-            verify(jdbc).update(startsWith("update \"database\" set title"), eq("Reports"),
+            verify(jdbc).update(startsWith("update \"database\" set team_id"), eq(3L), eq("Reports"),
                     eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq(password.equals("null") ? "existing secret" : ""),
                     eq(4L), eq(7L));
         }

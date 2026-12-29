@@ -3,11 +3,10 @@ import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import type { AdminCatalog } from './admin';
 
-export type UserRole = 'USER' | 'MAINTAINER' | 'ADMIN';
+export type UserRole = 'ADMIN' | 'MAINTAINER' | 'REPORTER';
 export interface ManagedAccount {
-  id: number; username: string; enabled: boolean; role: UserRole; databaseIds: number[];
+  id: number; username: string; enabled: boolean; roles: UserRole[];
 }
 export interface StatusPeriod {
   id: number; enabled: boolean; from: string; until: string | null; changedBy: string | null;
@@ -21,9 +20,7 @@ export class Users implements OnInit {
   readonly sessionExpired = output<void>();
   readonly usersChanged = output<void>();
   readonly users = signal<ManagedAccount[]>([]);
-  readonly databases = signal<AdminCatalog['databases']>([]);
   readonly selected = signal<ManagedAccount | null>(null);
-  readonly databaseIds = signal<number[]>([]);
   readonly history = signal<StatusPeriod[]>([]);
   readonly historyLoaded = signal(false);
   readonly loaded = signal(false);
@@ -37,8 +34,7 @@ export class Users implements OnInit {
   readonly form = new FormGroup({
     username: new FormControl('', { nonNullable: true, validators: [Validators.required,
       Validators.pattern(/^[A-Za-z0-9][A-Za-z0-9._@-]{5,99}$/)] }),
-    password: new FormControl('', { nonNullable: true, validators: [Validators.minLength(6), Validators.maxLength(72)] }),
-    role: new FormControl<UserRole>('USER', { nonNullable: true, validators: [Validators.required] })
+    password: new FormControl('', { nonNullable: true, validators: [Validators.minLength(6), Validators.maxLength(72)] })
   });
 
   ngOnInit(): void { void this.load(); }
@@ -49,13 +45,11 @@ export class Users implements OnInit {
     this.loaded.set(false);
     this.clearMessages();
     try {
-      const [users, catalog, settings] = await Promise.all([
+      const [users, settings] = await Promise.all([
         firstValueFrom(this.http.get<ManagedAccount[]>('/api/admin/users')),
-        firstValueFrom(this.http.get<AdminCatalog>('/api/admin/catalog')),
         firstValueFrom(this.http.get<{ ssoEnabled: boolean; automaticPassword: boolean }>('/api/admin/users/settings'))
       ]);
       this.users.set(users);
-      this.databases.set(catalog.databases);
       this.ssoEnabled.set(settings.ssoEnabled);
       this.automaticPassword.set(settings.automaticPassword);
       this.configurePasswordControl();
@@ -69,9 +63,8 @@ export class Users implements OnInit {
     this.clearMessages();
     const user = this.users().find(user => user.id === id) ?? null;
     this.selected.set(user);
-    this.form.reset({ username: user?.username ?? '', password: '', role: user?.role ?? 'USER' });
+    this.form.reset({ username: user?.username ?? '', password: '' });
     this.configurePasswordControl();
-    this.databaseIds.set([...(user?.databaseIds ?? [])]);
     this.history.set([]);
     this.historyLoaded.set(false);
     if (!user) return;
@@ -88,17 +81,6 @@ export class Users implements OnInit {
     finally { this.busy.set(false); }
   }
 
-  changeRole(): void {
-    if (this.form.controls.role.value !== 'MAINTAINER') this.databaseIds.set([]);
-  }
-
-  toggleDatabase(id: number, checkbox: HTMLInputElement): void {
-    if (this.busy() || this.form.controls.role.value !== 'MAINTAINER') {
-      checkbox.checked = this.databaseIds().includes(id); return;
-    }
-    this.databaseIds.update(ids => checkbox.checked ? [...new Set([...ids, id])] : ids.filter(value => value !== id));
-  }
-
   async save(): Promise<void> {
     if (this.busy() || !this.loaded()) return;
     this.clearMessages();
@@ -107,25 +89,20 @@ export class Users implements OnInit {
     const fields = this.form.getRawValue();
     if (this.form.invalid || (this.passwordEditable() && !editing && !fields.password)) {
       this.error.set(this.passwordEditable()
-        ? 'Enter a valid username (at least 6 characters), user type, and password (at least 6 characters for new or reset passwords).'
-        : 'Enter a valid username (at least 6 characters) and user type.'); return;
-    }
-    if (editing?.username === this.currentUsername() && fields.role !== 'ADMIN') {
-      this.error.set('You cannot remove your own administrator role.'); return;
+        ? 'Enter a valid username (at least 6 characters) and password (at least 6 characters for new or reset passwords).'
+        : 'Enter a valid username (at least 6 characters).'); return;
     }
     this.busy.set(true);
     try {
-      const body = { username: fields.username, role: fields.role,
-        ...(this.passwordEditable() ? { password: fields.password } : {}),
-        databaseIds: fields.role === 'MAINTAINER' ? this.databaseIds() : [] };
+      const body = { username: fields.username,
+        ...(this.passwordEditable() ? { password: fields.password } : {}) };
       const saved = await firstValueFrom(editing
         ? this.http.put<ManagedAccount>(`/api/admin/users/${editing.id}`, body)
         : this.http.post<ManagedAccount>('/api/admin/users', body));
       this.users.update(users => [...users.filter(user => user.id !== saved.id), saved]
         .sort((left, right) => left.username.localeCompare(right.username)));
       this.selected.set(saved);
-      this.databaseIds.set([...saved.databaseIds]);
-      this.form.reset({ username: saved.username, role: saved.role, password: '' });
+      this.form.reset({ username: saved.username, password: '' });
       this.configurePasswordControl();
       this.message.set(editing ? 'User updated.' : 'User created and enabled.');
       if (editing?.username === this.currentUsername() && (saved.username !== editing.username || body.password)) {

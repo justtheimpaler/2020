@@ -27,8 +27,7 @@ public class SsoLoginController {
   private final AdministrationAccess access;
   private final HttpSessionSecurityContextRepository repository;
 
-  private record Target(long id, String username, String passwordHash, boolean admin, boolean maintainer,
-      long securityVersion) {
+  private record Target(long id, String username, String passwordHash, long securityVersion) {
   }
 
   public SsoLoginController(JdbcTemplate jdbc, HttpSessionSecurityContextRepository repository) {
@@ -57,18 +56,22 @@ public class SsoLoginController {
     log.info("*** SSO 3");
 
     var targets = jdbc.query("""
-        select id, username, password_hash, admin, maintainer, security_version
+        select id, username, password_hash, security_version
         from "user" where username = ? and enabled
         """, (rs, row) -> new Target(rs.getLong("id"), rs.getString("username"), rs.getString("password_hash"),
-        rs.getBoolean("admin"), rs.getBoolean("maintainer"), rs.getLong("security_version")), username);
+        rs.getLong("security_version")), username);
     if (targets.isEmpty())
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Enabled user not found");
     log.info("*** SSO 4");
 
     var target = targets.getFirst();
-    String[] roles = target.admin() ? new String[] { "USER", "MAINTAINER", "ADMIN" }
-        : target.maintainer() ? new String[] { "USER", "MAINTAINER" } : new String[] { "USER" };
-    var details = User.withUsername(target.username()).password(target.passwordHash()).roles(roles).build();
+    var roles = new java.util.ArrayList<String>();
+    roles.add("USER");
+    roles.addAll(jdbc.queryForList("""
+        select distinct g.role from "grant" g left join team t on t.id = g.team_id
+        where g.user_id = ? and g.revoked_at is null and (g.role = 'ADMIN' and g.team_id is null or t.enabled)
+        """, String.class, target.id()));
+    var details = User.withUsername(target.username()).password(target.passwordHash()).roles(roles.toArray(String[]::new)).build();
     var principal = new SecurityConfiguration.AccountUser(details, target.id(), target.securityVersion());
     var authenticated = org.springframework.security.authentication.UsernamePasswordAuthenticationToken
         .authenticated(principal, null, principal.getAuthorities());

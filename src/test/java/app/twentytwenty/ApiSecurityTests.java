@@ -175,7 +175,7 @@ class ApiSecurityTests {
                 List.of(new Parameter(1, "amount", "Amount", ParameterType.NUMERIC, true, null, 20, null, null)));
         when(catalog.groups("alice")).thenReturn(List.of(new DatabaseGroup(1, "Accounting", List.of(card, interactive),
                 "#30343b", "#f6b26b", "#fff8f0")));
-        mvc.perform(get("/api/queries").with(user("alice"))).andExpect(status().isOk())
+        mvc.perform(get("/api/queries").with(user("alice").roles("REPORTER"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].title").value("Accounting"))
                 .andExpect(jsonPath("$[0].foregroundColor").value("#30343b"))
                 .andExpect(jsonPath("$[0].backgroundColor").value("#f6b26b"))
@@ -205,10 +205,10 @@ class ApiSecurityTests {
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Query disabled or not accessible"));
         when(queries.authorize("alice", 999, Action.CSV)).thenThrow(
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Not accessible"));
-        mvc.perform(csrfPost("/api/queries/101/xlsx").with(user("alice"))
+        mvc.perform(csrfPost("/api/queries/101/xlsx").with(user("alice").roles("REPORTER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"parameters\":{}}"))
                 .andExpect(status().isNotFound());
-        mvc.perform(csrfPost("/api/queries/999/csv").with(user("alice"))
+        mvc.perform(csrfPost("/api/queries/999/csv").with(user("alice").roles("REPORTER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"parameters\":{}}"))
                 .andExpect(status().isNotFound());
         verifyNoInteractions(exports);
@@ -223,7 +223,7 @@ class ApiSecurityTests {
         when(queries.execute(eq(query), eq(Action.EMAIL), anyMap())).thenReturn(result);
         when(emails.queue(query, result)).thenReturn(42L);
 
-        mvc.perform(csrfPost("/api/queries/101/email").with(user("alice"))
+        mvc.perform(csrfPost("/api/queries/101/email").with(user("alice").roles("REPORTER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"parameters\":{}}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.emailId").value(42))
                 .andExpect(jsonPath("$.message").value("Email queued for delivery to the configured recipients"))
@@ -240,7 +240,7 @@ class ApiSecurityTests {
         when(queries.execute(eq(query), eq(Action.EMAIL), anyMap())).thenReturn(result);
         when(emails.queue(query, result)).thenThrow(new DataAccessResourceFailureException("private connection details"));
 
-        mvc.perform(csrfPost("/api/queries/101/email").with(user("alice"))
+        mvc.perform(csrfPost("/api/queries/101/email").with(user("alice").roles("REPORTER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"parameters\":{}}"))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.emailId").doesNotExist())
                 .andExpect(jsonPath("$.message").value("The database operation failed or timed out. Contact an administrator."));
@@ -254,7 +254,7 @@ class ApiSecurityTests {
         var authorization = new QueryService(catalog, new ParameterValidator(), null, properties, mock(QueryExecutionLog.class));
         when(queries.authorize("alice", 101, Action.EMAIL))
                 .thenAnswer(invocation -> authorization.authorize("alice", 101, Action.EMAIL));
-        mvc.perform(csrfPost("/api/queries/101/email").with(user("alice"))
+        mvc.perform(csrfPost("/api/queries/101/email").with(user("alice").roles("REPORTER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"parameters\":{}}"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(emails);
@@ -267,7 +267,7 @@ class ApiSecurityTests {
         when(queries.authorize("alice", 101, Action.PREVIEW)).thenReturn(query);
         when(queries.execute(eq(query), eq(Action.PREVIEW), anyMap())).thenThrow(
                 new ParameterValidator.InvalidParameters(Map.of("amount", "This parameter is required")));
-        mvc.perform(csrfPost("/api/queries/101/preview").with(user("alice"))
+        mvc.perform(csrfPost("/api/queries/101/preview").with(user("alice").roles("REPORTER"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"parameters\":{}}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.amount").value("This parameter is required"));
