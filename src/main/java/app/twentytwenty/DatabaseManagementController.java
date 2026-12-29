@@ -78,6 +78,11 @@ public class DatabaseManagementController {
         beginChange(principal);
         var existing = lock(databaseId);
         var driver = validate(definition);
+        if (definition.teamId() != existing.teamId() && Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select 1 from "query" where database_id = ?)
+                """, Boolean.class, databaseId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Move or remove the database's queries before changing its team");
         String password = definition.password() == null ? existing.connection().password() : definition.password();
         if (existing.enabled()) prepare(new SecondaryDatabases.Definition(existing.connection().databaseId(),
                 definition.url().trim(), definition.username().trim(), password, driver.driverLocation(), driver.driverClass()));
@@ -115,7 +120,8 @@ public class DatabaseManagementController {
         access.requireAdmin(principal);
         jdbc.queryForList("""
                 select u.id from \"user\" u where u.enabled and exists (
-                  select 1 from \"grant\" g where g.user_id = u.id and g.role = 'ADMIN' and g.team_id is null and g.revoked_at is null
+                  select 1 from "grant" g join role r on r.id = g.role_id
+                  where g.user_id = u.id and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null
                 ) order by u.id for update
                 """, Long.class);
         access.requireAdmin(principal);

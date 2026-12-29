@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import org.jspecify.annotations.Nullable;
 import org.postgresql.util.PSQLException;
 import org.springframework.dao.DuplicateKeyException;
@@ -21,7 +22,21 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/admin/users")
 public class UserManagementController {
-    public enum Role { ADMIN, MAINTAINER, REPORTER }
+    public enum Role {
+        ADMIN("ADMIN"), TEAM_MAINTAINER("TEAM MAINTAINER"), QUERY_USER("QUERY_USER");
+
+        private final String roleType;
+
+        Role(String roleType) { this.roleType = roleType; }
+
+        @JsonValue
+        public String roleType() { return roleType; }
+
+        private static Role fromRoleType(String roleType) {
+            for (Role role : values()) if (role.roleType.equals(roleType)) return role;
+            throw new IllegalArgumentException("Unknown role type: " + roleType);
+        }
+    }
     public record UserDefinition(String username, String password) {}
     public record UserStatus(Boolean enabled) {}
     public record UserSettings(boolean ssoEnabled, boolean automaticPassword) {}
@@ -141,7 +156,8 @@ public class UserManagementController {
         // Serialize administrator changes and recheck after waiting for concurrent revocations.
         jdbc.queryForList("""
                 select u.id from \"user\" u where u.enabled and exists (
-                  select 1 from \"grant\" g where g.user_id = u.id and g.role = 'ADMIN' and g.team_id is null and g.revoked_at is null
+                  select 1 from "grant" g join role r on r.id = g.role_id
+                  where g.user_id = u.id and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null
                 ) order by u.id for update
                 """, Long.class);
         access.requireAdmin(principal);
@@ -168,10 +184,12 @@ public class UserManagementController {
 
     private List<Role> roles(long userId) {
         return jdbc.query("""
-                select distinct g.role from \"grant\" g left join team t on t.id = g.team_id
-                where g.user_id = ? and g.revoked_at is null and (g.role = 'ADMIN' and g.team_id is null or t.enabled)
-                order by g.role
-                """, (rs, row) -> Role.valueOf(rs.getString("role")), userId);
+                select distinct r.role_type from "grant" g join role r on r.id = g.role_id
+                left join team t on t.id = r.team_id
+                where g.user_id = ? and g.revoked_at is null and r.enabled
+                  and (r.role_type = 'ADMIN' and r.team_id is null or t.enabled)
+                order by r.role_type
+                """, (rs, row) -> Role.fromRoleType(rs.getString("role_type")), userId);
     }
 
     private UserSettings userSettings() {

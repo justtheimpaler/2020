@@ -51,7 +51,7 @@ class UserManagementTests {
         lockUser("alice", true);
         when(jdbc.queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class))).thenReturn(7L);
         when(jdbc.queryForObject(startsWith("select id, username"), any(RowMapper.class), eq(7L)))
-                .thenReturn(new UserManagementController.Account(7, "alice", true, List.of(UserManagementController.Role.MAINTAINER)));
+                .thenReturn(new UserManagementController.Account(7, "alice", true, List.of(UserManagementController.Role.TEAM_MAINTAINER)));
     }
 
     private void ssoProperty(String... values) {
@@ -68,8 +68,8 @@ class UserManagementTests {
     }
 
     private void maintainer(boolean inScope) {
-        when(jdbc.queryForObject(contains("g.role = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
-        when(jdbc.queryForObject(contains("g.role = 'MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
+        when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
+        when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), anyLong())).thenReturn(inScope);
     }
 
@@ -250,7 +250,7 @@ class UserManagementTests {
     void createsAnAccountWithoutChangingItsTeamRoleGrants() throws Exception {
         mvc.perform(post("/api/admin/users").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.roles[0]").value("MAINTAINER"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.roles[0]").value("TEAM MAINTAINER"))
                 .andExpect(jsonPath("$.databaseIds").doesNotExist()).andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
         var args = ArgumentCaptor.forClass(Object[].class);
@@ -259,7 +259,7 @@ class UserManagementTests {
         assertEquals(2, args.getValue().length);
         verify(jdbc).queryForObject("select set_config('app.changed_by', ?, true)", String.class, "root");
         verify(jdbc, never()).update(contains("maintainer_database"), any(Object[].class));
-        verify(jdbc, never()).update(startsWith("insert into query_access"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("insert into access"), any(Object[].class));
     }
 
     @Test
@@ -274,7 +274,7 @@ class UserManagementTests {
                 .andExpect(status().isOk());
         verify(jdbc).update(eq("update \"user\" set password_hash = ? where id = ?"), anyString(), eq(7L));
         verify(jdbc, never()).update(contains("maintainer_database"), any(Object[].class));
-        verify(jdbc, never()).update(startsWith("delete from query_access"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("delete from access"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("update \"user\" set enabled"), any(Object[].class));
     }
 
@@ -389,11 +389,14 @@ class UserManagementTests {
         maintainer(true);
         when(jdbc.queryForList(contains("select c.id from color c"), eq(Long.class), eq(2L))).thenReturn(List.of(1L));
         when(jdbc.queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class))).thenReturn(301L);
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
+        when(jdbc.update(contains("insert into access(role_id, team_id, role_type, query_id)"), any(Object[].class)))
+                .thenReturn(1);
         mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isCreated());
-        mvc.perform(put("/api/admin/users/7/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
+        mvc.perform(put("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
                 .andExpect(status().isNoContent());
-        mvc.perform(delete("/api/admin/users/7/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
+        mvc.perform(delete("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
                 .andExpect(status().isNoContent());
         maintainer(false);
         mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).with(csrf())
@@ -403,9 +406,9 @@ class UserManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isForbidden());
         mvc.perform(put("/api/admin/queries/301/enabled").with(user("boss").roles("MAINTAINER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}")).andExpect(status().isForbidden());
-        mvc.perform(put("/api/admin/users/7/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
+        mvc.perform(put("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
                 .andExpect(status().isForbidden());
-        mvc.perform(delete("/api/admin/users/7/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
+        mvc.perform(delete("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
                 .andExpect(status().isForbidden());
         verify(jdbc, times(1)).queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class));
     }
@@ -415,9 +418,10 @@ class UserManagementTests {
         maintainer(true);
         mvc.perform(get("/api/admin/catalog").with(user("boss").roles("MAINTAINER"))).andExpect(status().isOk());
         verify(jdbc, times(2)).query(contains("d.team_id = t.id"), any(RowMapper.class), eq(false), eq("boss"));
-        mvc.perform(get("/api/admin/users/7/queries").with(user("boss").roles("MAINTAINER"))).andExpect(status().isOk());
-        verify(jdbc).queryForList(contains("g.team_id = d.team_id"), eq(Long.class), eq(7L), eq("boss"));
-        when(jdbc.queryForObject(contains("g.role = 'MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
+        mvc.perform(get("/api/admin/roles/31/queries").with(user("boss").roles("MAINTAINER"))).andExpect(status().isOk());
+        verify(jdbc).queryForList(contains("a.role_id = ?"), eq(Long.class), eq(31L), eq("boss"));
+        when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
         mvc.perform(get("/api/admin/catalog").with(user("boss").roles("MAINTAINER"))).andExpect(status().isForbidden());
     }
 
@@ -432,8 +436,8 @@ class UserManagementTests {
         mvc.perform(put("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY.replace("\"databaseId\":2", "\"databaseId\":1")))
                 .andExpect(status().isForbidden());
-        verify(jdbc, times(1)).update(startsWith("update \"query\" set database_id"), any(Object[].class));
-        verify(jdbc, times(1)).update("delete from query_parameter where query_id = ?", 301L);
+        verify(jdbc, times(1)).update(startsWith("update \"query\" set team_id"), any(Object[].class));
+        verify(jdbc, times(1)).update("delete from parameter where query_id = ?", 301L);
     }
 
     @Test
@@ -443,6 +447,7 @@ class UserManagementTests {
                 .thenReturn(true, false);
         mvc.perform(get("/api/auth/me").with(user(principal))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.maintainer").value(true)).andExpect(jsonPath("$.admin").value(false))
+                .andExpect(jsonPath("$.queryUser").value(false))
                 .andExpect(jsonPath("$.manager").doesNotExist());
         mvc.perform(get("/api/auth/me").with(user(principal))).andExpect(status().isUnauthorized());
     }
@@ -456,19 +461,28 @@ class UserManagementTests {
         when(rs.getBoolean("enabled")).thenReturn(true);
         when(jdbc.query(startsWith("select u.id, u.username, u.password_hash"), any(RowMapper.class), eq("alice")))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(rs, 0)));
-        for (var role : List.of(UserManagementController.Role.ADMIN, UserManagementController.Role.MAINTAINER, UserManagementController.Role.REPORTER)) {
+        for (var role : List.of(UserManagementController.Role.ADMIN, UserManagementController.Role.TEAM_MAINTAINER, UserManagementController.Role.QUERY_USER)) {
             when(rs.getBoolean("is_admin")).thenReturn(role == UserManagementController.Role.ADMIN);
-            when(rs.getBoolean("is_maintainer")).thenReturn(role == UserManagementController.Role.MAINTAINER);
-            when(rs.getBoolean("is_reporter")).thenReturn(role == UserManagementController.Role.REPORTER);
+            when(rs.getBoolean("is_maintainer")).thenReturn(role == UserManagementController.Role.TEAM_MAINTAINER);
+            when(rs.getBoolean("is_query_user")).thenReturn(role == UserManagementController.Role.QUERY_USER);
             var principal = new SecurityConfiguration().users(jdbc).loadUserByUsername("alice");
-            assertEquals(role == UserManagementController.Role.MAINTAINER, principal.getAuthorities().stream()
+            assertEquals(role == UserManagementController.Role.TEAM_MAINTAINER, principal.getAuthorities().stream()
                     .anyMatch(authority -> authority.getAuthority().equals("ROLE_MAINTAINER")));
             mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                     .content("{\"username\":\"alice\",\"password\":\"a-long-new-password\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.maintainer").value(role != UserManagementController.Role.REPORTER))
+                    .andExpect(jsonPath("$.maintainer").value(role != UserManagementController.Role.QUERY_USER))
                     .andExpect(jsonPath("$.admin").value(role == UserManagementController.Role.ADMIN))
+                    .andExpect(jsonPath("$.queryUser").value(role == UserManagementController.Role.QUERY_USER))
                     .andExpect(jsonPath("$.manager").doesNotExist());
         }
+    }
+
+    private Object roleRow(RowMapper mapper, boolean enabled) throws Exception {
+        var rs = mock(ResultSet.class);
+        when(rs.getString("role_type")).thenReturn("QUERY_USER");
+        when(rs.getObject("team_id", Long.class)).thenReturn(3L);
+        when(rs.getBoolean("enabled")).thenReturn(enabled);
+        return mapper.mapRow(rs, 0);
     }
 }

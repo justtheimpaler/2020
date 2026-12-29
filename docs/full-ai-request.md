@@ -195,22 +195,30 @@ The database was modified in the build.sql and clean.sql scripts, and in the run
 
 The database was modified in the build.sql and clean.sql scripts, and in the running database: the database table now has a foreign key to the team table to ensure that a database belongs to a team. Also, the maintainer_database table was removed; now the maintainers of a database are solely determined by the grant of the user to the team.
 
+Database diagram:
+
+```bash
+                                       property
+
+  user_status_history ---> user                        jdbc-driver
+                            ^                               ^
+                            |                               |
+                          grant ---> role ---> team <--- database
+                                      ^                     ^
+                                      |                     |
+                                   access* -------------> query <--- color
+                                                           ^ ^
+                                                           | |
+                                                   parameter query_execution_log
+
 ```
-    jdbc-driver
-        ^
-        |
-    database  ---> team <-------------- query <--- parameter
-                    ^                     ^
-                    |                     |
-                   grant ---> user <--- access
-```
+\* Only a QUERY_USER role_grant can be referenced by an access entry.
 
+The unique constraint (id, team_id) was added to the database table. The team_id column was added to the query table and a foreign key (database_id, team_id) was added to the query table to point to the database table. The unique constraint (id, team_id, role) was added to the role_grant table. The access table has a new foreign key to role_grant, and also another foreign key to the table query. Please update the app according to these changes.
 
+The relationship between user and role_grant has changed. The table role_grant was separated in two: grant and role. Role now has a name and defines the access for the role. Users have a M:N relationship with roles using the grant table.
 
-
-
-
-
+Add a page available to the TEAM MAINTAINER role that shows a summary of the team, including a list of databases (enabled and disabled), a list of users that can run queries in it (enabled and disabled), and a list of queries (enabled and disabled). The list of queries should include the title of the query, if it's a scheduled one, the database it runs on, statistics per query to show how many times a query has been run in the last 7 days, last 30 days, and all time; sort by the 7-day count descending. The default preview size was increased from 1000 to 10000. Please update the app accodingly. Also, please add a search box in the Preview window to search matching rows by text; include a "reset" icon to clear this filter. Also, allow the data to be sorted in this window by clicking in the column names.
 
 
 

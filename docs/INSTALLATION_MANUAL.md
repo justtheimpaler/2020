@@ -175,8 +175,8 @@ In the catalog database:
 grant connect on database data to twenty_twenty_app; -- replace the physical database name
 grant usage on schema public to twenty_twenty_app;
 grant select on public."user", public."database",
-  public."query", public.query_parameter,
-  public.query_access, public.maintainer_database, public.team, public."grant",
+  public."query", public.parameter,
+  public.access, public.maintainer_database, public.team, public.role, public."grant",
   public.color, public.user_status_history,
   public.query_execution_log to twenty_twenty_app;
 grant insert, update on public."user", public."database",
@@ -184,16 +184,16 @@ grant insert, update on public."user", public."database",
 grant insert, update on public.team to twenty_twenty_app;
 grant insert on public."grant" to twenty_twenty_app;
 grant update (revoked_at) on public."grant" to twenty_twenty_app;
-grant insert, delete on public.query_parameter,
-  public.query_access, public.maintainer_database to twenty_twenty_app;
+grant insert, delete on public.parameter,
+  public.access, public.maintainer_database to twenty_twenty_app;
 grant insert on public.user_status_history,
   public.query_execution_log to twenty_twenty_app;
 grant update (status, ended_at, error_type)
   on public.query_execution_log to twenty_twenty_app;
 grant usage, select on sequence public.user_id_seq,
   public.database_id_seq, public.query_id_seq,
-  public.team_id_seq, public.grant_id_seq,
-  public.query_parameter_id_seq, public.user_status_history_id_seq,
+  public.team_id_seq, public.role_id_seq, public.grant_id_seq,
+  public.parameter_id_seq, public.user_status_history_id_seq,
   public.query_execution_log_id_seq to twenty_twenty_app;
 ```
 

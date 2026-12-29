@@ -16,8 +16,8 @@ from query_database d cross join generate_series(1, 3) n
 where d.config_code = 'query-color-migration-b';
 
 create temp table original_queries on commit drop as select id, to_jsonb(q) as definition from saved_query q;
-create temp table original_parameters on commit drop as select * from query_parameter;
-create temp table original_grants on commit drop as select * from query_access;
+create temp table original_parameters on commit drop as select * from parameter;
+create temp table original_grants on commit drop as select * from access;
 
 \ir ../../main/database/main/1.12.0/build.sql
 
@@ -31,12 +31,12 @@ begin
       having count(distinct query_color) <> least(count(*), 40)) then
     raise exception 'Existing queries must receive distinct colors until the palette is exhausted';
   end if;
-  if exists ((select * from original_parameters except select * from query_parameter)
-      union all (select * from query_parameter except select * from original_parameters)) then
+  if exists ((select * from original_parameters except select * from parameter)
+      union all (select * from parameter except select * from original_parameters)) then
     raise exception 'Color migration must preserve parameter definitions';
   end if;
-  if exists ((select * from original_grants except select * from query_access)
-      union all (select * from query_access except select * from original_grants)) then
+  if exists ((select * from original_grants except select * from access)
+      union all (select * from access except select * from original_grants)) then
     raise exception 'Color migration must preserve query grants';
   end if;
 end;

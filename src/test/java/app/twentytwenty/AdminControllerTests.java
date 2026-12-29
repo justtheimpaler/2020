@@ -49,6 +49,8 @@ class AdminControllerTests {
     void administratorExists() {
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("root"))).thenReturn(true);
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), anyLong())).thenReturn(true);
+        when(jdbc.queryForObject(startsWith("select exists(select 1 from access a join \"query\" current_query"),
+                eq(Boolean.class), anyLong(), anyLong())).thenReturn(false);
         when(jdbc.queryForList(contains("for update of q, d"), eq(Boolean.class), anyLong())).thenReturn(List.of(true));
         when(jdbc.queryForList(contains("select c.id from color c"), eq(Long.class), anyLong())).thenReturn(List.of(1L));
     }
@@ -57,9 +59,9 @@ class AdminControllerTests {
     void ordinaryAndAnonymousUsersCannotAccessAnyAdminEndpoint() throws Exception {
         mvc.perform(get("/api/admin/catalog")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/catalog").with(user("alice"))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/admin/users/7/queries").with(user("alice"))).andExpect(status().isForbidden());
-        mvc.perform(put("/api/admin/users/7/queries/204").with(user("alice")).with(csrf())).andExpect(status().isForbidden());
-        mvc.perform(delete("/api/admin/users/7/queries/204").with(user("alice")).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/roles/31/queries").with(user("alice"))).andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/roles/31/queries/204").with(user("alice")).with(csrf())).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/admin/roles/31/queries/204").with(user("alice")).with(csrf())).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/queries").with(user("alice")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/queries/204").with(user("alice"))).andExpect(status().isForbidden());
@@ -72,8 +74,8 @@ class AdminControllerTests {
 
     @Test
     void everyAdminWriteRequiresCsrf() throws Exception {
-        mvc.perform(put("/api/admin/users/7/queries/204").with(user("root").roles("ADMIN"))).andExpect(status().isForbidden());
-        mvc.perform(delete("/api/admin/users/7/queries/204").with(user("root").roles("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN"))).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN"))
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION)).andExpect(status().isForbidden());
         mvc.perform(put("/api/admin/queries/204").with(user("root").roles("ADMIN"))
@@ -114,49 +116,59 @@ class AdminControllerTests {
     void revokedAdministratorsCannotUseExistingSessions() throws Exception {
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("root"))).thenReturn(false);
         mvc.perform(get("/api/admin/catalog").with(user("root").roles("ADMIN"))).andExpect(status().isForbidden());
-        mvc.perform(put("/api/admin/users/7/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
+        mvc.perform(put("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isForbidden());
         verify(jdbc, never()).update(anyString(), anyLong(), anyLong());
     }
 
     @Test
-    void administratorsCanReadAndChangeAssignmentsWithoutReplacingOtherGrants() throws Exception {
-        when(jdbc.queryForList(anyString(), eq(Long.class), eq(7L))).thenReturn(List.of(204L));
-        mvc.perform(get("/api/admin/users/7/queries").with(user("root").roles("ADMIN")))
+    void administratorsCanReadAndChangeNamedRoleAccess() throws Exception {
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
+        when(jdbc.queryForList(anyString(), eq(Long.class), eq(31L))).thenReturn(List.of(204L));
+        when(jdbc.update(contains("insert into access(role_id"), eq(31L), eq(204L))).thenReturn(1);
+        mvc.perform(get("/api/admin/roles/31/queries").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(content().json("[204]"));
         for (int i = 0; i < 2; i++) {
-            mvc.perform(put("/api/admin/users/7/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
+            mvc.perform(put("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                     .andExpect(status().isNoContent());
-            mvc.perform(delete("/api/admin/users/7/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
+            mvc.perform(delete("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                     .andExpect(status().isNoContent());
         }
-        verify(jdbc, times(2)).update("insert into query_access(user_id, query_id) values (?, ?) on conflict do nothing", 7L, 204L);
-        verify(jdbc, times(2)).update("delete from query_access where user_id = ? and query_id = ?", 7L, 204L);
+        verify(jdbc, times(2)).update(contains("insert into access(role_id, team_id, role_type, query_id)"), eq(31L), eq(204L));
+        verify(jdbc, times(2)).update("delete from access where role_id = ? and query_id = ?", 31L, 204L);
     }
 
     @Test
-    void missingUsersAndQueriesReturnNotFound() throws Exception {
-        when(jdbc.queryForObject(contains("\"user\" where id"), eq(Boolean.class), eq(7L))).thenReturn(false);
-        mvc.perform(get("/api/admin/users/7/queries").with(user("root").roles("ADMIN"))).andExpect(status().isNotFound());
-        when(jdbc.queryForObject(contains("\"user\" where id"), eq(Boolean.class), eq(7L))).thenReturn(true);
+    void rejectsAccessWhenNamedRoleDoesNotBelongToQueryTeam() throws Exception {
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
+        when(jdbc.queryForObject(contains("select exists(select 1 from access a where a.role_id"),
+                eq(Boolean.class), eq(31L), eq(204L))).thenReturn(false);
+        mvc.perform(put("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("The role must belong to the query's team"));
+        verify(jdbc).update(contains("insert into access(role_id, team_id, role_type, query_id)"), eq(31L), eq(204L));
+    }
+
+    @Test
+    void missingRolesAndQueriesReturnNotFound() throws Exception {
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenReturn(List.of());
+        mvc.perform(get("/api/admin/roles/31/queries").with(user("root").roles("ADMIN"))).andExpect(status().isNotFound());
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
         when(jdbc.queryForObject(contains("\"query\" where id"), eq(Boolean.class), eq(204L))).thenReturn(false);
         when(jdbc.queryForList(contains("for update of q, d"), eq(Boolean.class), eq(204L))).thenReturn(List.of());
-        mvc.perform(put("/api/admin/users/7/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
+        mvc.perform(delete("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isNotFound());
         verify(jdbc, never()).update(anyString(), anyLong(), anyLong());
     }
 
     @Test
     void createsAQueryAndItsBooleanParameterWithoutExecutingSqlOrGrantingAccess() throws Exception {
-        when(jdbc.queryForObject(startsWith("insert into \"query\""), eq(Long.class),
-                anyLong(), anyString(), anyString(), anyString(), anyBoolean(),
-                isNull(), anyInt(), isNull(), isNull(), isNull(), eq("XLSX"), isNull(), isNull(), eq(1L))).thenReturn(301L);
+        when(jdbc.queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class))).thenReturn(301L);
         mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(301));
-        verify(jdbc).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+        verify(jdbc).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
                 eq("BOOLEAN"), eq(true), isNull(), isNull(), isNull(), isNull(), isNull());
-        verify(jdbc, never()).update(startsWith("insert into query_access"), anyLong(), anyLong());
+        verify(jdbc, never()).update(startsWith("insert into access"), anyLong(), anyLong());
     }
 
     @Test
@@ -199,7 +211,7 @@ class AdminControllerTests {
         mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isCreated());
 
-        verify(jdbc).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+        verify(jdbc).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
                 eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
     }
 
@@ -217,7 +229,7 @@ class AdminControllerTests {
         mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isCreated());
 
-        verify(jdbc).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+        verify(jdbc).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
                 eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
     }
 
@@ -240,10 +252,10 @@ class AdminControllerTests {
         mvc.perform(put("/api/admin/queries/301").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isNoContent());
         if (type == ParameterType.YEAR) {
-            verify(jdbc, times(2)).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+            verify(jdbc, times(2)).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
                     eq(type.name()), eq(true), isNull(), isNull(), eq(DEFAULT_YEAR_MINIMUM), eq(DEFAULT_YEAR_MAXIMUM), eq(choices));
         } else {
-            verify(jdbc, times(2)).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+            verify(jdbc, times(2)).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
                     eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
         }
     }
@@ -256,7 +268,7 @@ class AdminControllerTests {
 
         mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(custom)).andExpect(status().isCreated());
-        verify(jdbc).update(startsWith("insert into query_parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
+        verify(jdbc).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
                 eq("YEAR"), eq(true), isNull(), isNull(), eq(java.math.BigDecimal.valueOf(2000)),
                 eq(java.math.BigDecimal.valueOf(2030)), isNull());
 
@@ -300,10 +312,10 @@ class AdminControllerTests {
         verify(jdbc).queryForObject(insertedSql.capture(), eq(Long.class), insertedArgs.capture());
         verify(jdbc).update(argThat(sql -> sql.startsWith("update \"query\"") && !sql.contains("allow_")), updatedArgs.capture());
         assertFalse(insertedSql.getValue().contains("allow_"));
-        assertEquals(14, insertedArgs.getValue().length);
-        assertEquals(15, updatedArgs.getValue().length);
-        assertEquals(false, insertedArgs.getValue()[4]);
-        assertEquals(false, updatedArgs.getValue()[4]);
+        assertEquals(15, insertedArgs.getValue().length);
+        assertEquals(16, updatedArgs.getValue().length);
+        assertEquals(false, insertedArgs.getValue()[5]);
+        assertEquals(false, updatedArgs.getValue()[5]);
     }
 
     @Test
@@ -317,9 +329,9 @@ class AdminControllerTests {
         var inserted = org.mockito.ArgumentCaptor.forClass(Object[].class);
         var updated = org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).queryForObject(startsWith("insert into \"query\""), eq(Long.class), inserted.capture());
-        verify(jdbc).update(startsWith("update \"query\" set database_id"), updated.capture());
-        assertEquals(77L, inserted.getValue()[13]);
-        assertEquals(77L, updated.getValue()[13]);
+        verify(jdbc).update(startsWith("update \"query\" set team_id"), updated.capture());
+        assertEquals(77L, inserted.getValue()[14]);
+        assertEquals(77L, updated.getValue()[14]);
         verify(jdbc, times(2)).queryForObject("select exists(select 1 from color where id = ?)", Boolean.class, 77L);
     }
 
@@ -332,7 +344,7 @@ class AdminControllerTests {
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION)).andExpect(status().isCreated());
         var inserted = org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).queryForObject(startsWith("insert into \"query\""), eq(Long.class), inserted.capture());
-        assertEquals(82L, inserted.getValue()[13]);
+        assertEquals(82L, inserted.getValue()[14]);
         verify(jdbc).queryForList(argThat(sql -> sql.contains("q.color_id = c.id and q.database_id = ?")
                 && sql.contains("order by count(q.id), c.id")), eq(Long.class), eq(2L));
     }
@@ -376,7 +388,7 @@ class AdminControllerTests {
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION)).andExpect(status().isNoContent());
         var updated = org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).update(contains("color_id = coalesce(?, color_id)"), updated.capture());
-        assertNull(updated.getValue()[13]);
+        assertNull(updated.getValue()[14]);
         verify(jdbc, never()).queryForList(contains("select c.id from color c"), eq(Long.class), anyLong());
     }
 
@@ -396,7 +408,7 @@ class AdminControllerTests {
         when(source.getConnection()).thenReturn(connection);
         when(connection.getAutoCommit()).thenReturn(true);
         when(jdbc.queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class))).thenReturn(301L);
-        when(jdbc.update(startsWith("insert into query_parameter"), any(Object[].class)))
+        when(jdbc.update(startsWith("insert into parameter"), any(Object[].class)))
                 .thenThrow(new DataIntegrityViolationException("Parameter insert failed"));
         var proxy = new ProxyFactory(new AdminController(jdbc));
         proxy.setProxyTargetClass(true);
@@ -423,13 +435,13 @@ class AdminControllerTests {
         when(parameterRow.getString("type")).thenReturn("STRING_SELECT_ONE_DROPDOWN");
         when(parameterRow.getBoolean("required")).thenReturn(true);
         when(parameterRow.getString("option_values")).thenReturn("Open,Closed");
-        when(jdbc.query(contains("as assigned_users"), any(RowMapper.class), eq(204L)))
+        when(jdbc.query(contains("as assigned_roles"), any(RowMapper.class), eq(204L)))
                 .thenReturn(List.of(new AdminController.QueryDetails(204L, true, 2, definition)));
-        when(jdbc.query(startsWith("select * from query_parameter"), any(RowMapper.class), eq(204L)))
+        when(jdbc.query(startsWith("select * from parameter"), any(RowMapper.class), eq(204L)))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(parameterRow, 0)));
         mvc.perform(get("/api/admin/queries/204").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(true))
-                .andExpect(jsonPath("$.assignedUsers").value(2)).andExpect(jsonPath("$.definition.sql").value("select :vip"))
+                .andExpect(jsonPath("$.assignedRoles").value(2)).andExpect(jsonPath("$.definition.sql").value("select :vip"))
                 .andExpect(jsonPath("$.definition.parameters[0].type").value("STRING_SELECT_ONE_DROPDOWN"))
                 .andExpect(jsonPath("$.definition.parameters[0].optionValues").value("Open,Closed"))
                 .andExpect(jsonPath("$.definition.attachmentType").value("CSV"))
@@ -449,7 +461,7 @@ class AdminControllerTests {
         when(row.getString("email_cc")).thenReturn("audit@example.com");
         when(row.getString("email_body")).thenReturn("Please review.\nThank you.");
         when(row.getLong("color_id")).thenReturn(77L);
-        when(jdbc.query(contains("as assigned_users"), any(RowMapper.class), eq(204L)))
+        when(jdbc.query(contains("as assigned_roles"), any(RowMapper.class), eq(204L)))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         for (boolean scheduled : List.of(false, true)) {
             when(row.getBoolean("scheduled")).thenReturn(scheduled);
@@ -472,13 +484,13 @@ class AdminControllerTests {
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION)).andExpect(status().isNoContent());
         var ordered = inOrder(jdbc);
         ordered.verify(jdbc).queryForList(contains("for update of q, d"), eq(Boolean.class), eq(204L));
-        ordered.verify(jdbc).update("delete from query_parameter where query_id = ?", 204L);
-        ordered.verify(jdbc).update(startsWith("update \"query\" set database_id"), any(Object[].class));
-        ordered.verify(jdbc).update(startsWith("insert into query_parameter"), eq(204L), eq(1), eq("vip"), eq("VIP only"),
+        ordered.verify(jdbc).update("delete from parameter where query_id = ?", 204L);
+        ordered.verify(jdbc).update(startsWith("update \"query\" set team_id"), any(Object[].class));
+        ordered.verify(jdbc).update(startsWith("insert into parameter"), eq(204L), eq(1), eq("vip"), eq("VIP only"),
                 eq("BOOLEAN"), eq(true), isNull(), isNull(), isNull(), isNull(), isNull());
-        verify(jdbc, never()).update(startsWith("delete from query_access"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("delete from access"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("update \"query\" set enabled"), any(Object[].class));
-        verify(jdbc, never()).update(startsWith("insert into query_access"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("insert into access"), any(Object[].class));
     }
 
     @Test
@@ -491,9 +503,9 @@ class AdminControllerTests {
         mvc.perform(put("/api/admin/queries/204").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isNoContent());
         var ordered = inOrder(jdbc);
-        ordered.verify(jdbc).update("delete from query_parameter where query_id = ?", 204L);
-        ordered.verify(jdbc).update(startsWith("update \"query\" set database_id"), any(Object[].class));
-        verify(jdbc, never()).update(startsWith("insert into query_parameter"), any(Object[].class));
+        ordered.verify(jdbc).update("delete from parameter where query_id = ?", 204L);
+        ordered.verify(jdbc).update(startsWith("update \"query\" set team_id"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("insert into parameter"), any(Object[].class));
     }
 
     @Test
@@ -507,34 +519,36 @@ class AdminControllerTests {
     @Test
     void disabledQueriesCannotBeAssignedButExistingGrantsCanBeRemoved() throws Exception {
         when(jdbc.queryForList(contains("for update of q, d"), eq(Boolean.class), eq(204L))).thenReturn(List.of(false));
-        mvc.perform(put("/api/admin/users/7/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
+        mvc.perform(put("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.message")
                         .value("Disabled queries or databases cannot be assigned to users"));
-        mvc.perform(delete("/api/admin/users/7/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
+        when(jdbc.queryForObject(contains("\"query\" where id"), eq(Boolean.class), eq(204L))).thenReturn(true);
+        mvc.perform(delete("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isNoContent());
-        verify(jdbc, never()).update(startsWith("insert into query_access"), any(Object[].class));
-        verify(jdbc).update("delete from query_access where user_id = ? and query_id = ?", 7L, 204L);
+        verify(jdbc, never()).update(startsWith("insert into access"), any(Object[].class));
+        verify(jdbc).update("delete from access where role_id = ? and query_id = ?", 31L, 204L);
     }
 
     @Test
     void assignedQueriesCannotBeDisabled() throws Exception {
-        when(jdbc.queryForObject(contains("query_access where query_id"), eq(Boolean.class), eq(204L))).thenReturn(true);
+        when(jdbc.queryForObject(contains("access where query_id"), eq(Boolean.class), eq(204L))).thenReturn(true);
         mvc.perform(put("/api/admin/queries/204/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.message")
-                        .value("Query is in use. Remove all user assignments before disabling it"));
+                        .value("Query is in use. Remove all role access before disabling it"));
         verify(jdbc, never()).update(startsWith("update \"query\" set enabled"), any(Object[].class));
     }
 
     @Test
     void unassignedQueriesCanBeDisabledAndReenabledUnderTheSameLockUsedByAssignments() throws Exception {
-        when(jdbc.queryForObject(contains("query_access where query_id"), eq(Boolean.class), eq(204L))).thenReturn(false);
+        when(jdbc.queryForObject(contains("access where query_id"), eq(Boolean.class), eq(204L))).thenReturn(false);
         mvc.perform(put("/api/admin/queries/204/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isNoContent());
         var ordered = inOrder(jdbc);
         ordered.verify(jdbc).queryForList(contains("for update of q, d"), eq(Boolean.class), eq(204L));
-        ordered.verify(jdbc).queryForObject(contains("query_access where query_id"), eq(Boolean.class), eq(204L));
+        ordered.verify(jdbc).queryForObject(contains("access where query_id"), eq(Boolean.class), eq(204L));
         ordered.verify(jdbc).update("update \"query\" set enabled = ? where id = ?", false, 204L);
         mvc.perform(put("/api/admin/queries/204/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
@@ -629,9 +643,9 @@ class AdminControllerTests {
         var inserted = org.mockito.ArgumentCaptor.forClass(Object[].class);
         var updated = org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).queryForObject(startsWith("insert into \"query\""), eq(Long.class), inserted.capture());
-        verify(jdbc).update(startsWith("update \"query\" set database_id"), updated.capture());
-        assertEquals("0 0 8 * * ?", inserted.getValue()[5]);
-        assertEquals("0 0 8 * * ?", updated.getValue()[5]);
+        verify(jdbc).update(startsWith("update \"query\" set team_id"), updated.capture());
+        assertEquals("0 0 8 * * ?", inserted.getValue()[6]);
+        assertEquals("0 0 8 * * ?", updated.getValue()[6]);
     }
 
     @Test
@@ -650,9 +664,9 @@ class AdminControllerTests {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(302));
         var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).queryForObject(contains("schedule_options"), eq(Long.class), args.capture());
-        assertEquals("0 0,30 0/3 * * ?", args.getValue()[5]);
-        assertEquals("CSV", args.getValue()[10]);
-        var stored = QuerySchedule.fromJson((String) args.getValue()[9]);
+        assertEquals("0 0,30 0/3 * * ?", args.getValue()[6]);
+        assertEquals("CSV", args.getValue()[11]);
+        var stored = QuerySchedule.fromJson((String) args.getValue()[10]);
         assertEquals(QuerySchedule.Mode.RANGE, stored.weekday().mode());
         assertEquals(1, stored.weekday().from());
         assertEquals(5, stored.weekday().to());
@@ -665,7 +679,7 @@ class AdminControllerTests {
                     .contentType(MediaType.APPLICATION_JSON).content(invalid))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors").isNotEmpty());
         }
-        verify(jdbc, never()).update(startsWith("delete from query_parameter"), anyLong());
+        verify(jdbc, never()).update(startsWith("delete from parameter"), anyLong());
     }
 
     @Test
@@ -684,10 +698,10 @@ class AdminControllerTests {
         var inserted = org.mockito.ArgumentCaptor.forClass(Object[].class);
         var updated = org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).queryForObject(startsWith("insert into \"query\""), eq(Long.class), inserted.capture());
-        verify(jdbc).update(startsWith("update \"query\" set database_id"), updated.capture());
+        verify(jdbc).update(startsWith("update \"query\" set team_id"), updated.capture());
         for (var args : List.of(inserted.getValue(), updated.getValue())) {
-            assertEquals("0 0 8 L * ?", args[5]);
-            assertEquals(QuerySchedule.Mode.LAST_DAY, QuerySchedule.fromJson((String) args[9]).dayOfMonth().mode());
+            assertEquals("0 0 8 L * ?", args[6]);
+            assertEquals(QuerySchedule.Mode.LAST_DAY, QuerySchedule.fromJson((String) args[10]).dayOfMonth().mode());
         }
     }
 
@@ -701,9 +715,9 @@ class AdminControllerTests {
         mvc.perform(put("/api/admin/queries/204").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isNoContent());
         var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc).update(startsWith("update \"query\" set database_id"), args.capture());
-        assertEquals(true, args.getValue()[4]);
-        assertEquals("CSV", args.getValue()[10]);
+        verify(jdbc).update(startsWith("update \"query\" set team_id"), args.capture());
+        assertEquals(true, args.getValue()[5]);
+        assertEquals("CSV", args.getValue()[11]);
         mvc.perform(put("/api/admin/queries/204").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(definition.replace("\"CSV\"", "\"PDF\"")))
                 .andExpect(status().isBadRequest());
@@ -724,11 +738,11 @@ class AdminControllerTests {
         var inserted = org.mockito.ArgumentCaptor.forClass(Object[].class);
         var updated = org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).queryForObject(startsWith("insert into \"query\""), eq(Long.class), inserted.capture());
-        verify(jdbc).update(startsWith("update \"query\" set database_id"), updated.capture());
+        verify(jdbc).update(startsWith("update \"query\" set team_id"), updated.capture());
         for (var args : List.of(inserted.getValue(), updated.getValue())) {
-            assertEquals("one@example.com,two@example.com", args[7]);
-            assertEquals("audit@example.com,owner@example.com", args[11]);
-            assertEquals("Please review.", args[12]);
+            assertEquals("one@example.com,two@example.com", args[8]);
+            assertEquals("audit@example.com,owner@example.com", args[12]);
+            assertEquals("Please review.", args[13]);
         }
     }
 
@@ -772,5 +786,13 @@ class AdminControllerTests {
         var bindings = validator.validate(List.of(optional), Map.of());
         assertNull(bindings.getValue("vip"));
         assertEquals(Types.BOOLEAN, bindings.getSqlType("vip"));
+    }
+
+    private Object roleRow(RowMapper mapper, boolean enabled) throws Exception {
+        var rs = mock(ResultSet.class);
+        when(rs.getString("role_type")).thenReturn("QUERY_USER");
+        when(rs.getObject("team_id", Long.class)).thenReturn(3L);
+        when(rs.getBoolean("enabled")).thenReturn(enabled);
+        return mapper.mapRow(rs, 0);
     }
 }

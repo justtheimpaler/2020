@@ -58,7 +58,7 @@ class CatalogRepositoryTests {
         when(row.getBigDecimal("minimum")).thenReturn(BigDecimal.ZERO);
         when(row.getBigDecimal("maximum")).thenReturn(BigDecimal.valueOf(100));
         doAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)))
-                .when(jdbc).query(contains("from query_parameter"), any(RowMapper.class), eq(queryId));
+                .when(jdbc).query(contains("from parameter"), any(RowMapper.class), eq(queryId));
         return new Parameter(10, "amount", "Minimum amount", ParameterType.NUMERIC,
                 true, null, 20, BigDecimal.ZERO, BigDecimal.valueOf(100));
     }
@@ -86,7 +86,7 @@ class CatalogRepositoryTests {
         assertEquals(AttachmentType.XLSX, query.attachmentType());
         assertEquals("audit@example.com", query.emailCc());
         assertEquals("Please review the attached report.", query.emailBody());
-        verify(jdbc).query(contains("u.enabled and q.enabled and d.enabled"),
+        verify(jdbc).query(contains("r.role_type = 'QUERY_USER' and r.enabled and g.revoked_at is null"),
                 any(RowMapper.class), eq("alice"), eq(101L));
         verifyNoMoreInteractions(jdbc);
     }
@@ -101,7 +101,7 @@ class CatalogRepositoryTests {
         when(parameterRow.getString("type")).thenReturn("YEAR");
         when(parameterRow.getBoolean("required")).thenReturn(true);
         doAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(parameterRow, 0)))
-                .when(jdbc).query(contains("from query_parameter"), any(RowMapper.class), eq(103L));
+                .when(jdbc).query(contains("from parameter"), any(RowMapper.class), eq(103L));
 
         var query = catalog.authorized("alice", 103);
 
@@ -149,7 +149,7 @@ class CatalogRepositoryTests {
         assertFalse(query.scheduled());
         assertTrue(query.parameters().isEmpty());
         assertFalse(query.card().scheduled());
-        verify(jdbc).query(contains("from query_parameter"), any(RowMapper.class), eq(102L));
+        verify(jdbc).query(contains("from parameter"), any(RowMapper.class), eq(102L));
     }
 
     @Test
@@ -204,8 +204,8 @@ class CatalogRepositoryTests {
         assertFalse(sql.getValue().contains("allow_email"));
         assertTrue(sql.getValue().contains("nullif(trim(q.email_to), '') is not null"));
         assertTrue(sql.getValue().contains("nullif(trim(q.cron_schedule), '') is not null"));
-        assertTrue(sql.getValue().contains("not exists (select 1 from query_parameter"));
-        assertFalse(sql.getValue().contains("query_access"));
+        assertTrue(sql.getValue().contains("not exists (select 1 from parameter"));
+        assertFalse(sql.getValue().contains("access a"));
     }
 
     @Test

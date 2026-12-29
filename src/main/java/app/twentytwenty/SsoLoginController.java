@@ -68,8 +68,9 @@ public class SsoLoginController {
     var roles = new java.util.ArrayList<String>();
     roles.add("USER");
     roles.addAll(jdbc.queryForList("""
-        select distinct g.role from "grant" g left join team t on t.id = g.team_id
-        where g.user_id = ? and g.revoked_at is null and (g.role = 'ADMIN' and g.team_id is null or t.enabled)
+        select distinct r.role_type from "grant" g join role r on r.id = g.role_id left join team t on t.id = r.team_id
+        where g.user_id = ? and g.revoked_at is null and r.enabled
+          and (r.role_type = 'ADMIN' and r.team_id is null or t.enabled)
         """, String.class, target.id()));
     var details = User.withUsername(target.username()).password(target.passwordHash()).roles(roles.toArray(String[]::new)).build();
     var principal = new SecurityConfiguration.AccountUser(details, target.id(), target.securityVersion());

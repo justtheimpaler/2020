@@ -1,6 +1,6 @@
 <header class="topbar">
   <a class="brand" href="/" aria-label="20/20 home">20<span>/</span>20</a>
-  <span class="tagline">Interactive Queries &amp; Scheduled Reporting</span>
+  <span class="tagline">Interactive Query Library</span>
   @if (appBadge().trim()) { <span class="header-badge">{{ appBadge().trim() }}</span> }
   @if (user(); as currentUser) {
     <div class="account"><span>{{ currentUser.username }}</span><button class="secondary" (click)="logout()" [disabled]="busy()">Sign out</button></div>
@@ -30,7 +30,7 @@
     @if (canManage()) {
       <nav class="admin-navigation" aria-label="Application sections">
         <button type="button" [class.primary]="screen() === 'library'" [attr.aria-current]="screen() === 'library' ? 'page' : null" (click)="navigate('library')" [disabled]="busy()">Query Library</button>
-        <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">User access</button>
+        <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Role access</button>
         <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
         @if (user()?.admin) {
           <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
@@ -207,7 +207,9 @@
           </button>
         </div>
         <div class="results-body">
-          @if (copyStatus()) { <p class="notice success" role="status">{{ copyStatus() }}</p> }
+          <div class="copy-status-slot" role="status" aria-live="polite">
+            @if (copyStatus()) { <p class="notice success">{{ copyStatus() }}</p> }
+          </div>
           @if (preview.truncated) { <p class="notice warning">Preview limit reached. More rows may be available through export.</p> }
           <div class="table-scroll"><table><thead><tr>@for (column of preview.columns; track $index) { <th scope="col">{{ column }}</th> }</tr></thead>
             <tbody>@for (row of preview.rows; track $index) { <tr>@for (cell of row; track $index) { <td>{{ cell === null ? '—' : cell }}</td> }</tr> }</tbody>

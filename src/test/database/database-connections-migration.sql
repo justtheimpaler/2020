@@ -11,9 +11,9 @@ create temporary table database_metadata_before as
   select id, to_jsonb(d) - 'enabled' as metadata from query_database d;
 create temporary view protected_catalog as select jsonb_build_object(
   'queries', (select jsonb_agg(to_jsonb(q) order by id) from saved_query q),
-  'parameters', (select jsonb_agg(to_jsonb(p) order by id) from query_parameter p),
+  'parameters', (select jsonb_agg(to_jsonb(p) order by id) from parameter p),
   'users', (select jsonb_agg(to_jsonb(u) order by id) from app_user u),
-  'access', (select jsonb_agg(to_jsonb(a) order by user_id, query_id) from query_access a),
+  'access', (select jsonb_agg(to_jsonb(a) order by user_id, query_id) from access a),
   'maintainers', (select jsonb_agg(to_jsonb(m) order by user_id, database_id) from maintainer_database m)
 ) as data;
 create temporary table protected_before as select * from protected_catalog;

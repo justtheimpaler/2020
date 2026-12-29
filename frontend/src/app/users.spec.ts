@@ -7,7 +7,7 @@ describe('User management', () => {
   let fixture: ComponentFixture<Users>;
   let users: Users;
   let http: HttpTestingController;
-  const alice: ManagedAccount = { id: 7, username: 'alice1', enabled: true, roles: ['MAINTAINER'] };
+  const alice: ManagedAccount = { id: 7, username: 'alice1', enabled: true, roles: ['TEAM MAINTAINER'] };
   const root: ManagedAccount = { id: 1, username: 'root01', enabled: true, roles: ['ADMIN'] };
   const history: StatusPeriod[] = [{ id: 1, enabled: true, from: '2026-12-01T10:00:00Z', until: null,
     changedBy: null, source: 'MIGRATION' }];

@@ -4,7 +4,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 
-export type UserRole = 'ADMIN' | 'MAINTAINER' | 'REPORTER';
+export type UserRole = 'ADMIN' | 'TEAM MAINTAINER' | 'QUERY_USER';
 export interface ManagedAccount {
   id: number; username: string; enabled: boolean; roles: UserRole[];
 }

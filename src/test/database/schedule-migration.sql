@@ -31,9 +31,9 @@ where d.config_code = 'schedule-migration-test';
 
 create temp table expected_queries on commit drop as select * from saved_query;
 create temp table original_databases on commit drop as select * from query_database;
-create temp table original_parameters on commit drop as select * from query_parameter;
+create temp table original_parameters on commit drop as select * from parameter;
 create temp table original_accounts on commit drop as select * from app_user;
-create temp table original_grants on commit drop as select * from query_access;
+create temp table original_grants on commit drop as select * from access;
 create temp table original_scope on commit drop as select * from maintainer_database;
 create temp table original_history on commit drop as select * from user_status_history;
 
@@ -77,12 +77,12 @@ begin
   end if;
   if exists ((select * from original_databases except select * from query_database)
       union all (select * from query_database except select * from original_databases))
-     or exists ((select * from original_parameters except select * from query_parameter)
-      union all (select * from query_parameter except select * from original_parameters))
+      or exists ((select * from original_parameters except select * from parameter)
+      union all (select * from parameter except select * from original_parameters))
      or exists ((select * from original_accounts except select * from app_user)
       union all (select * from app_user except select * from original_accounts))
-     or exists ((select * from original_grants except select * from query_access)
-      union all (select * from query_access except select * from original_grants))
+      or exists ((select * from original_grants except select * from access)
+      union all (select * from access except select * from original_grants))
      or exists ((select * from original_scope except select * from maintainer_database)
       union all (select * from maintainer_database except select * from original_scope))
      or exists ((select * from original_history except select * from user_status_history)

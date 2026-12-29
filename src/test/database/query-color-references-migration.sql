@@ -10,8 +10,8 @@ select coalesce(max(id), 0) + 1, upper((select query_color from saved_query orde
 insert into color(id, rbg) select max(id) + 1, '#abcdef' from color;
 create temp table original_palette on commit drop as select * from color;
 create temp table original_queries on commit drop as select id, to_jsonb(q) as definition from saved_query q;
-create temp table original_parameters on commit drop as select * from query_parameter;
-create temp table original_grants on commit drop as select * from query_access;
+create temp table original_parameters on commit drop as select * from parameter;
+create temp table original_grants on commit drop as select * from access;
 
 \ir ../../main/database/main/1.13.0/build.sql
 
@@ -33,10 +33,10 @@ begin
         and q.color_id <> (select min(p.id) from original_palette p where lower(p.rbg) = lower(o.definition ->> 'query_color'))) then
     raise exception 'Existing matching colors must be reused, ignoring hex case';
   end if;
-  if exists ((select * from original_parameters except select * from query_parameter)
-      union all (select * from query_parameter except select * from original_parameters))
-      or exists ((select * from original_grants except select * from query_access)
-      union all (select * from query_access except select * from original_grants)) then
+  if exists ((select * from original_parameters except select * from parameter)
+      union all (select * from parameter except select * from original_parameters))
+      or exists ((select * from original_grants except select * from access)
+      union all (select * from access except select * from original_grants)) then
     raise exception 'Parameters and grants must be preserved';
   end if;
   if exists (select 1 from information_schema.columns where table_schema = 'twenty_twenty'

@@ -69,8 +69,8 @@ public class AuthController {
         authentication.getAuthorities().stream()
             .anyMatch(authority -> authority.getAuthority().equals("ROLE_MAINTAINER")
                 || authority.getAuthority().equals("ROLE_ADMIN")),
-        "reporter", authentication.getAuthorities().stream()
-            .anyMatch(authority -> authority.getAuthority().equals("ROLE_REPORTER")));
+        "queryUser", authentication.getAuthorities().stream()
+            .anyMatch(authority -> authority.getAuthority().equals("ROLE_QUERY_USER")));
   }
 
 }

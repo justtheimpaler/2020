@@ -6,16 +6,16 @@ set local search_path to twenty_twenty;
 
 insert into app_user (username, password_hash, maintainer)
 values ('report-migration-test', 'test-only-not-a-real-password', true);
-insert into query_access (user_id, query_id)
+insert into access (user_id, query_id)
 select u.id, q.id from app_user u cross join saved_query q where u.username = 'report-migration-test';
 insert into maintainer_database (user_id, database_id)
 select u.id, d.id from app_user u cross join query_database d where u.username = 'report-migration-test';
 
 create temp table original_databases on commit drop as select * from query_database;
 create temp table original_queries on commit drop as select * from saved_query;
-create temp table original_parameters on commit drop as select * from query_parameter;
+create temp table original_parameters on commit drop as select * from parameter;
 create temp table original_accounts on commit drop as select * from app_user;
-create temp table original_grants on commit drop as select * from query_access;
+create temp table original_grants on commit drop as select * from access;
 create temp table original_scope on commit drop as select * from maintainer_database;
 create temp table original_history on commit drop as select * from user_status_history;
 create temp table expected_reports (config_code text, title text, parameter_count int) on commit drop;
@@ -48,12 +48,12 @@ begin
     join saved_query q on q.database_id = d.id and q.title = e.title
     where q.scheduled or q.cron_schedule is not null or q.schedule_options is not null
        or q.email_to is not null or q.sql_text !~* '^[[:space:]]*(select|with)[[:space:]]'
-       or (select count(*) from query_parameter p where p.query_id = q.id) <> e.parameter_count
+       or (select count(*) from parameter p where p.query_id = q.id) <> e.parameter_count
   ) then raise exception 'Reports must be read-only, unscheduled and have the expected parameters'; end if;
 
   if exists (select * from original_databases except select * from query_database)
      or exists (select * from original_queries except select * from saved_query)
-     or exists (select * from original_parameters except select * from query_parameter) then
+     or exists (select * from original_parameters except select * from parameter) then
     raise exception 'Existing database settings, SQL and parameters must be preserved';
   end if;
 end;
@@ -63,14 +63,14 @@ $$;
 update saved_query set description = 'Administrator-customized research report'
 where title = 'Research project progress'
   and database_id = (select id from query_database where config_code = 'rd');
-update query_parameter set label = 'Administrator-customized project status'
+update parameter set label = 'Administrator-customized project status'
 where name = 'project_status' and query_id = (
   select q.id from saved_query q join query_database d on d.id = q.database_id
   where d.config_code = 'rd' and q.title = 'Research project progress'
 );
 create temp table installed_databases on commit drop as select * from query_database;
 create temp table installed_queries on commit drop as select * from saved_query;
-create temp table installed_parameters on commit drop as select * from query_parameter;
+create temp table installed_parameters on commit drop as select * from parameter;
 
 \ir ../../main/database/main/1.9.0/build.sql
 
@@ -80,15 +80,15 @@ begin
       union all (select * from query_database except select * from installed_databases))
      or exists ((select * from installed_queries except select * from saved_query)
       union all (select * from saved_query except select * from installed_queries))
-     or exists ((select * from installed_parameters except select * from query_parameter)
-      union all (select * from query_parameter except select * from installed_parameters)) then
+     or exists ((select * from installed_parameters except select * from parameter)
+      union all (select * from parameter except select * from installed_parameters)) then
     raise exception 'Rerunning must not duplicate reports or overwrite administrator edits';
   end if;
 
   if exists ((select * from original_accounts except select * from app_user)
       union all (select * from app_user except select * from original_accounts))
-     or exists ((select * from original_grants except select * from query_access)
-      union all (select * from query_access except select * from original_grants))
+     or exists ((select * from original_grants except select * from access)
+      union all (select * from access except select * from original_grants))
      or exists ((select * from original_scope except select * from maintainer_database)
       union all (select * from maintainer_database except select * from original_scope))
      or exists ((select * from original_history except select * from user_status_history)

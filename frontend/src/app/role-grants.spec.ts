@@ -7,7 +7,7 @@ describe('Role grant management', () => {
   let fixture: ComponentFixture<RoleGrants>;
   let page: RoleGrants;
   let http: HttpTestingController;
-  const active: RoleGrant = { id: 8, userId: 7, username: 'alice1', role: 'MAINTAINER', teamId: 3,
+  const active: RoleGrant = { id: 8, userId: 7, username: 'alice1', roleId: 31, roleName: 'Sales Maintainer', role: 'TEAM MAINTAINER', teamId: 3,
     teamName: 'Sales Team', grantedAt: '2026-12-01T10:00:00', revokedAt: null };
 
   beforeEach(async () => {
@@ -16,7 +16,8 @@ describe('Role grant management', () => {
     fixture.detectChanges();
     http.expectOne('/api/admin/grants').flush({
       users: [{ id: 7, username: 'alice1', enabled: true }],
-      teams: [{ id: 3, name: 'Sales Team', enabled: true }], grants: [active]
+      roles: [{ id: 31, name: 'Sales Maintainer', role: 'TEAM MAINTAINER', teamId: 3, teamName: 'Sales Team', enabled: true },
+        { id: 32, name: 'System Admin', role: 'ADMIN', teamId: null, teamName: null, enabled: true }], grants: [active]
     });
     await fixture.whenStable(); fixture.detectChanges();
   });
@@ -32,29 +33,29 @@ describe('Role grant management', () => {
   });
 
   it('marks grants ineffective when their team or user is disabled', () => {
-    page.teams.set([{ id: 3, name: 'Sales Team', enabled: false }]);
-    expect(page.effectiveStatus(active)).toBe('Team disabled');
+    page.roles.set([{ id: 31, name: 'Sales Maintainer', role: 'TEAM MAINTAINER', teamId: 3, teamName: 'Sales Team', enabled: false }]);
+    expect(page.effectiveStatus(active)).toBe('Role disabled');
     page.users.set([{ id: 7, username: 'alice1', enabled: false }]);
     expect(page.effectiveStatus(active)).toBe('User disabled');
   });
 
-  it('grants an administrator globally without a team', async () => {
-    page.form.setValue({ userId: 7, role: 'ADMIN', teamId: null });
+  it('assigns the selected named role to a user', async () => {
+    page.form.setValue({ userId: 7, roleId: 32 });
     const saving = page.grantRole();
     const request = http.expectOne('/api/admin/grants');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ userId: 7, role: 'ADMIN', teamId: null });
-    request.flush({ ...active, id: 9, role: 'ADMIN', teamId: null, teamName: null });
+    expect(request.request.body).toEqual({ userId: 7, roleId: 32 });
+    request.flush({ ...active, id: 9, roleId: 32, roleName: 'System Admin', role: 'ADMIN', teamId: null, teamName: null });
     await saving;
     expect(page.grants()[0].role).toBe('ADMIN');
     expect(page.message()).toContain('Role granted');
   });
 
-  it('requires a team for maintainer and reporter roles', async () => {
-    page.form.setValue({ userId: 7, role: 'REPORTER', teamId: null });
+  it('requires both a user and named role', async () => {
+    page.form.setValue({ userId: 7, roleId: null });
     await page.grantRole();
     http.expectNone('/api/admin/grants');
-    expect(page.error()).toContain('team');
+    expect(page.error()).toContain('named role');
   });
 
   it('revokes an active grant and preserves it in the local history', async () => {

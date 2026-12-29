@@ -148,7 +148,7 @@ class DatabaseManagementTests {
         verify(databases, times(1)).checkConnection(any());
         verify(databases, times(2)).invalidate(7L);
         verify(jdbc, never()).update(contains("\"query\""), any(Object[].class));
-        verify(jdbc, never()).update(contains("query_access"), any(Object[].class));
+        verify(jdbc, never()).update(contains("access"), any(Object[].class));
     }
 
     @Test

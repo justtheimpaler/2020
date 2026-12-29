@@ -113,7 +113,7 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(8);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .map(button => button.textContent?.trim())).toEqual([
-        'Query Library', 'User access', 'Queries', 'Users', 'Grants', 'Teams', 'Databases', 'JDBC Drivers'
+        'Query Library', 'Role access', 'Queries', 'Users', 'Grants', 'Teams', 'Databases', 'JDBC Drivers'
       ]);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Queries')).toBe(true);
@@ -123,10 +123,10 @@ describe('20/20', () => {
       .some(button => button.textContent?.trim() === 'Grants')).toBe(true);
     await app.navigate('access');
     fixture.detectChanges();
-    http.expectOne('/api/admin/catalog').flush({ users: [], databases: [], queries: [] });
+    http.expectOne('/api/admin/catalog').flush({ users: [], roles: [], databases: [], queries: [] });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#access-title').textContent).toBe('User query access');
+    expect(fixture.nativeElement.querySelector('#access-title').textContent).toBe('Role query access');
     await app.navigate('create');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe('Define Queries');
@@ -138,7 +138,7 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelector('#teams-title').textContent).toBe('Manage Teams');
     await app.navigate('role-grants');
     fixture.detectChanges();
-    http.expectOne('/api/admin/grants').flush({ users: [], teams: [], grants: [] });
+    http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Grant or Revoke Roles');
@@ -195,7 +195,7 @@ describe('20/20', () => {
     expect(app.screen()).toBe('library');
     await app.navigate('create');
     fixture.detectChanges();
-    http.expectOne('/api/admin/catalog').flush({ users: [], databases: [], queries: [] });
+    http.expectOne('/api/admin/catalog').flush({ users: [], roles: [], databases: [], queries: [] });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#create-title')).not.toBeNull();
@@ -218,7 +218,6 @@ describe('20/20', () => {
     await app.navigate('users');
     fixture.detectChanges();
     http.expectOne('/api/admin/users').flush([]);
-    http.expectOne('/api/admin/catalog').flush({ users: [], databases: [], queries: [] });
     http.expectOne('/api/admin/users/settings').flush({ ssoEnabled: true });
     await fixture.whenStable();
     fixture.detectChanges();
@@ -603,12 +602,12 @@ describe('20/20', () => {
     app.user.set({ username: 'admin', admin: true });
     await app.navigate('create');
     fixture.detectChanges();
-    http.expectOne('/api/admin/catalog').flush({ users: [], databases: [{ id: 1, title: 'Accounting', enabled: true }],
+    http.expectOne('/api/admin/catalog').flush({ users: [], roles: [], databases: [{ id: 1, title: 'Accounting', enabled: true }],
       queries: [{ id: card.id, databaseId: 1, databaseTitle: 'Accounting', title: card.title, enabled: true }] });
     await fixture.whenStable();
     const admin = fixture.debugElement.query(By.directive(Admin)).componentInstance as Admin;
     const loading = admin.selectQuery(card.id);
-    http.expectOne(`/api/admin/queries/${card.id}`).flush({ id: card.id, enabled: true, assignedUsers: 1,
+    http.expectOne(`/api/admin/queries/${card.id}`).flush({ id: card.id, enabled: true, assignedRoles: 1,
       definition: { ...card, databaseId: 1, sql: 'select 1', previewLimit: 1000,
         emailTo: 'reports@example.com', emailSubject: null } });
     await loading;
@@ -656,6 +655,21 @@ describe('20/20', () => {
     expect(app.result()?.rows).toEqual([[42]]);
     expect(app.selected()).toBeNull();
     expect(app.busy()).toBe(false);
+  });
+
+  it('keeps the preview clipboard status area mounted before and after copying', () => {
+    showCatalog();
+    app.result.set({ columns: ['account'], rows: [['Checking']], truncated: false });
+    fixture.detectChanges();
+
+    const status: HTMLElement = fixture.nativeElement.querySelector('.copy-status-slot');
+    expect(status).not.toBeNull();
+    expect(status.textContent?.trim()).toBe('');
+    app.copyStatus.set('Preview data copied to the clipboard in tabular and HTML formats.');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.copy-status-slot')).toBe(status);
+    expect(status.textContent).toContain('Preview data copied to the clipboard');
   });
 
   it('immediately previews parameterless interactive queries without reusing previous parameters', async () => {

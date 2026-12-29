@@ -52,19 +52,21 @@ public class SecurityConfiguration {
         return username -> {
             var users = jdbc.query("""
                     select u.id, u.username, u.password_hash, u.enabled, u.security_version,
-                      exists(select 1 from \"grant\" g where g.user_id = u.id and g.role = 'ADMIN'
-                        and g.team_id is null and g.revoked_at is null) as is_admin,
-                      exists(select 1 from \"grant\" g join team t on t.id = g.team_id where g.user_id = u.id
-                        and g.role = 'MAINTAINER' and g.revoked_at is null and t.enabled) as is_maintainer,
-                      exists(select 1 from \"grant\" g join team t on t.id = g.team_id where g.user_id = u.id
-                        and g.role = 'REPORTER' and g.revoked_at is null and t.enabled) as is_reporter
+                      exists(select 1 from "grant" g join role r on r.id = g.role_id where g.user_id = u.id
+                        and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null) as is_admin,
+                      exists(select 1 from "grant" g join role r on r.id = g.role_id join team t on t.id = r.team_id
+                        where g.user_id = u.id and r.role_type = 'TEAM MAINTAINER' and r.enabled
+                          and g.revoked_at is null and t.enabled) as is_maintainer,
+                      exists(select 1 from "grant" g join role r on r.id = g.role_id join team t on t.id = r.team_id
+                        where g.user_id = u.id and r.role_type = 'QUERY_USER' and r.enabled
+                          and g.revoked_at is null and t.enabled) as is_query_user
                     from \"user\" u where u.username = ?
                     """, (rs, row) -> {
                 var roles = new ArrayList<String>();
                 roles.add("USER");
                 if (rs.getBoolean("is_admin")) roles.add("ADMIN");
                 if (rs.getBoolean("is_maintainer")) roles.add("MAINTAINER");
-                if (rs.getBoolean("is_reporter")) roles.add("REPORTER");
+                if (rs.getBoolean("is_query_user")) roles.add("QUERY_USER");
                 return new AccountUser(User.withUsername(rs.getString("username")).password(rs.getString("password_hash"))
                         .roles(roles.toArray(String[]::new)).disabled(!rs.getBoolean("enabled")).build(),
                         rs.getLong("id"), rs.getLong("security_version"));
@@ -92,7 +94,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/config/badge", "/api/config/version", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MAINTAINER")
-                        .requestMatchers("/api/queries", "/api/queries/**").hasAnyRole("ADMIN", "MAINTAINER", "REPORTER")
+                        .requestMatchers("/api/queries", "/api/queries/**").hasAnyRole("ADMIN", "MAINTAINER", "QUERY_USER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .securityContext(context -> context.securityContextRepository(repository))

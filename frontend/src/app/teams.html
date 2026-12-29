@@ -1,6 +1,6 @@
 <section class="admin-panel" aria-labelledby="teams-title">
   <h1 id="teams-title">Manage Teams</h1>
-  <p class="muted">Create and maintain teams used to scope maintainer and reporter role grants. Disabled teams cannot receive new grants; existing grants remain in the audit history.</p>
+  <p class="muted">Create and maintain teams used to scope maintainer and query user role grants. Disabled teams cannot receive new grants; existing grants remain in the audit history.</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) { <ul>@for (entry of validationErrors(); track entry[0]) { <li><strong>{{ entry[0] }}:</strong> {{ entry[1] }}</li> }</ul> }

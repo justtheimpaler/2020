@@ -12,8 +12,9 @@ final class AdministrationAccess {
 
     boolean isAdmin(Principal principal) {
         return principal != null && Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from "user" u join "grant" g on g.user_id = u.id
-                  where u.username = ? and u.enabled and g.role = 'ADMIN' and g.team_id is null and g.revoked_at is null)
+                select exists(select 1 from "user" u join "grant" g on g.user_id = u.id join role r on r.id = g.role_id
+                  where u.username = ? and u.enabled and r.role_type = 'ADMIN' and r.team_id is null
+                    and r.enabled and g.revoked_at is null)
                 """, Boolean.class, principal.getName()));
     }
 
@@ -25,8 +26,10 @@ final class AdministrationAccess {
     boolean requireManagement(Principal principal) {
         if (isAdmin(principal)) return true;
         if (principal == null || !Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from "user" u join "grant" g on g.user_id = u.id join team t on t.id = g.team_id
-                  where u.username = ? and u.enabled and g.role = 'MAINTAINER' and g.revoked_at is null and t.enabled)
+                select exists(select 1 from "user" u join "grant" g on g.user_id = u.id join role r on r.id = g.role_id
+                  join team t on t.id = r.team_id
+                  where u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled
+                    and g.revoked_at is null and t.enabled)
                 """, Boolean.class, principal.getName())))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Administrator or maintainer access required");
         return false;
@@ -35,8 +38,8 @@ final class AdministrationAccess {
     void requireDatabase(Principal principal, boolean admin, long databaseId) {
         if (!admin && !Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from "database" d join team t on t.id = d.team_id
-                join "grant" g on g.team_id = t.id join "user" u on u.id = g.user_id
-                where u.username = ? and u.enabled and g.role = 'MAINTAINER' and g.revoked_at is null
+                join role r on r.team_id = t.id join "grant" g on g.role_id = r.id join "user" u on u.id = g.user_id
+                where u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled and g.revoked_at is null
                   and t.enabled and d.id = ?)
                 """, Boolean.class, principal.getName(), databaseId)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Database is not assigned to this maintainer");
@@ -44,10 +47,11 @@ final class AdministrationAccess {
 
     void requireQuery(Principal principal, boolean admin, long queryId) {
         if (!admin && !Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from "query" q join "database" d on d.id = q.database_id
-                join team t on t.id = d.team_id join "grant" g on g.team_id = t.id join "user" u on u.id = g.user_id
-                where u.username = ? and u.enabled and g.role = 'MAINTAINER' and g.revoked_at is null
-                  and t.enabled and q.id = ?)
+                select exists(select 1 from "query" q join "database" d on d.id = q.database_id and d.team_id = q.team_id
+                join team t on t.id = d.team_id join role r on r.team_id = t.id
+                join "grant" g on g.role_id = r.id join "user" u on u.id = g.user_id
+                where u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled
+                  and g.revoked_at is null and t.enabled and q.id = ?)
                 """, Boolean.class, principal.getName(), queryId)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Query is outside this maintainer's assigned databases");
     }

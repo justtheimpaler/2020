@@ -81,6 +81,7 @@ jdbc:postgresql://localhost:5432/main
 Run all scripts in ecah database:
 
 - src/main/database/main/1.0.0/build.sql
+- src/main/database/main/1.0.1/build.sql (existing catalogs only, after 1.0.0)
 - src/main/database/email/1.0.0/build.sql
 - src/main/database/accounting/1.0.0/build.sql
 - src/main/database/sales/1.0.0/build.sql

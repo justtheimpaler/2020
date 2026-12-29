@@ -13,6 +13,7 @@ export interface QueryColor { id: number; rbg: string }
 
 export interface AdminCatalog {
   users: { id: number; username: string; enabled: boolean; admin: boolean; maintainer?: boolean }[];
+  roles: { id: number; name: string; role: 'QUERY_USER'; teamId: number; teamName: string; enabled: boolean }[];
   databases: { id: number; title: string; enabled: boolean }[];
   queries: { id: number; databaseId: number; databaseTitle: string; title: string; enabled: boolean; colorId?: number | null }[];
   queryColors?: QueryColor[];
@@ -21,7 +22,7 @@ export interface AdminCatalog {
 export interface QueryDetails {
   id: number;
   enabled: boolean;
-  assignedUsers: number;
+  assignedRoles: number;
   definition: Omit<QueryCard, 'id' | 'parameters' | 'actions' | 'queryColor'> & {
     actions?: QueryCard['actions'];
     databaseId: number; sql: string; previewLimit: number; emailTo: string | null; emailSubject: string | null;
@@ -70,7 +71,7 @@ export class Admin implements OnInit {
   readonly mode = input.required<'access' | 'create'>();
   readonly catalogChanged = output<void>();
   readonly sessionExpired = output<void>();
-  readonly catalog = signal<AdminCatalog>({ users: [], databases: [], queries: [] });
+  readonly catalog = signal<AdminCatalog>({ users: [], roles: [], databases: [], queries: [] });
   readonly queryColors = computed(() => this.catalog().queryColors ?? []);
   readonly busy = signal(false);
   readonly loaded = signal(false);
@@ -85,7 +86,7 @@ export class Admin implements OnInit {
   previewForm = new FormGroup<Record<string, FormControl<string | boolean>>>({});
   private previewDefinition: QueryDetails['definition'] | null = null;
   readonly validationErrors = signal<[string, string][]>([]);
-  readonly selectedUser = signal<number | null>(null);
+  readonly selectedRole = signal<number | null>(null);
   readonly assigned = signal<number[]>([]);
   readonly assignmentsLoaded = signal(false);
   readonly editingQuery = signal<QueryDetails | null>(null);
@@ -156,33 +157,33 @@ export class Admin implements OnInit {
     finally { this.busy.set(false); }
   }
 
-  async selectUser(id: number): Promise<void> {
+  async selectRole(id: number): Promise<void> {
     if (this.busy()) return;
-    this.selectedUser.set(id || null);
+    this.selectedRole.set(id || null);
     this.assignmentsLoaded.set(false);
     this.assigned.set([]);
     this.clearMessages();
     if (!id) return;
     this.busy.set(true);
     try {
-      this.assigned.set(await firstValueFrom(this.http.get<number[]>(`/api/admin/users/${id}/queries`)));
+      this.assigned.set(await firstValueFrom(this.http.get<number[]>(`/api/admin/roles/${id}/queries`)));
       this.assignmentsLoaded.set(true);
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }
 
   async toggleAssignment(queryId: number, checkbox: HTMLInputElement): Promise<void> {
-    const userId = this.selectedUser();
+    const roleId = this.selectedRole();
     const grant = checkbox.checked;
     const query = this.catalog().queries.find(query => query.id === queryId);
-    if (!userId || this.busy() || !this.assignmentsLoaded() || (grant && !query?.enabled)) {
+    if (!roleId || this.busy() || !this.assignmentsLoaded() || (grant && !query?.enabled)) {
       checkbox.checked = this.assigned().includes(queryId);
       return;
     }
     this.busy.set(true);
     this.clearMessages();
     try {
-      const url = `/api/admin/users/${userId}/queries/${queryId}`;
+      const url = `/api/admin/roles/${roleId}/queries/${queryId}`;
       await firstValueFrom(grant ? this.http.put<void>(url, null) : this.http.delete<void>(url));
       this.assigned.update(ids => grant ? [...new Set([...ids, queryId])] : ids.filter(id => id !== queryId));
       this.message.set(grant ? 'Query assigned.' : 'Query access removed.');
@@ -318,7 +319,7 @@ export class Admin implements OnInit {
 
   async setQueryEnabled(enabled: boolean): Promise<void> {
     const query = this.editingQuery();
-    if (!query || this.busy() || (!enabled && query.assignedUsers > 0)) return;
+    if (!query || this.busy() || (!enabled && query.assignedRoles > 0)) return;
     this.clearMessages();
     this.busy.set(true);
     try {

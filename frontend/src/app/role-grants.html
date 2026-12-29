@@ -1,6 +1,6 @@
 <section class="admin-panel" aria-labelledby="role-grants-title">
   <h1 id="role-grants-title">Grant or Revoke Roles</h1>
-  <p class="muted">Grant roles to users. Administrator grants are global; maintainer and reporter grants are associated with a team. Every grant and revocation remains in the audit history.</p>
+  <p class="muted">Assign named role definitions to users. A role determines its access, and may be global or team-scoped. Every grant and revocation remains in the audit history.</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) { <ul>@for (entry of validationErrors(); track entry[0]) { <li><strong>{{ entry[0] }}:</strong> {{ entry[1] }}</li> }</ul> }
@@ -12,7 +12,7 @@
 
   <form [formGroup]="form" (ngSubmit)="grantRole()">
     <fieldset [disabled]="busy() || !loaded()">
-      <legend>Grant a role</legend>
+      <legend>Assign a role</legend>
       <div class="admin-fields">
         <div><label for="grant-user">User *</label>
           <select id="grant-user" formControlName="userId" required>
@@ -22,27 +22,17 @@
             }
           </select>
         </div>
-        <div><label for="grant-role">Role *</label>
-          <select id="grant-role" formControlName="role" required (change)="roleChanged()">
+        <div><label for="grant-role">Named role *</label>
+          <select id="grant-role" formControlName="roleId" required>
             <option [ngValue]="null">--- Select a role ---</option>
-            <option value="ADMIN">Administrator</option>
-            <option value="MAINTAINER">Maintainer</option>
-            <option value="REPORTER">Reporter</option>
+            @for (role of roles(); track role.id) {
+              <option [ngValue]="role.id" [disabled]="!role.enabled">{{ role.name }} ({{ role.role }}{{ role.teamName ? ' · ' + role.teamName : ' · Global' }}){{ role.enabled ? '' : ' (disabled)' }}</option>
+            }
           </select>
         </div>
-        @if (form.controls.role.value !== 'ADMIN') {
-          <div><label for="grant-team">Team *</label>
-            <select id="grant-team" formControlName="teamId" [required]="form.controls.role.value !== null">
-              <option [ngValue]="null">--- Select an enabled team ---</option>
-              @for (team of teams(); track team.id) {
-                @if (team.enabled) { <option [ngValue]="team.id">{{ team.name }}</option> }
-              }
-            </select>
-          </div>
-        }
       </div>
-      <p class="field-hint">A user may hold multiple roles and team-scoped grants. Granting or revoking a role invalidates that user’s existing sessions.</p>
-      <button type="submit" class="primary" [disabled]="form.invalid">Grant role</button>
+      <p class="field-hint">A user may hold multiple named roles. Granting or revoking a role invalidates that user’s existing sessions.</p>
+      <button type="submit" class="primary" [disabled]="form.invalid">Assign role</button>
     </fieldset>
   </form>
 
@@ -51,7 +41,7 @@
     <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Team</th><th scope="col">Status</th><th scope="col">Granted (UTC)</th><th scope="col">Revoked (UTC)</th><th scope="col">Action</th></tr></thead>
     <tbody>
       @for (grant of grants(); track grant.id) {
-        <tr><td>{{ grant.username }} <span class="muted">#{{ grant.userId }}</span></td><td>{{ grant.role }}</td>
+        <tr><td>{{ grant.username }} <span class="muted">#{{ grant.userId }}</span></td><td>{{ grant.roleName }} <span class="muted">({{ grant.role }})</span></td>
           <td>{{ grant.teamName ?? 'Global' }}</td><td>{{ effectiveStatus(grant) }}</td>
           <td>{{ grant.grantedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }}</td>
           <td>{{ grant.revokedAt ? (grant.revokedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td>

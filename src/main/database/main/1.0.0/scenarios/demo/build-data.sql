@@ -15,22 +15,41 @@ insert into team (id, name, created_at, created_by, enabled) values
   (2, 'Sales Team', current_timestamp, 1, true),
   (3, 'Bakery and R&D Team', current_timestamp, 1, true);
 
-insert into "grant" (id, user_id, role, team_id, granted_at) values
---  (100, 1, 'ADMIN', null, current_timestamp),
-  (101, 3, 'MAINTAINER', 1, current_timestamp),
-  (102, 5, 'REPORTER', 1, current_timestamp),
-  (103, 4, 'MAINTAINER', 2, current_timestamp),
-  (104, 6, 'REPORTER', 2, current_timestamp),
-  (105, 7, 'MAINTAINER', 3, current_timestamp),
-  (106, 8, 'REPORTER', 3, current_timestamp);
+
+--insert into role (id,  name,             team_id, role_type,    created_at, enabled) values
+--                 (201, 'Admin Query Runner',       1,       'QUERY_USER', current_timestamp, true),
+--                 (202, 'Admin Query Runner',       2,       'QUERY_USER', current_timestamp, true),
+--                 (203, 'Admin Query Runner',       3,       'QUERY_USER', current_timestamp, true);
+--insert into "grant" (id,   user_id, role_id, granted_at) values
+--                    (1001, 1,       201,     current_timestamp),
+--                    (1002, 1,       202,     current_timestamp),
+--                    (1003, 1,       203,     current_timestamp);
+
+insert into role (id,  name,                      team_id, role_type,    created_at, enabled) values
+                 (211, 'Database Query Operator', 1,       'TEAM MAINTAINER', current_timestamp, true),
+                 (212, 'End User',                1,       'QUERY_USER', current_timestamp, true),
+                 (213, 'Query Developer',         2,       'TEAM MAINTAINER', current_timestamp, true),
+                 (214, 'Data Analyst',            2,       'QUERY_USER', current_timestamp, true),
+                 (215, 'Query Designer',          3,       'TEAM MAINTAINER', current_timestamp, true),
+                 (216, 'Reporting User',          3,       'QUERY_USER', current_timestamp, true);
+insert into "grant" (id,   user_id, role_id, granted_at) values
+                    (1010, 3,       211,     current_timestamp),
+                    (1011, 5,       212,     current_timestamp),
+                    (1012, 4,       213,     current_timestamp),
+                    (1013, 6,       214,     current_timestamp),
+                    (1014, 7,       215,     current_timestamp),
+                    (1015, 8,       216,     current_timestamp);
+
+
 select setval(pg_get_serial_sequence('team', 'id'), (select max(id) from team));
-select setval(pg_get_serial_sequence('"grant"', 'id'), (select max(id) from "grant"));
+select setval(pg_get_serial_sequence('role', 'id'), (select max(id) from role));
+select setval(pg_get_serial_sequence('grant', 'id'), (select max(id) from "grant"));
 
 select setval(pg_get_serial_sequence('user', 'id'),
               greatest((select max(id) from "user"),
                        (select last_value from "user_id_seq")),
               (select is_called from "user_id_seq") or exists(select 1 from "user"));
-              
+
 insert into user_status_history(user_id, enabled, source)
 select u.id, u.enabled, 'MIGRATION' from "user" u;
 
@@ -42,25 +61,25 @@ insert into "database" (id, team_id, title, foregroung_color, background_color, 
   (2, 2, 'Sales', '#172033','#f7f3ea','#168c83', 1, false),
   (3, 3, 'Research & Development', '#30343b','#fff8f0','#86b2fb', 1, false),
   (4, 3, 'Bakery', '#30343b','#cff8f0','#f90409', 1, false);
-  
-insert into "query"(id, database_id, title, description, sql_text,
+
+insert into "query" (id, database_id, team_id, title, description, sql_text,
                        scheduled, email_to, email_subject) values
-  (101, 1, 'Account balances', 'Current balances for all accounts.',
+  (101, 1, 1, 'Account balances', 'Current balances for all accounts.',
    'select id, name, balance from account order by id',
    true, 'accounting@example.com', '20/20 — Account balances'),
-  (102, 1, 'Account transactions', 'Filter transactions by minimum amount and optional account name.',
+  (102, 1, 1, 'Account transactions', 'Filter transactions by minimum amount and optional account name.',
    'select t.id, a.name as account, t.type, t.amount from tx t join account a on a.id = t.account_id
     where t.amount >= :minimum_amount and (:account_name is null or a.name = :account_name) order by t.id',
    false, null, null),
-  (201, 2, 'Client directory', 'All clients and their VIP status.',
+  (201, 2, 2, 'Client directory', 'All clients and their VIP status.',
    'select id, name, vip from clients order by name',
    true, null, null),
-  (202, 2, 'Orders by date', 'Orders purchased on or after your selected date.',
+  (202, 2, 2, 'Orders by date', 'Orders purchased on or after your selected date.',
    'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
     where o.purchased >= :from_date order by o.purchased, o.id',
    false, 'sales@example.com', '20/20 — Orders by date');
 
-insert into query_parameter(query_id, query_scheduled, position, name, label, type, required, validation_pattern, max_length, minimum, maximum) values
+insert into parameter(query_id, query_scheduled, position, name, label, type, required, validation_pattern, max_length, minimum, maximum) values
   (102, false, 1, 'minimum_amount', 'Minimum amount', 'NUMERIC', true, null, 20, 0, 1000000),
   (102, false, 2, 'account_name', 'Account name', 'STRING', false, '^[A-Za-z0-9_-]+$', 20, null, null),
   (202, false, 1, 'from_date', 'Purchased on or after', 'DATE', true, '^\d{4}-\d{2}-\d{2}$', 10, null, null);
@@ -70,35 +89,35 @@ select setval(pg_get_serial_sequence('"query"', 'id'), (select max(id) from "que
 -- Users are provisioned with BCrypt hashes. BOOTSTRAP_PASSWORD optionally creates
 -- a development user and grants only these four sample queries on first creation.
 
-insert into "query"(id, database_id, title, description, sql_text,
+insert into "query" (id, database_id, team_id, title, description, sql_text,
                         scheduled) values
-  (103, 1, 'Transaction totals by account', 'Credit and debit totals, including accounts without transactions.',
+  (103, 1, 1, 'Transaction totals by account', 'Credit and debit totals, including accounts without transactions.',
    'select a.id, a.name, coalesce(sum(case when t.type = ''CREDIT'' then t.amount else 0 end), 0) as credits,
            coalesce(sum(case when t.type = ''DEBIT'' then t.amount else 0 end), 0) as debits
     from account a left join tx t on t.account_id = a.id group by a.id, a.name order by a.id',
    true),
-  (104, 1, 'Accounts by minimum balance', 'Accounts whose balance meets your selected minimum.',
+  (104, 1, 1, 'Accounts by minimum balance', 'Accounts whose balance meets your selected minimum.',
    'select id, name, balance from account where balance >= :minimum_balance order by balance desc, id',
    false),
-  (105, 1, 'Transactions by type', 'Credit or debit transactions with their account names.',
+  (105, 1, 1, 'Transactions by type', 'Credit or debit transactions with their account names.',
    'select t.id, a.name as account, t.type, t.amount from tx t join account a on a.id = t.account_id
     where t.type = :transaction_type order by t.id',
    false),
-  (203, 2, 'VIP client orders', 'Orders placed by VIP clients.',
+  (203, 2, 2, 'VIP client orders', 'Orders placed by VIP clients.',
    'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
     where c.vip = true order by o.purchased, o.id',
    true),
-  (204, 2, 'Sales totals by client', 'Order counts and total sales, including clients without orders.',
+  (204, 2, 2, 'Sales totals by client', 'Order counts and total sales, including clients without orders.',
    'select c.id, c.name, count(o.id) as order_count, coalesce(sum(o.amount), 0) as total_sales
     from clients c left join orders o on o.client_id = c.id group by c.id, c.name order by c.name, c.id',
    false),
-  (205, 2, 'Orders in date range', 'Orders purchased between the selected dates, inclusive.',
+  (205, 2, 2, 'Orders in date range', 'Orders purchased between the selected dates, inclusive.',
    'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
     where o.purchased between :from_date and :to_date order by o.purchased, o.id',
    false)
 on conflict (id) do nothing;
 
-insert into query_parameter(query_id, query_scheduled, position, name, label, type, required,
+insert into parameter (query_id, query_scheduled, position, name, label, type, required,
                             validation_pattern, max_length, minimum, maximum,option_values) values
   (104, false, 1, 'minimum_balance', 'Minimum balance', 'NUMERIC', true, null, 20, 0, 1000000, null),
   (105, false, 1, 'transaction_type', 'Transaction type (CREDIT or DEBIT)','STRING_SELECT_ONE_RADIO',true,null,null,null,null,'CREDIT,DEBIT'),
@@ -297,8 +316,8 @@ begin
        '[{"name":"from_date","label":"Completed from (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"to_date","label":"Completed through (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10}]'::jsonb)
     ) as definitions(database_id, title, description, sql_text, parameters)
   loop
-    insert into "query" (database_id, title, description, sql_text, scheduled, preview_limit)
-    select d.id, report.title, report.description, report.sql_text, false, 1000
+    insert into "query" (database_id, team_id, title, description, sql_text, scheduled, preview_limit)
+    select d.id, d.team_id, report.title, report.description, report.sql_text, false, 10000
     from "database" d
     where d.id = report.database_id
       and not exists (select 1 from "query" q where q.database_id = d.id and q.title = report.title)
@@ -306,7 +325,7 @@ begin
 
     -- Only newly inserted reports receive parameters. Reruns must not reset admin edits.
     if report_id is not null then
-      insert into query_parameter (query_id, query_scheduled, position, name, label, type, required,
+      insert into parameter (query_id, query_scheduled, position, name, label, type, required,
                                    validation_pattern, max_length, minimum, maximum)
       select report_id, false, ordinal::int, p->>'name', p->>'label', p->>'type',
         (p->>'required')::boolean, p->>'pattern', (p->>'maxLength')::int,
@@ -335,54 +354,33 @@ set schedule_options = '{"hour": {"to": null, "from": null, "mode": "VALUES", "e
     cron_schedule = '0 0 18,22 L 3,6,9,12 ?'
 where scheduled
   and id in (103, 203);
-  
+
 update "database" set enabled = false
 where enabled and (trim(url) = '' or trim(username) = '');
 
-insert into query_access(user_id, query_id) values
-  (1, 101),
-  (1, 102),
-  (1, 103),
-  (1, 104),
-  (1, 105),
-  (1, 201),
-  (1, 202),
-  (1, 203),
-  (1, 204),
-  (1, 205),
-  (1, 206),
-  (1, 207),
-  (1, 208),
-  (1, 209),
-  (1, 210),
-  (1, 211),
-  (1, 212),
-  (1, 213),
-  (1, 214),
-  (1, 215),
-  (1, 216);
-insert into query_access(user_id, query_id) values
-  (5, 101),
-  (5, 102),
-  (5, 103),
-  (5, 104),
-  (5, 105);
-insert into query_access(user_id, query_id) values
-  (6, 201),
-  (6, 202),
-  (6, 203),
-  (6, 204),
-  (6, 205);
-insert into query_access(user_id, query_id) values
-  (8, 210),
-  (8, 211),
-  (8, 212),
-  (8, 213),
-  (8, 214),
-  (8, 215),
-  (8, 216),
-  (8, 206),
-  (8, 207);
+-- ACCESS
+
+-- insert into role (id,  name,                      team_id, role_type,    created_at, enabled) values
+--                  (211, 'Database Query Operator', 1,       'TEAM MAINTAINER', current_timestamp, true),
+--                  (212, 'End User',                1,       'QUERY_USER', current_timestamp, true),
+--                  (213, 'Query Developer',         2,       'TEAM MAINTAINER', current_timestamp, true),
+--                  (214, 'Data Analyst',            2,       'QUERY_USER', current_timestamp, true),
+--                  (215, 'Query Designer',          3,       'TEAM MAINTAINER', current_timestamp, true),
+--                  (216, 'Reporting User',          3,       'QUERY_USER', current_timestamp, true);
+
+insert into access (role_id, team_id, role_type, query_id)
+select r.id as role_id, r.team_id, r.role_type, q.id as query_id
+from "query" q
+join role r on r.team_id = q.team_id
+where r.id in (201, 202, 203);
+
+insert into access (role_id, team_id, role_type, query_id)
+select r.id as role_id, r.team_id, r.role_type, q.id as query_id
+from "query" q
+join role r on r.team_id = q.team_id
+where r.id in (212, 214, 216);
+
+-- ACTUAL DATABASES
 
 update "database"
 set enabled = true,

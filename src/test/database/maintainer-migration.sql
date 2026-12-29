@@ -12,14 +12,14 @@ insert into app_user(username, password_hash, manager, admin, enabled) values
 insert into manager_database(user_id, database_id)
 select u.id, d.id from app_user u cross join query_database d
 where u.username in ('rename-test-maintainer', 'rename-test-disabled');
-insert into query_access(user_id, query_id)
+insert into access(user_id, query_id)
 select u.id, q.id from app_user u cross join saved_query q where u.username like 'rename-test-%';
 
 create temp table expected_accounts on commit drop as
 select *, manager as expected_maintainer, security_version + case when manager or admin then 1 else 0 end as expected_version
 from app_user where username like 'rename-test-%';
 create temp table expected_scope on commit drop as select * from manager_database;
-create temp table expected_grants on commit drop as select * from query_access;
+create temp table expected_grants on commit drop as select * from access;
 create temp table expected_history on commit drop as select * from user_status_history;
 
 \ir ../../main/database/main/1.8.0/build.sql
@@ -42,8 +42,8 @@ begin
       union all (select * from maintainer_database except select * from expected_scope)) then
     raise exception 'Database assignments must be preserved';
   end if;
-  if exists ((select * from expected_grants except select * from query_access)
-      union all (select * from query_access except select * from expected_grants)) then
+  if exists ((select * from expected_grants except select * from access)
+      union all (select * from access except select * from expected_grants)) then
     raise exception 'Report execution grants must be preserved';
   end if;
   if exists ((select * from expected_history except select * from user_status_history)

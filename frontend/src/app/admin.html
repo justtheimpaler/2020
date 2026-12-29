@@ -12,17 +12,17 @@
   @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading administration data</button> }
 
   @if (mode() === 'access') {
-    <h1 id="access-title">User query access</h1>
-    <p class="muted">Choose a user, then check or uncheck queries to save each access change immediately. Maintainers see only queries in their assigned databases. Only enabled queries can be added. Existing grants for disabled queries can still be removed.</p>
-    <label for="access-user">User</label>
-    <select #userSelect id="access-user" [value]="selectedUser() ?? ''" [disabled]="busy() || !loaded()" (change)="selectUser(+userSelect.value)">
-      <option value="">--- Select a user ---</option>
-      @for (user of catalog().users; track user.id) {
-        <option [value]="user.id">{{ user.username }}{{ user.admin ? ' (administrator)' : user.maintainer ? ' (maintainer)' : '' }}{{ user.enabled ? '' : ' (disabled)' }}</option>
+    <h1 id="access-title">Role query access</h1>
+    <p class="muted">Choose a named query-user role, then check or uncheck queries to save each access change immediately. Maintainers see only roles and queries in their assigned databases. Only enabled queries can be added.</p>
+    <label for="access-role">Named query role</label>
+    <select #roleSelect id="access-role" [value]="selectedRole() ?? ''" [disabled]="busy() || !loaded()" (change)="selectRole(+roleSelect.value)">
+      <option value="">--- Select a role ---</option>
+      @for (role of catalog().roles; track role.id) {
+        <option [value]="role.id" [disabled]="!role.enabled">{{ role.name }} · {{ role.teamName }}{{ role.enabled ? '' : ' (disabled)' }}</option>
       }
     </select>
-    @if (selectedUser() && !assignmentsLoaded() && !busy()) {
-      <button class="admin-retry" type="button" (click)="selectUser(selectedUser()!)">Retry loading assignments</button>
+    @if (selectedRole() && !assignmentsLoaded() && !busy()) {
+      <button class="admin-retry" type="button" (click)="selectRole(selectedRole()!)">Retry loading role access</button>
     }
     @if (assignmentsLoaded()) {
       <div class="table-scroll access-table">
@@ -52,11 +52,11 @@
       }
     </select>
     @if (editingQuery(); as query) {
-      <p class="muted" id="query-status">Query #{{ query.id }} · {{ query.enabled ? 'Enabled' : 'Disabled' }} · Assigned to {{ query.assignedUsers }} user(s).</p>
-      <button type="button" class="admin-retry" (click)="setQueryEnabled(!query.enabled)" [disabled]="busy() || (query.enabled && query.assignedUsers > 0)" aria-describedby="query-status disable-hint">
+      <p class="muted" id="query-status">Query #{{ query.id }} · {{ query.enabled ? 'Enabled' : 'Disabled' }} · Assigned to {{ query.assignedRoles }} role(s).</p>
+      <button type="button" class="admin-retry" (click)="setQueryEnabled(!query.enabled)" [disabled]="busy() || (query.enabled && query.assignedRoles > 0)" aria-describedby="query-status disable-hint">
         {{ query.enabled ? 'Disable query' : 'Enable query' }}
       </button>
-      <p class="field-hint" id="disable-hint">A query is in use while assigned to any user, including disabled users. Remove every assignment before disabling it. Status changes save immediately and do not save form edits.</p>
+      <p class="field-hint" id="disable-hint">A query is in use while any role grants access to it. Remove every role assignment before disabling it. Status changes save immediately and do not save form edits.</p>
       <button type="button" (click)="selectQuery(query.id)" [disabled]="busy()">Reload query (discard unsaved edits)</button>
       <button id="clone-query" type="button" class="admin-retry clone-query-button" (click)="cloneQuery()" [disabled]="busy()">Clone as new query</button>
     }

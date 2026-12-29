@@ -1,19 +1,19 @@
 # 20/20 User Manual
 
-This manual explains normal browser operations for the three application roles: **Reporter**, **Maintainer**, and **Administrator**. For server deployment and initial preparation, see the [Installation Manual](INSTALLATION_MANUAL.md).
+This manual explains normal browser operations for the three application roles: **Query user**, **Maintainer**, and **Administrator**. For server deployment and initial preparation, see the [Installation Manual](INSTALLATION_MANUAL.md).
 
 ## Contents
 
 1. [Roles and access](#1-roles-and-access)
 2. [Signing in and common navigation](#2-signing-in-and-common-navigation)
-3. [Reporter: finding and running reports](#3-reporter-finding-and-running-reports)
+3. [Query user: finding and running reports](#3-query-user-finding-and-running-reports)
 4. [Maintainer: maintaining reports and access](#4-maintainer-maintaining-reports-and-access)
 5. [Administrator: managing the application](#5-administrator-managing-the-application)
 6. [Troubleshooting and support](#6-troubleshooting-and-support)
 
 ## 1. Roles and access
 
-| Operation | Reporter | Maintainer | Administrator |
+| Operation | Query user | Maintainer | Administrator |
 | --- | --- | --- | --- |
 | Run reports in Query Library | Individually granted reports | Individually granted reports | Individually granted reports |
 | Create, edit, and preview query definitions | No | Assigned databases only | All registered databases |
@@ -50,7 +50,7 @@ These visual differences are reminders to check which screen you are using befor
 
 **Saving rules:** form edits require the appropriate Create/Save button. Access checkboxes and Enable/Disable buttons save immediately and do not save unrelated form edits. Save or copy unfinished work before switching screens, selecting another record, refreshing, or reloading; do not rely on an unsaved-change warning.
 
-## 3. Reporter: finding and running reports
+## 3. Query user: finding and running reports
 
 This section applies to all three roles when using **Query Library**.
 
@@ -148,7 +148,7 @@ An administrator assigns the databases you may maintain. You can manage queries 
 7. Leave **Scheduled query** unchecked for parameterized/on-demand-only reports. Define parameters as described below, or configure a parameterless schedule as described in section 4.4.
 8. Use **Preview** to test the current definition before saving.
 9. Select **Create query** and wait for confirmation. Creation saves the definition and parameters together; saving alone does not execute the SQL.
-10. Open **User access** and grant the new report to approved users. Grant it to yourself separately if you need to test it from Query Library.
+10. Open **Role access** and grant the new report to the appropriate named query-user role. Users granted that role inherit the report access.
 11. Verify the report with representative valid, optional, boundary, empty-result, and large-result inputs.
 
 Keep SQL authorship restricted to trusted maintainers. Execution is bounded and read-only, but target-database permissions must also protect the source data.
@@ -218,28 +218,28 @@ To stop one report's automation, uncheck **Scheduled query** and select **Save c
 ### 4.5 Edit, enable, or retire a report
 
 1. Open **Manage queries** and select the report from **Create or edit a query**.
-2. Review the query ID, enabled status, and assigned-user count. Load and edit the definition; select **Save changes** to publish it atomically with its parameters.
+2. Review the query ID, enabled status, and assigned-role count. Load and edit the definition; select **Save changes** to publish it atomically with its parameters.
 3. Use **Reload query (discard unsaved edits)** to abandon the draft and refresh the saved definition/count.
 
-Saving preserves the query ID, enabled status, and existing user grants. Existing users therefore receive the revised SQL/settings on their next execution. Moving a query to another permitted enabled database also retains its grants: review whether every existing user should still have access before moving it.
+Saving preserves the query ID, enabled status, and existing role access. Users with those roles therefore receive the revised SQL/settings on their next execution. Moving a query to another permitted enabled database also retains its role access: review whether each role should still have access before moving it.
 
 To retire a query:
 
-1. Remove **every** grant through **User access**, including grants to disabled accounts and your own account.
+1. Remove **every** role assignment through **Role access**.
 2. Reload the query to confirm the assignment count is zero.
 3. Select **Disable query** and check the confirmation.
 
-You cannot disable a query that is assigned to anyone. Status changes save immediately without saving form edits. To restore a disabled query, select **Enable query**, ensure its database is enabled, then grant it to the appropriate users. Restoring a scheduled query can also restore automatic execution; review its schedule/recipients first. The application provides disabling rather than a query-deletion screen.
+You cannot disable a query that is assigned to any role. Status changes save immediately without saving form edits. To restore a disabled query, select **Enable query**, ensure its database is enabled, then grant it to the appropriate roles. Restoring a scheduled query can also restore automatic execution; review its schedule/recipients first. The application provides disabling rather than a query-deletion screen.
 
 ### 4.6 Grant or remove access
 
-1. Open **User access** and choose an existing account in **User**. Confirm the username; administrators and maintainers may also need individual report grants.
+1. Open **Role access** and choose a named query-user role. Confirm the role name and team; maintainers can manage only roles in their assigned databases.
 2. Locate the report by database/title and ID.
-3. Check its access box to grant it, or uncheck it to revoke it.
+3. Check its access box to add the query to that role, or uncheck it to remove the role's query access.
 4. Wait for confirmation after each change. There is no separate Save button. If a request fails, verify the displayed state before trying again; do not assume the change succeeded.
 5. Ask the user to select **Refresh** in Query Library.
 
-Only reports whose query and database are enabled may receive new grants. Existing grants for disabled reports can still be removed. Unrelated grants, including those outside a maintainer's scope, are not changed. Removing access blocks subsequent requests, not work already in progress. Removing a maintainer's database assignment is an administrator operation and does not itself remove that account's Query Library grants.
+Only reports whose query and database are enabled may receive new role access. Existing access for disabled reports can still be removed. Unrelated role access, including those outside a maintainer's scope, is not changed. Removing access blocks subsequent requests for every member of that role, not work already in progress. Removing a maintainer's database assignment is an administrator operation and does not itself remove the role's Query Library access.
 
 ## 5. Administrator: managing the application
 
@@ -252,7 +252,7 @@ Administrators perform all procedures in sections 3 and 4 across all databases, 
 3. If the **Password** field is shown, enter a unique password of at least 6 characters and at most **72 UTF-8 bytes**. Non-ASCII characters can occupy several bytes. Use a substantially stronger password than the minimum and share it securely.
 4. Select **Create user**. New accounts start enabled and receive no roles or report grants automatically.
 5. Grant application roles separately in **Role grants**. Assign any required maintainer database scope in the account's **Maintainer database scope** section.
-6. Use **User access** to grant approved reports separately, then provide the application address and credentials securely.
+6. Use **Role access** to configure which reports each named query-user role can access, then provide the application address and credentials securely.
 
 To edit an account, select it, change the desired fields, and select **Save user**. Account editing does not grant or revoke roles. If **Reset password** is shown, leave it empty to keep the existing password; enter a new value to reset it. Existing passwords are not displayed. Maintainer database scope is managed separately from role grants and report grants.
 
@@ -264,10 +264,10 @@ Username, password, and enabled-status changes invalidate existing sessions. Rol
 
 ### 5.2 Manage teams and role grants
 
-1. In **Teams**, create a named team. Teams start enabled; edit a team to rename it or disable/reenable it. Disabling a team retains its grant history and prevents new grants to that team.
-2. In **Role grants**, select a user and role. **Administrator** grants are global and have no team. **Maintainer** and **Reporter** grants require an enabled team. Users may hold multiple roles and team-scoped grants.
+1. In **Teams**, create a named team. Teams start enabled; edit a team to rename it or disable/reenable it. Disabling a team retains role definitions and grants, while making scoped roles ineffective and preventing new grants to those roles.
+2. In **Role grants**, select a user and a named role definition. Administrator roles are global; maintainer and query-user roles are team-scoped. Users may hold multiple roles through separate grant records.
 3. The role-grant history lists both current and revoked grants. Select **Revoke** only for an active grant. Revocation is recorded rather than deleting the grant row; the user's session is invalidated. The final enabled administrator grant cannot be revoked.
-4. A maintainer's database-management scope is assigned separately on the account record. Role membership does not automatically grant report execution; use **User access** for individual query grants.
+4. A maintainer's database-management scope is inherited from the maintainer role's team. Query-user role access is defined separately in **Role access** and is inherited by every user granted that role.
 
 ### 5.3 Disable, restore, and audit accounts
 

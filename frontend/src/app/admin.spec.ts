@@ -14,6 +14,7 @@ describe('Administration', () => {
   }));
   const catalog: AdminCatalog = {
     users: [{ id: 7, username: 'alice', enabled: true, admin: false }],
+    roles: [{ id: 9, name: 'Sales Viewer', role: 'QUERY_USER', teamId: 2, teamName: 'Sales', enabled: true }],
     databases: [{ id: 2, title: 'Sales', enabled: true }],
     queries: [{ id: 204, databaseId: 2, databaseTitle: 'Sales', title: 'Sales totals', enabled: true, colorId: palette[0].id }],
     queryColors: palette
@@ -113,7 +114,7 @@ describe('Administration', () => {
   it('loads and preserves a saved color while editing or changing its database', async () => {
     fixture.componentRef.setInput('mode', 'create');
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Saved color', sql: 'select 1', scheduled: false,
         colorId: palette[1].id, parameters: [] } });
     await loading;
@@ -233,9 +234,9 @@ describe('Administration', () => {
     expect(trigger.querySelector('.query-color-swatch')).toBeNull();
   });
 
-  async function selectUser(ids: number[] = []): Promise<HTMLInputElement> {
-    const loading = admin.selectUser(7);
-    http.expectOne('/api/admin/users/7/queries').flush(ids);
+  async function selectRole(ids: number[] = []): Promise<HTMLInputElement> {
+    const loading = admin.selectRole(9);
+    http.expectOne('/api/admin/roles/9/queries').flush(ids);
     await loading;
     fixture.detectChanges();
     return fixture.nativeElement.querySelector('.access-table input[type="checkbox"]');
@@ -249,11 +250,11 @@ describe('Administration', () => {
     fixture.detectChanges();
   }
 
-  async function editQuery(enabled = true, assignedUsers = 0): Promise<void> {
+  async function editQuery(enabled = true, assignedRoles = 0): Promise<void> {
     fixture.componentRef.setInput('mode', 'create');
     const loading = admin.selectQuery(204);
     const details: QueryDetails = {
-      id: 204, enabled, assignedUsers,
+      id: 204, enabled, assignedRoles,
       definition: { databaseId: 2, title: 'VIP clients', description: 'Filter clients', sql: 'select :vip',
         actions: { preview: true, csv: false, xlsx: false, email: false }, scheduled: false, cronSchedule: null,
         previewLimit: 100, emailTo: null, emailSubject: null,
@@ -509,7 +510,7 @@ describe('Administration', () => {
   it('loads, saves and resets CC and the plain-text email body', async () => {
     fixture.componentRef.setInput('mode', 'create');
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Clients', sql: 'select 1', scheduled: true,
         cronSchedule: '0 0 8 * * ?', emailTo: 'one@example.com,two@example.com',
         emailCc: 'audit@example.com,owner@example.com', emailBody: 'Please review.\nThank you.', parameters: [] } });
@@ -571,7 +572,7 @@ describe('Administration', () => {
   it.each([false, true])('uses the loaded scheduled flag for email field visibility (scheduled: %s)', async scheduled => {
     fixture.componentRef.setInput('mode', 'create');
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Clients', sql: 'select 1', scheduled,
         cronSchedule: scheduled ? '0 0 8 * * ?' : null, emailTo: 'reports@example.com',
         emailCc: 'audit@example.com', emailSubject: 'Daily report', emailBody: 'Saved message', parameters: [] } });
@@ -757,7 +758,7 @@ describe('Administration', () => {
     const schedule = admin.scheduleForm.getRawValue();
     schedule.weekday = { ...schedule.weekday, mode: 'VALUES', from: null, to: null, values: [1, 2, 3, 4, 5], every: 1 };
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Clients', sql: 'select 1', actions: { preview: true, email: true },
         scheduled: true, cronSchedule: '0 0 8 * * ?', schedule, attachmentType: 'CSV', emailTo: 'reports@example.com', parameters: [] } });
     await loading;
@@ -785,7 +786,7 @@ describe('Administration', () => {
       emailTo: 'reports@example.com', parameters: [], schedule };
     if (editing) {
       const loading = admin.selectQuery(204);
-      http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0, definition });
+      http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0, definition });
       await loading;
     } else {
       admin.form.patchValue(definition);
@@ -809,7 +810,7 @@ describe('Administration', () => {
     const schedule = admin.scheduleForm.getRawValue();
     schedule.dayOfMonth = { ...schedule.dayOfMonth, mode: 'LAST_DAY', values: [15] };
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Month end', sql: 'select 1', scheduled: true,
         schedule, emailTo: 'reports@example.com', parameters: [] } });
     await loading;
@@ -833,9 +834,9 @@ describe('Administration', () => {
     schedule[field] = { ...schedule[field], mode: 'RANGE', from, to, values: [], every: 1 };
     const values = Array.from({ length: to - from + 1 }, (_, index) => from + index);
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Clients', sql: 'select 1', actions: { preview: true, email: true },
-        scheduled: true, schedule, emailTo: 'reports@example.com', parameters: [] } });
+        scheduled: true, cronSchedule: '0 0 8 * * ?', schedule, emailTo: 'reports@example.com', parameters: [] } });
     await loading;
     fixture.detectChanges();
     expect(admin.scheduleForm.controls[field].getRawValue()).toMatchObject({ mode: 'VALUES', values });
@@ -856,7 +857,7 @@ describe('Administration', () => {
     const schedule = admin.scheduleForm.getRawValue();
     schedule.minute = { ...schedule.minute, ...rule };
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Clients', sql: 'select 1', scheduled: true, schedule,
         emailTo: 'reports@example.com', parameters: [] } });
     await loading;
@@ -880,7 +881,7 @@ describe('Administration', () => {
       const schedule = admin.scheduleForm.getRawValue();
       schedule.hour = { ...schedule.hour, mode: 'RANGE', from, to, values: [], every: 1 };
       const loading = admin.selectQuery(204);
-      http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+      http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
         definition: { databaseId: 2, title: 'Clients', sql: 'select 1', actions: { preview: true, email: true },
           scheduled: true, schedule, emailTo: 'reports@example.com', parameters: [] } });
       await loading;
@@ -893,7 +894,7 @@ describe('Administration', () => {
   it.each([null, '', '   '])('distinguishes a missing saved schedule from the default proposal (%s)', async cronSchedule => {
     fixture.componentRef.setInput('mode', 'create');
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Clients', sql: 'select 1', scheduled: true, cronSchedule,
         emailTo: 'reports@example.com', parameters: [] } });
     await loading;
@@ -919,7 +920,7 @@ describe('Administration', () => {
   it('does not present a default proposal as saved when the query update fails', async () => {
     fixture.componentRef.setInput('mode', 'create');
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Clients', sql: 'select 1', scheduled: true, cronSchedule: null,
         emailTo: 'reports@example.com', parameters: [] } });
     await loading;
@@ -935,7 +936,7 @@ describe('Administration', () => {
   it('automatically preserves legacy schedules until explicitly replaced or scheduled mode is turned off', async () => {
     fixture.componentRef.setInput('mode', 'create');
     const loading = admin.selectQuery(204);
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Clients', sql: 'select 1', actions: { preview: true, email: true },
         scheduled: true, cronSchedule: '0 0 8 L * ?', emailTo: 'reports@example.com', parameters: [] } });
     await loading;
@@ -971,17 +972,17 @@ describe('Administration', () => {
     expect(admin.error()).toContain('correct invalid');
     admin.scheduleForm.controls.hour.controls.values.setValue([9]);
     const replacing = admin.createQuery();
-    const replacement = http.expectOne('/api/admin/queries/204');
-    expect(replacement.request.body.cronSchedule).toBeNull();
-    expect(replacement.request.body.schedule.hour).toMatchObject({ mode: 'VALUES', values: [9] });
-    replacement.flush(null);
+    const replacingRequest = http.expectOne('/api/admin/queries/204');
+    expect(replacingRequest.request.body.cronSchedule).toBeNull();
+    expect(replacingRequest.request.body.schedule.hour).toMatchObject({ mode: 'VALUES', values: [9] });
+    replacingRequest.flush(null);
     await replacing;
     admin.form.controls.scheduled.setValue(false);
     const saving = admin.createQuery();
-    const request = http.expectOne('/api/admin/queries/204');
-    expect(request.request.body.schedule).toBeNull();
-    expect(request.request.body.cronSchedule).toBeNull();
-    request.flush(null);
+    const disableScheduleRequest = http.expectOne('/api/admin/queries/204');
+    expect(disableScheduleRequest.request.body.schedule).toBeNull();
+    expect(disableScheduleRequest.request.body.cronSchedule).toBeNull();
+    disableScheduleRequest.flush(null);
     await saving;
     expect(admin.legacyCron()).toBe('');
   });
@@ -1043,20 +1044,19 @@ describe('Administration', () => {
     expect(admin.error()).toContain('in use');
   });
 
-  it('blocks new disabled-query grants while allowing their existing grants to be removed', async () => {
+  it('blocks new disabled-query access while allowing existing role access to be removed', async () => {
     admin.catalog.update(catalog => ({ ...catalog, queries: catalog.queries.map(query => ({ ...query, enabled: false })) }));
-    let checkbox = await selectUser();
+    let checkbox = await selectRole();
     expect(checkbox.disabled).toBe(true);
     checkbox.checked = true;
     await admin.toggleAssignment(204, checkbox);
     expect(checkbox.checked).toBe(false);
-    http.expectNone('/api/admin/users/7/queries/204');
-    checkbox = await selectUser([204]);
+    http.expectNone('/api/admin/roles/9/queries/204');
+    checkbox = await selectRole([204]);
     expect(checkbox.disabled).toBe(false);
     checkbox.checked = false;
     const saving = admin.toggleAssignment(204, checkbox);
-    const request = http.expectOne('/api/admin/users/7/queries/204');
-    expect(request.request.method).toBe('DELETE');
+    const request = http.expectOne('/api/admin/roles/9/queries/204');
     request.flush(null);
     await saving;
     fixture.detectChanges();
@@ -1064,30 +1064,30 @@ describe('Administration', () => {
     expect(checkbox.disabled).toBe(true);
   });
 
-  it('loads all query choices and displays the selected user grants', async () => {
-    const checkbox = await selectUser([204]);
+  it('loads all query choices and displays access for the selected role', async () => {
+    const checkbox = await selectRole([204]);
     expect(checkbox.checked).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Sales totals');
-    expect(fixture.nativeElement.querySelector('#access-user').value).toBe('7');
-    expect((fixture.nativeElement.querySelector('#access-user') as HTMLSelectElement).options[0].textContent?.trim())
-      .toBe('--- Select a user ---');
+    expect(fixture.nativeElement.querySelector('#access-role').value).toBe('9');
+    expect((fixture.nativeElement.querySelector('#access-role') as HTMLSelectElement).options[0].textContent?.trim())
+      .toBe('--- Select a role ---');
   });
 
-  it('assigns and removes only the changed query and reports successful changes', async () => {
-    const checkbox = await selectUser();
+  it('assigns and removes only the changed role query access and reports successful changes', async () => {
+    const checkbox = await selectRole();
     let changes = 0;
     admin.catalogChanged.subscribe(() => changes++);
     checkbox.checked = true;
     const granting = admin.toggleAssignment(204, checkbox);
     expect(admin.busy()).toBe(true);
-    const put = http.expectOne('/api/admin/users/7/queries/204');
+    const put = http.expectOne('/api/admin/roles/9/queries/204');
     expect(put.request.method).toBe('PUT');
     put.flush(null);
     await granting;
     expect(admin.assigned()).toEqual([204]);
     checkbox.checked = false;
     const removing = admin.toggleAssignment(204, checkbox);
-    const request = http.expectOne('/api/admin/users/7/queries/204');
+    const request = http.expectOne('/api/admin/roles/9/queries/204');
     expect(request.request.method).toBe('DELETE');
     request.flush(null);
     await removing;
@@ -1095,11 +1095,11 @@ describe('Administration', () => {
     expect(changes).toBe(2);
   });
 
-  it('restores a checkbox when the server rejects an assignment change', async () => {
-    const checkbox = await selectUser();
+  it('restores a checkbox when the server rejects a role-access change', async () => {
+    const checkbox = await selectRole();
     checkbox.checked = true;
     const saving = admin.toggleAssignment(204, checkbox);
-    http.expectOne('/api/admin/users/7/queries/204').flush({}, { status: 503, statusText: 'Unavailable' });
+    http.expectOne('/api/admin/roles/9/queries/204').flush({}, { status: 503, statusText: 'Unavailable' });
     await saving;
     expect(checkbox.checked).toBe(false);
     expect(admin.assigned()).toEqual([]);
@@ -1107,9 +1107,9 @@ describe('Administration', () => {
     expect(admin.busy()).toBe(false);
   });
 
-  it('does not expose editable assignments when their initial load fails', async () => {
-    const loading = admin.selectUser(7);
-    http.expectOne('/api/admin/users/7/queries').flush({}, { status: 503, statusText: 'Unavailable' });
+  it('does not expose editable role access when its initial load fails', async () => {
+    const loading = admin.selectRole(9);
+    http.expectOne('/api/admin/roles/9/queries').flush({}, { status: 503, statusText: 'Unavailable' });
     await loading;
     fixture.detectChanges();
     expect(admin.assignmentsLoaded()).toBe(false);
@@ -1174,7 +1174,7 @@ describe('Administration', () => {
     const loading = admin.selectQuery(204);
     const sql = type.endsWith('_RANGE') ? 'select :filter_from, :filter_to' : 'select :filter';
     const optionValues = type.includes('SELECT') ? (type.startsWith('NUMERIC_') ? '1,2.5,10' : 'Open,Closed,Pending') : null;
-    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedUsers: 0,
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
       definition: { databaseId: 2, title: 'Report', description: '', sql, scheduled: false, cronSchedule: null,
         previewLimit: 100, emailTo: null, emailSubject: null,
         parameters: [{ name: 'filter', label: 'Filter', type, required: true,
@@ -1246,8 +1246,8 @@ describe('Administration', () => {
     http.expectNone('/api/admin/queries');
     let expired = false;
     admin.sessionExpired.subscribe(() => expired = true);
-    const loading = admin.selectUser(7);
-    http.expectOne('/api/admin/users/7/queries').flush({}, { status: 401, statusText: 'Unauthorized' });
+    const loading = admin.selectRole(9);
+    http.expectOne('/api/admin/roles/9/queries').flush({}, { status: 401, statusText: 'Unauthorized' });
     await loading;
     expect(expired).toBe(true);
     expect(admin.assignmentsLoaded()).toBe(false);

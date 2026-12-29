@@ -19,19 +19,23 @@ public class CatalogRepository {
             select q.*, c.rbg as query_color, d.title as database_title,
                    d.foregroung_color as database_foreground_color,
                    d.background_color as database_background_color, d.accent_color as database_accent_color
-            from "query" q join "database" d on d.id = q.database_id
+            from "query" q join "database" d on d.id = q.database_id and d.team_id = q.team_id
             join color c on c.id = q.color_id
             """;
     private static final String SELECT = BASE_SELECT + """
-            join query_access a on a.query_id = q.id
-            join "user" u on u.id = a.user_id
-            where u.username = ? and u.enabled and q.enabled and d.enabled
+            join access a on a.query_id = q.id and a.team_id = q.team_id
+            join role r on r.id = a.role_id and r.team_id = a.team_id and r.role_type = a.role_type
+            join "grant" g on g.role_id = r.id
+            join "user" u on u.id = g.user_id
+            join team t on t.id = r.team_id
+            where u.username = ? and u.enabled and r.role_type = 'QUERY_USER' and r.enabled and g.revoked_at is null
+              and t.enabled and q.enabled and d.enabled
             """;
     private static final String SCHEDULED_SELECT = BASE_SELECT + """
             where q.enabled and d.enabled and q.scheduled
               and nullif(trim(q.email_to), '') is not null
               and (q.schedule_options is not null or nullif(trim(q.cron_schedule), '') is not null)
-              and not exists (select 1 from query_parameter p where p.query_id = q.id)
+              and not exists (select 1 from parameter p where p.query_id = q.id)
             """;
     private final RowMapper<SavedQuery> mapper = (rs, row) -> new SavedQuery(
             rs.getLong("id"), rs.getLong("database_id"), rs.getString("database_title"),
@@ -79,7 +83,7 @@ public class CatalogRepository {
     private SavedQuery withParameters(SavedQuery query) {
         if (query.scheduled()) return query;
         var parameters = jdbc.query("""
-                select * from query_parameter
+                select * from parameter
                 where query_id = ? and query_scheduled = false order by position, id
                 """, (rs, row) -> {
                     var type = ParameterType.valueOf(rs.getString("type"));

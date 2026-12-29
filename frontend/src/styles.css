@@ -92,6 +92,8 @@ body:has(.preview-backdrop) { overflow: hidden; }
 .results-heading .copy-preview-button, .results-heading .preview-back-button, .results-heading .preview-close-button { border: 0; background: transparent; color: inherit; padding: .35rem; }
 .results-heading .copy-preview-button:hover:not(:disabled), .results-heading .preview-back-button:hover:not(:disabled), .results-heading .preview-close-button:hover:not(:disabled) { border-color: transparent; background: #ffffff20; }
 .results-body { min-height: 0; overflow: auto; padding: .85rem; }
+.copy-status-slot { height: 4.5rem; overflow: auto; margin-bottom: .75rem; }
+.copy-status-slot .notice { margin-bottom: 0; }
 .results .table-scroll { max-height: 70vh; max-height: 70dvh; background: #fff; border: 1px solid #8ea7d0; border-radius: 5px; }
 .results th { color: #203b75; background: #e2ebff; }
 .results .empty { margin-bottom: 0; }
