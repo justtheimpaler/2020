@@ -154,7 +154,7 @@ class UserManagementTests {
             ssoProperty(mode);
             mvc.perform(post("/api/admin/users").with(user("root").roles("ADMIN")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(MAINTAINER.replace("\"password\":\"a-long-new-password\",", "")))
+                    .content(MAINTAINER.replace(",\"password\":\"a-long-new-password\"", "")))
                     .andExpect(status().isCreated());
             var args = ArgumentCaptor.forClass(Object[].class);
             verify(jdbc, times(++created)).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
@@ -189,7 +189,7 @@ class UserManagementTests {
         ssoProperty("false");
         for (String definition : List.of(MAINTAINER.replace("a-long-new-password", ""),
                 MAINTAINER.replace("\"a-long-new-password\"", "null"),
-                MAINTAINER.replace("\"password\":\"a-long-new-password\",", ""))) {
+                MAINTAINER.replace(",\"password\":\"a-long-new-password\"", ""))) {
             mvc.perform(post("/api/admin/users").with(user("root").roles("ADMIN")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(definition))
                     .andExpect(status().isCreated()).andExpect(jsonPath("$.password").doesNotExist())
@@ -226,7 +226,7 @@ class UserManagementTests {
             else ssoProperty(value);
             for (String definition : List.of(MAINTAINER.replace("a-long-new-password", ""),
                     MAINTAINER.replace("\"a-long-new-password\"", "null"),
-                    MAINTAINER.replace("\"password\":\"a-long-new-password\",", ""))) {
+                    MAINTAINER.replace(",\"password\":\"a-long-new-password\"", ""))) {
                 mvc.perform(post("/api/admin/users").with(user("root").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(definition))
                         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.password").isNotEmpty());
@@ -240,7 +240,7 @@ class UserManagementTests {
         ssoProperty("false");
         mvc.perform(put("/api/admin/users/7").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(MAINTAINER.replace("\"password\":\"a-long-new-password\",", "")))
+                .content(MAINTAINER.replace(",\"password\":\"a-long-new-password\"", "")))
                 .andExpect(status().isOk());
         verify(jdbc, never()).update(startsWith("update \"user\" set password_hash"), any(Object[].class));
         verify(jdbc).update(contains("update \"user\" set username"), eq("alice1"), eq(7L));

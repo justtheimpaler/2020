@@ -54,6 +54,9 @@
         }
       </select>
       <p class="field-hint">Maintainers granted to this team can manage queries for this database.</p>
+      @if (loaded() && !teams().length) {
+        <p class="notice error" role="status">No teams are configured. Create a team before adding a database.</p>
+      }
       <label for="database-driver">JDBC driver *</label>
       <select id="database-driver" formControlName="jdbcDriverId" required aria-describedby="database-driver-hint">
         <option [ngValue]="null">--- Select an enabled JDBC driver ---</option>
@@ -71,7 +74,7 @@
         <p class="notice error" role="alert">The saved JDBC driver is unavailable or disabled. Select an enabled driver.</p>
       }
       <p class="field-hint" id="database-driver-hint">Only enabled JDBC drivers can be assigned. Driver JAR path and class are configured on the JDBC Drivers page; JAR files must be trusted and installed by the operator under lib.</p>
-      <button type="submit" class="primary" [disabled]="form.controls.jdbcDriverId.invalid">{{ selected() ? 'Save database' : 'Add database' }}</button>
+      <button type="submit" class="primary" [disabled]="form.controls.teamId.invalid || form.controls.jdbcDriverId.invalid">{{ selected() ? 'Save database' : 'Add database' }}</button>
     </fieldset>
   </form>
 </section>
