@@ -1,6 +1,6 @@
 <section class="admin-panel" aria-labelledby="databases-title">
   <h1 id="databases-title">Manage Databases</h1>
-  <p class="muted">{{ maintainerMode() ? 'Manage connections only for teams assigned to your maintainer role. JDBC driver definitions remain administrator-managed. Disabling a database blocks its interactive and scheduled queries without removing queries or assignments.' : 'Manage database connections for all teams. Disabling a database blocks all its interactive and scheduled queries without removing queries or assignments.' }}</p>
+  <p class="muted">{{ maintainerMode() ? 'Manage connections only for the active team shown in the top banner. New databases are automatically assigned to that team. JDBC driver definitions remain administrator-managed. Disabling a database blocks its interactive and scheduled queries without removing queries or assignments.' : 'Manage database connections for all teams. Disabling a database blocks all its interactive and scheduled queries without removing queries or assignments.' }}</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) {
@@ -46,14 +46,18 @@
       <label for="database-password">{{ selected() ? 'Password (leave empty to keep the current password)' : 'Password' }}</label>
       <input id="database-password" type="password" formControlName="password" maxlength="4096" autocomplete="new-password">
       @if (selected()) { <label class="checkbox-label"><input type="checkbox" formControlName="clearPassword">Clear the saved password (passwordless connection)</label> }
-      <label for="database-team">Owning team *</label>
-      <select id="database-team" formControlName="teamId" required>
-        <option [ngValue]="null">--- Select a team ---</option>
-        @for (team of teams(); track team.id) {
-          <option [ngValue]="team.id">{{ team.name }}{{ team.enabled ? '' : ' (disabled)' }}</option>
-        }
-      </select>
-      <p class="field-hint">{{ maintainerMode() ? 'You can select only teams assigned to your maintainer role.' : 'Maintainers granted to this team can manage queries for this database.' }}</p>
+      @if (maintainerMode()) {
+        <p class="field-hint" id="database-team">Owning team: <strong>{{ activeTeam()?.name ?? 'No active team' }}</strong>. New databases will be assigned here automatically.</p>
+      } @else {
+        <label for="database-team">Owning team *</label>
+        <select id="database-team" formControlName="teamId" required>
+          <option [ngValue]="null">--- Select a team ---</option>
+          @for (team of teams(); track team.id) {
+            <option [ngValue]="team.id">{{ team.name }}{{ team.enabled ? '' : ' (disabled)' }}</option>
+          }
+        </select>
+        <p class="field-hint">Maintainers granted to this team can manage queries for this database.</p>
+      }
       @if (loaded() && !teams().length) {
         <p class="notice error" role="status">{{ maintainerMode() ? 'No enabled teams are assigned to your maintainer role.' : 'No teams are configured. Create a team before adding a database.' }}</p>
       }

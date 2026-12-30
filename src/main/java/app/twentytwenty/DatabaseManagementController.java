@@ -70,17 +70,20 @@ public class DatabaseManagementController {
     @Transactional
     public Database create(Principal principal, @RequestBody Definition definition) {
         boolean admin = beginChange(principal);
-        var driver = validate(definition);
-        access.requireTeam(principal, admin, definition.teamId());
+        Long teamId = admin ? definition.teamId() : access.activeTeamId(principal, false);
+        var scopedDefinition = new Definition(definition.title(), definition.url(), definition.username(),
+                definition.password(), definition.jdbcDriverId(), teamId);
+        var driver = validate(scopedDefinition);
+        access.requireTeam(principal, admin, teamId);
         // New registrations are deliberately disabled. No driver is loaded until enabled.
         Long id = jdbc.queryForObject("""
                 insert into "database"(team_id, title, url, username, password, jdbc_driver_id, enabled)
                 values (?, ?, ?, ?, ?, ?, false) returning id
-                """, Long.class, definition.teamId(), definition.title().trim(), definition.url().trim(),
-                definition.username().trim(), definition.password() == null ? "" : definition.password(),
+                """, Long.class, teamId, scopedDefinition.title().trim(), scopedDefinition.url().trim(),
+                scopedDefinition.username().trim(), scopedDefinition.password() == null ? "" : scopedDefinition.password(),
                 driver.id());
         if (id == null) throw new IllegalStateException("Database ID was not returned");
-        return response(id, definition, definition.teamId(), driver.id(), false);
+        return response(id, scopedDefinition, teamId, driver.id(), false);
     }
 
     @PutMapping("/{databaseId}")

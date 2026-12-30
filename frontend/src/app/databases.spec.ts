@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Databases, ManagedDatabase } from './databases';
 import { App } from './app';
+import { TeamContext } from './team-context';
 
 describe('Database management', () => {
   let fixture: ComponentFixture<Databases>;
@@ -109,6 +110,7 @@ describe('Database management', () => {
   });
 
   it('loads the maintainer-scoped team list and keeps connection editing available', async () => {
+    TestBed.inject(TeamContext).setActiveTeam({ id: 3, name: 'Analytics', enabled: true });
     fixture.componentRef.setInput('maintainerMode', true);
     const loading = page.load();
     http.expectOne('/api/admin/databases').flush([database]);
@@ -118,7 +120,17 @@ describe('Database management', () => {
     fixture.detectChanges();
     expect(page.teams().map(team => team.id)).toEqual([3]);
     expect(fixture.nativeElement.querySelector('#database-url')).not.toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Manage connections only for teams assigned');
+    expect(fixture.nativeElement.textContent).toContain('Manage connections only for the active team');
+    expect(fixture.nativeElement.textContent).toContain('Owning team: Analytics');
+    expect(fixture.nativeElement.querySelector('select#database-team')).toBeNull();
+
+    page.form.patchValue({ title: 'Reports', url: database.url, username: 'reader', jdbcDriverId: 4 });
+    const saving = page.save();
+    const request = http.expectOne('/api/admin/databases');
+    expect(request.request.body).toEqual({ title: 'Reports', url: database.url,
+      username: 'reader', password: '', jdbcDriverId: 4 });
+    request.flush(database);
+    await saving;
   });
 });
 

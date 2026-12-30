@@ -4,6 +4,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { firstValueFrom, forkJoin } from 'rxjs';
 import type { ManagedJdbcDriver } from './jdbc-drivers';
 import type { TeamSummaryData } from './team-summary';
+import { TeamContext } from './team-context';
 
 export interface ManagedDatabase {
   id: number; title: string; url: string; username: string; teamId: number;
@@ -15,6 +16,8 @@ interface DatabaseTeam { id: number; name: string; enabled: boolean }
 @Component({ selector: 'app-databases', imports: [ReactiveFormsModule], templateUrl: './databases.html' })
 export class Databases implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly teamContext = inject(TeamContext);
+  readonly activeTeam = this.teamContext.activeTeam;
   readonly maintainerMode = input(false);
   readonly sessionExpired = output<void>();
   readonly databasesChanged = output<void>();
@@ -58,6 +61,7 @@ export class Databases implements OnInit {
       this.databases.set(databases);
       this.jdbcDrivers.set(drivers);
       this.teams.set(teams.map(team => ({ id: team.id, name: team.name, enabled: team.enabled })));
+      if (this.maintainerMode() && this.activeTeam()) this.form.controls.teamId.setValue(this.activeTeam()!.id);
       this.form.controls.teamId.updateValueAndValidity();
       this.form.controls.jdbcDriverId.updateValueAndValidity();
       this.loaded.set(true);
@@ -89,8 +93,9 @@ export class Databases implements OnInit {
     this.form.markAllAsTouched();
     if (this.form.invalid) { this.error.set('Enter a title, JDBC URL, username, and select an enabled JDBC driver.'); return; }
     const editing = this.selected();
-    const { clearPassword, ...fields } = this.form.getRawValue();
-    const body = { ...fields, password: clearPassword ? '' : (fields.password || (editing ? null : '')) };
+    const { clearPassword, teamId, ...fields } = this.form.getRawValue();
+    const body = { ...fields, ...(!editing && this.maintainerMode() ? {} : { teamId }),
+      password: clearPassword ? '' : (fields.password || (editing ? null : '')) };
     this.busy.set(true);
     try {
       const saved = await firstValueFrom(editing

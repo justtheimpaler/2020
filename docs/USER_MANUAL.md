@@ -283,15 +283,13 @@ Disabling an account does **not** stop background report schedules: those belong
 
 ### 5.4 Add or update a report database
 
-The installer must provision the target database/read-only account and install a trusted JDBC JAR under the backend working directory's `lib` folder first. Administrators and maintainers cannot upload/install driver JARs through this screen. Maintainers can manage connections only for their assigned teams and must use an administrator-configured enabled JDBC driver.
+The installer must provision the target database/read-only account and install a trusted JDBC JAR under the backend working directory's `lib` folder first. Administrators and maintainers cannot upload/install driver JARs through this screen. Maintainers can manage connections only for the active team shown in the top banner and must use an administrator-configured enabled JDBC driver. The active team is assigned automatically when a maintainer creates a database; there is no team choice in the maintainer form.
 
 1. Open **Databases** and select **New database**. For an existing/migrated registration, select that record instead of creating a duplicate.
-2. Enter **Title** and a unique **Database code** containing lowercase letters, digits, and hyphens, starting with a letter. The code cannot be changed after creation.
-3. Enter the **JDBC URL**, read-only **Database username**, and **Password**. Keep passwords out of URLs.
-4. Select the installed **JDBC driver path relative to lib**, such as `postgresql-42.7.15.jar` or `postgres/postgresql.jar`. Do not include a `lib/` prefix. Absolute/classpath paths, traversal, and symlinks escaping `lib` are not allowed.
-5. Enter the **JDBC driver class** supplied by that JAR, such as `org.postgresql.Driver` for PostgreSQL or `com.mysql.cj.jdbc.Driver` for MySQL. The form deliberately does not suggest/fill the class. Other vendors require their correct fully qualified class.
-6. Select **Add database**. A new registration starts disabled.
-7. Select **Enable database** using the saved details, then test a known read-only report through **Manage queries → Preview**.
+2. Enter the **Title**, **JDBC URL**, read-only **Database username**, and **Password**. Keep passwords out of URLs.
+3. Select an enabled **JDBC driver** from the configured list. The owning team is selectable by administrators; for maintainers it is fixed to the active team and assigned automatically.
+4. Select **Add database**. A new registration starts disabled.
+5. Select **Enable database** using the saved details, then test a known read-only report through **Manage queries → Preview**.
 
 **Enable database validates the driver/class and its acceptance of the URL; it is not a network-connectivity test.** A real preview is needed to verify database login, schema/table permissions, and SQL compatibility.
 

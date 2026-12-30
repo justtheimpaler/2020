@@ -97,7 +97,7 @@ class DatabaseManagementTests {
     }
 
     @Test
-    void maintainersCanCreateAndEditOnlyDatabasesInTheirTeams() throws Exception {
+    void maintainersCreateDatabasesInTheActiveTeamAndEditOnlyItsDatabases() throws Exception {
         when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
         when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
@@ -109,7 +109,7 @@ class DatabaseManagementTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].databaseEngine").value("PostgreSQL"));
 
         mvc.perform(post("/api/admin/databases").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
+                .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace(",\"teamId\":3", "")))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").value(3));
         mvc.perform(put("/api/admin/databases/7").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
@@ -119,10 +119,11 @@ class DatabaseManagementTests {
         verify(jdbc).update(startsWith("update \"database\" set team_id"), eq(3L), anyString(), anyString(), anyString(),
                 anyString(), eq(4L), eq(7L));
 
-        when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("boss"), eq(99L))).thenReturn(false);
         mvc.perform(post("/api/admin/databases").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"teamId\":3", "\"teamId\":99")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").value(3));
+        verify(jdbc, times(2)).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), anyString(), anyString(),
+                anyString(), anyString(), eq(4L));
         mvc.perform(put("/api/admin/databases/7").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"teamId\":3", "\"teamId\":99")))
                 .andExpect(status().isForbidden());
