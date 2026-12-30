@@ -70,7 +70,8 @@ class UserManagementTests {
     private void maintainer(boolean inScope) {
         when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
-        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), anyLong())).thenReturn(inScope);
+        when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), anyLong(), anyLong())).thenReturn(inScope);
     }
 
     @Test
@@ -392,23 +393,23 @@ class UserManagementTests {
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
         when(jdbc.update(contains("insert into access(role_id, team_id, role_type, query_id)"), any(Object[].class)))
                 .thenReturn(1);
-        mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).with(csrf())
+        mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isCreated());
-        mvc.perform(put("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
+        mvc.perform(put("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf()))
                 .andExpect(status().isNoContent());
-        mvc.perform(delete("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
+        mvc.perform(delete("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf()))
                 .andExpect(status().isNoContent());
         maintainer(false);
-        mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).with(csrf())
+        mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/admin/queries/301").with(user("boss").roles("MAINTAINER"))).andExpect(status().isForbidden());
-        mvc.perform(put("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf())
+        mvc.perform(get("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3")).andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isForbidden());
-        mvc.perform(put("/api/admin/queries/301/enabled").with(user("boss").roles("MAINTAINER")).with(csrf())
+        mvc.perform(put("/api/admin/queries/301/enabled").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}")).andExpect(status().isForbidden());
-        mvc.perform(put("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
+        mvc.perform(put("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf()))
                 .andExpect(status().isForbidden());
-        mvc.perform(delete("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf()))
+        mvc.perform(delete("/api/admin/roles/31/queries/301").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf()))
                 .andExpect(status().isForbidden());
         verify(jdbc, times(1)).queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class));
     }
@@ -416,24 +417,24 @@ class UserManagementTests {
     @Test
     void maintainerCatalogAndAssignmentReadsUseDatabaseScopeAndRevocationIsRechecked() throws Exception {
         maintainer(true);
-        mvc.perform(get("/api/admin/catalog").with(user("boss").roles("MAINTAINER"))).andExpect(status().isOk());
-        verify(jdbc, times(2)).query(contains("d.team_id = t.id"), any(RowMapper.class), eq(false), eq("boss"));
+        mvc.perform(get("/api/admin/catalog").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3")).andExpect(status().isOk());
+        verify(jdbc, times(2)).query(contains("d.team_id = t.id"), any(RowMapper.class), eq(false), eq("boss"), eq(3L));
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
-        mvc.perform(get("/api/admin/roles/31/queries").with(user("boss").roles("MAINTAINER"))).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/roles/31/queries").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3")).andExpect(status().isOk());
         verify(jdbc).queryForList(contains("a.role_id = ?"), eq(Long.class), eq(31L), eq("boss"));
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
-        mvc.perform(get("/api/admin/catalog").with(user("boss").roles("MAINTAINER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/catalog").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3")).andExpect(status().isForbidden());
     }
 
     @Test
     void maintainersCanEditAndEnableQueriesButCannotMoveThemOutsideTheirDatabases() throws Exception {
         maintainer(true);
-        mvc.perform(put("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf())
+        mvc.perform(put("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isNoContent());
-        mvc.perform(put("/api/admin/queries/301/enabled").with(user("boss").roles("MAINTAINER")).with(csrf())
+        mvc.perform(put("/api/admin/queries/301/enabled").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}")).andExpect(status().isNoContent());
-        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(1L))).thenReturn(false);
-        mvc.perform(put("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).with(csrf())
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(1L), eq(3L))).thenReturn(false);
+        mvc.perform(put("/api/admin/queries/301").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY.replace("\"databaseId\":2", "\"databaseId\":1")))
                 .andExpect(status().isForbidden());
         verify(jdbc, times(1)).update(startsWith("update \"query\" set team_id"), any(Object[].class));

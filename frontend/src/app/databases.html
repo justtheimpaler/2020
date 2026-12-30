@@ -1,6 +1,6 @@
 <section class="admin-panel" aria-labelledby="databases-title">
   <h1 id="databases-title">Manage Databases</h1>
-  <p class="muted">Only administrators can manage database connections. Disabling a database blocks all its interactive and scheduled queries without removing queries or assignments.</p>
+  <p class="muted">{{ maintainerMode() ? 'Manage connections only for teams assigned to your maintainer role. JDBC driver definitions remain administrator-managed. Disabling a database blocks its interactive and scheduled queries without removing queries or assignments.' : 'Manage database connections for all teams. Disabling a database blocks all its interactive and scheduled queries without removing queries or assignments.' }}</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) {
@@ -53,9 +53,9 @@
           <option [ngValue]="team.id">{{ team.name }}{{ team.enabled ? '' : ' (disabled)' }}</option>
         }
       </select>
-      <p class="field-hint">Maintainers granted to this team can manage queries for this database.</p>
+      <p class="field-hint">{{ maintainerMode() ? 'You can select only teams assigned to your maintainer role.' : 'Maintainers granted to this team can manage queries for this database.' }}</p>
       @if (loaded() && !teams().length) {
-        <p class="notice error" role="status">No teams are configured. Create a team before adding a database.</p>
+        <p class="notice error" role="status">{{ maintainerMode() ? 'No enabled teams are assigned to your maintainer role.' : 'No teams are configured. Create a team before adding a database.' }}</p>
       }
       <label for="database-driver">JDBC driver *</label>
       <select id="database-driver" formControlName="jdbcDriverId" required aria-describedby="database-driver-hint">

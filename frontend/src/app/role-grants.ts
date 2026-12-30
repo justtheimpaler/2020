@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -17,17 +17,25 @@ interface GrantCatalog { users: GrantUser[]; roles: GrantRoleDefinition[]; grant
 @Component({ selector: 'app-role-grants', imports: [ReactiveFormsModule, DatePipe], templateUrl: './role-grants.html' })
 export class RoleGrants implements OnInit {
   private readonly http = inject(HttpClient);
+  readonly maintainerMode = input(false);
   readonly sessionExpired = output<void>();
+  readonly selectedUser = input<GrantUser | null>(null);
+  readonly selectedMember = signal<GrantUser | null>(null);
+  readonly activeUser = computed(() => this.maintainerMode() ? this.selectedMember() : this.selectedUser());
+  readonly usernameLookup = signal('');
   readonly users = signal<GrantUser[]>([]);
   readonly roles = signal<GrantRoleDefinition[]>([]);
   readonly grants = signal<RoleGrant[]>([]);
+  readonly visibleGrants = computed(() => {
+    const userId = this.activeUser()?.id;
+    return userId === undefined ? this.grants() : this.grants().filter(grant => grant.userId === userId);
+  });
   readonly loaded = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly message = signal('');
   readonly validationErrors = signal<[string, string][]>([]);
   readonly form = new FormGroup({
-    userId: new FormControl<number | null>(null, { validators: [Validators.required, Validators.min(1)] }),
     roleId: new FormControl<number | null>(null, { validators: [Validators.required] })
   });
 
@@ -46,20 +54,47 @@ export class RoleGrants implements OnInit {
   async grantRole(): Promise<void> {
     if (this.busy() || !this.loaded()) return;
     this.clearMessages(); this.form.markAllAsTouched();
-    const value = this.form.getRawValue();
-    if (!value.userId || !value.roleId) {
+    const user = this.activeUser();
+    const { roleId } = this.form.getRawValue();
+    if (!user || !roleId) {
       this.error.set('Select a user and named role.'); return;
     }
     this.busy.set(true);
     try {
       const saved = await firstValueFrom(this.http.post<RoleGrant>('/api/admin/grants', {
-        userId: value.userId, roleId: value.roleId
+        userId: user.id, roleId
       }));
       this.grants.update(items => [saved, ...items]);
-      this.form.reset({ userId: null, roleId: null });
+      this.form.reset({ roleId: null });
       this.message.set('Role granted. The user must sign in again for the change to take effect.');
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
+  }
+
+  async findUser(): Promise<void> {
+    if (this.busy() || !this.loaded()) return;
+    const username = this.usernameLookup().trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9._@-]{5,99}$/.test(username)) {
+      this.error.set('Enter an exact username (6–100 characters).'); return;
+    }
+    this.busy.set(true); this.clearMessages();
+    try {
+      const matches = await firstValueFrom(this.http.get<GrantUser[]>('/api/admin/grants/users', { params: { username } }));
+      if (!matches.length) {
+        this.error.set('No account was found. Ask an administrator to create the account first.'); return;
+      }
+      const user = matches[0];
+      this.users.update(items => [...items.filter(item => item.id !== user.id), user]
+        .sort((left, right) => left.username.localeCompare(right.username)));
+      this.selectedMember.set(user);
+      this.message.set(`Selected ${user.username}. Choose a role for one of your teams.`);
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  selectMember(id: number): void {
+    this.selectedMember.set(this.users().find(user => user.id === id) ?? null);
+    this.clearMessages();
   }
 
   async revoke(grant: RoleGrant): Promise<void> {
@@ -90,7 +125,7 @@ export class RoleGrants implements OnInit {
       if (error.status === 401) { this.sessionExpired.emit(); return; }
       this.validationErrors.set(Object.entries(error.error?.errors ?? {}));
       this.error.set(error.error?.message ?? error.error?.detail ?? (error.status === 403
-        ? 'Only administrators can manage role grants.' : 'Unable to load or save role grants. Please try again.'));
+        ? 'You can manage only roles in teams assigned to your maintainer role.' : 'Unable to load or save role grants. Please try again.'));
     } else this.error.set('Unable to complete the request. Please try again.');
   }
 }

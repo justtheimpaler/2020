@@ -41,7 +41,11 @@ public class QueryService {
     }
 
     public SavedQuery authorize(String username, long id, Action action) {
-        var query = catalog.authorized(username, id);
+        return authorize(username, id, action, null);
+    }
+
+    public SavedQuery authorize(String username, long id, Action action, Long teamId) {
+        var query = teamId == null ? catalog.authorized(username, id) : catalog.authorized(username, id, teamId);
         if (!query.permits(action)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This action is disabled for the query");
         }

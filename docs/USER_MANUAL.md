@@ -21,8 +21,9 @@ This manual explains normal browser operations for the three application roles: 
 | Enable or disable queries | No | Assigned databases only | All registered databases |
 | Create/edit accounts, reset passwords, and enable/disable accounts | No | No | Yes |
 | Assign databases to maintainers | No | No | Yes |
-| Manage teams and grant/revoke roles | No | No | Yes |
-| Configure and enable/disable database connections | No | No | Yes |
+| Create/rename/disable teams and manage role definitions | No | No | Yes |
+| Grant/revoke roles in a team | No | Assigned teams only; no global Administrator role | All teams and global roles |
+| Configure and enable/disable database connections | No | Assigned teams only | All registered databases |
 
 **Management authority and report execution access are separate.** Being an administrator, maintaining a database, or creating a query does not automatically put that query in your Query Library. An individual report grant is still required. The editor's Preview is a management operation, not a Query Library grant.
 
@@ -33,7 +34,7 @@ Only enabled accounts may use the application. A report must be granted to the c
 1. Open the application address supplied by the installer or administrator. Use the production HTTPS address, not a development server address.
 2. Enter your supplied **Username** and **Password**, then select **Sign in**. The cursor starts in the username field.
 3. The application opens **Query Library**. Your username and **Sign out** appear at the top; the application version appears in the footer.
-4. Maintainers also see **User access** and **Queries**. Administrators additionally see **Users**, **Databases**, **JDBC Drivers**, **Teams**, and **Role grants**.
+4. Maintainers also see **User access**, **Queries**, **Users & Roles**, **Databases**, and **Team summary** for the currently selected team. Administrators additionally manage accounts and global roles in **Users & Roles**, manage every database connection, and see **Teams** and **JDBC Drivers**.
 5. Select **Sign out** when finished, especially on shared computers. Signing out does not stop background schedules.
 
 There is no public registration or self-service password-reset page. Ask an administrator to create your account or reset a forgotten password.
@@ -135,7 +136,7 @@ A separate delivery service must process queued messages. A successful confirmat
 
 ## 4. Maintainer: maintaining reports and access
 
-An administrator assigns the databases you may maintain. You can manage queries authored by other maintainers in those databases and grant them to any existing account. You cannot manage accounts, database connection credentials, roles, or your own database scope. Ask an administrator if your database is absent or disabled.
+Your active **TEAM MAINTAINER** role assigns the teams you may manage. The application uses one active team at a time: if you have one enabled assigned team, it is selected automatically; if you have several, choose one before the main menu appears. The selected team is named in the top banner. Use **Switch team** there to change teams during the session; switching returns to Query Library and reloads the team-specific content. You can manage the selected team's database connections and queries, and grant or revoke its team-scoped roles for existing accounts. Role changes are limited to that team; you cannot create or disable accounts, reset credentials, create teams or role definitions, manage other teams, or grant/revoke a global Administrator role. You cannot change your own team scope. Ask an administrator if a team or enabled JDBC driver is unavailable.
 
 ### 4.1 Normal report-maintenance workflow
 
@@ -247,11 +248,11 @@ Administrators perform all procedures in sections 3 and 4 across all databases, 
 
 ### 5.1 Create and maintain accounts
 
-1. Open **Users** and select **New user** in **Create or edit a user**.
+1. Open **Users & Roles** and select **New user** in **Create or edit a user**.
 2. Enter a unique **Username** of 6–100 characters: letters, digits, dots, underscores, `@`, or hyphens, starting with a letter or digit.
 3. If the **Password** field is shown, enter a unique password of at least 6 characters and at most **72 UTF-8 bytes**. Non-ASCII characters can occupy several bytes. Use a substantially stronger password than the minimum and share it securely.
 4. Select **Create user**. New accounts start enabled and receive no roles or report grants automatically.
-5. Grant application roles separately in **Role grants**. Assign any required maintainer database scope in the account's **Maintainer database scope** section.
+5. Grant application roles separately in the **Roles** section of **Users & Roles**. Assign any required maintainer database scope in the account's **Maintainer database scope** section.
 6. Use **Role access** to configure which reports each named query-user role can access, then provide the application address and credentials securely.
 
 To edit an account, select it, change the desired fields, and select **Save user**. Account editing does not grant or revoke roles. If **Reset password** is shown, leave it empty to keep the existing password; enter a new value to reset it. Existing passwords are not displayed. Maintainer database scope is managed separately from role grants and report grants.
@@ -264,14 +265,14 @@ Username, password, and enabled-status changes invalidate existing sessions. Rol
 
 ### 5.2 Manage teams and role grants
 
-1. In **Teams**, create a named team. Teams start enabled; edit a team to rename it or disable/reenable it. Disabling a team retains role definitions and grants, while making scoped roles ineffective and preventing new grants to those roles.
-2. In **Role grants**, select a user and a named role definition. Administrator roles are global; maintainer and query-user roles are team-scoped. Users may hold multiple roles through separate grant records.
-3. The role-grant history lists both current and revoked grants. Select **Revoke** only for an active grant. Revocation is recorded rather than deleting the grant row; the user's session is invalidated. The final enabled administrator grant cannot be revoked.
-4. A maintainer's database-management scope is inherited from the maintainer role's team. Query-user role access is defined separately in **Role access** and is inherited by every user granted that role.
+1. Administrators create/rename/disable teams in **Teams**. Maintainers can manage only teams assigned to their active maintainer role. Disabling a team retains role definitions and grants, while making scoped roles ineffective and preventing new grants to those roles.
+2. Administrators select an account in **Accounts** on **Users & Roles**. Maintainers select an existing team member or find an existing account, then choose a named role belonging to one of their teams. Maintainers cannot assign global Administrator roles or change account credentials/status. Users may hold multiple roles through separate grant records.
+3. The role-grant history lists current and revoked grants within the administrator's or maintainer's scope. Select **Revoke** only for an active grant. Revocation is recorded rather than deleting the grant row; the user's session is invalidated. The final enabled administrator grant cannot be revoked.
+4. A maintainer's database-management scope is inherited from the maintainer role's team. Query-user role access is defined separately in **Role access** and is inherited by every user granted that role. Maintainers can grant/revoke those team roles only for teams they maintain.
 
 ### 5.3 Disable, restore, and audit accounts
 
-1. In **Users**, select the account and confirm its identity.
+1. In **Users & Roles**, select the account and confirm its identity.
 2. Select **Disable user** to block login and invalidate current sessions, or **Enable user** to restore login eligibility.
 3. Verify the status. These buttons save immediately and do not save unsaved account edits. Disabling retains the account ID and report grants.
 4. Review **Active / inactive history**, using **Refresh history** if needed.
@@ -282,7 +283,7 @@ Disabling an account does **not** stop background report schedules: those belong
 
 ### 5.4 Add or update a report database
 
-The installer must provision the target database/read-only account and install a trusted JDBC JAR under the backend working directory's `lib` folder first. An administrator cannot upload/install driver JARs through this screen.
+The installer must provision the target database/read-only account and install a trusted JDBC JAR under the backend working directory's `lib` folder first. Administrators and maintainers cannot upload/install driver JARs through this screen. Maintainers can manage connections only for their assigned teams and must use an administrator-configured enabled JDBC driver.
 
 1. Open **Databases** and select **New database**. For an existing/migrated registration, select that record instead of creating a duplicate.
 2. Enter **Title** and a unique **Database code** containing lowercase letters, digits, and hyphens, starting with a letter. The code cannot be changed after creation.

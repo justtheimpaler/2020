@@ -1,8 +1,11 @@
 package app.twentytwenty;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
 final class AdministrationAccess {
@@ -36,23 +39,69 @@ final class AdministrationAccess {
     }
 
     void requireDatabase(Principal principal, boolean admin, long databaseId) {
-        if (!admin && !Boolean.TRUE.equals(jdbc.queryForObject("""
+        if (admin) return;
+        long teamId = activeTeamId(principal);
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from "database" d join team t on t.id = d.team_id
                 join role r on r.team_id = t.id join "grant" g on g.role_id = r.id join "user" u on u.id = g.user_id
                 where u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled and g.revoked_at is null
-                  and t.enabled and d.id = ?)
-                """, Boolean.class, principal.getName(), databaseId)))
+                  and t.enabled and d.id = ? and d.team_id = ?)
+                """, Boolean.class, principal.getName(), databaseId, teamId)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Database is not assigned to this maintainer");
     }
 
+    void requireTeam(Principal principal, boolean admin, long teamId) {
+        if (admin) return;
+        long activeTeamId = activeTeamId(principal);
+        if (teamId != activeTeamId || !assignedToTeam(principal, teamId))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Team is not the selected team assigned to this maintainer");
+    }
+
+    Long activeTeamId(Principal principal, boolean admin) {
+        if (admin) return null;
+        return activeTeamId(principal);
+    }
+
+    private long activeTeamId(Principal principal) {
+        if (principal == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Maintainer access required");
+        HttpServletRequest request = currentRequest();
+        String header = request == null ? null : request.getHeader("X-Active-Team");
+        if (header == null || header.isBlank())
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED, "Select one of your maintained teams first");
+        long teamId;
+        try { teamId = Long.parseLong(header); }
+        catch (NumberFormatException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid active team selection");
+        }
+        if (teamId <= 0 || !assignedToTeam(principal, teamId))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Selected team is not assigned to this maintainer");
+        return teamId;
+    }
+
+    private boolean assignedToTeam(Principal principal, long teamId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select 1 from "user" u join "grant" g on g.user_id = u.id
+                  join role r on r.id = g.role_id join team t on t.id = r.team_id
+                  where u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled
+                    and g.revoked_at is null and t.enabled and t.id = ?)
+                """, Boolean.class, principal.getName(), teamId));
+    }
+
+    private HttpServletRequest currentRequest() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        return attributes instanceof ServletRequestAttributes servletAttributes ? servletAttributes.getRequest() : null;
+    }
+
     void requireQuery(Principal principal, boolean admin, long queryId) {
-        if (!admin && !Boolean.TRUE.equals(jdbc.queryForObject("""
+        if (admin) return;
+        long teamId = activeTeamId(principal);
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from "query" q join "database" d on d.id = q.database_id and d.team_id = q.team_id
                 join team t on t.id = d.team_id join role r on r.team_id = t.id
                 join "grant" g on g.role_id = r.id join "user" u on u.id = g.user_id
                 where u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled
-                  and g.revoked_at is null and t.enabled and q.id = ?)
-                """, Boolean.class, principal.getName(), queryId)))
+                  and g.revoked_at is null and t.enabled and q.id = ? and q.team_id = ?)
+                """, Boolean.class, principal.getName(), queryId, teamId)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Query is outside this maintainer's assigned databases");
     }
 }

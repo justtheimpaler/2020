@@ -89,6 +89,7 @@ public class AdminController {
     @GetMapping("/catalog")
     public Catalog catalog(Principal principal) {
         boolean admin = access.requireManagement(principal);
+        Long activeTeamId = access.activeTeamId(principal, admin);
         return new Catalog(jdbc.query("""
                 select u.id, u.username, u.enabled,
                   exists(select 1 from "grant" g join role r on r.id = g.role_id
@@ -106,31 +107,32 @@ public class AdminController {
                           select 1 from \"user\" u join \"grant\" g on g.user_id = u.id
                           join role mr on mr.id = g.role_id
                           where u.username = ? and u.enabled and g.revoked_at is null
-                            and mr.role_type = 'TEAM MAINTAINER' and mr.enabled and mr.team_id = r.team_id and t.enabled))
+                            and mr.role_type = 'TEAM MAINTAINER' and mr.enabled and mr.team_id = r.team_id and t.enabled
+                            and r.team_id = ?))
                         order by t.name, r.name, r.id
                         """, (rs, row) -> new ManagedRole(rs.getLong("id"), rs.getString("name"),
                         RoleGrantController.Role.fromRoleType(rs.getString("role_type")), rs.getObject("team_id", Long.class),
-                        rs.getString("team_name"), rs.getBoolean("enabled")), admin, principal.getName()),
+                        rs.getString("team_name"), rs.getBoolean("enabled")), admin, principal.getName(), activeTeamId),
                 jdbc.query("""
                         select id, title, enabled from "database" d where ? or exists (
                           select 1 from "user" u join "grant" g on g.user_id = u.id
                           join role r on r.id = g.role_id join team t on t.id = r.team_id
                           where d.team_id = t.id and u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER'
-                            and r.enabled and g.revoked_at is null and t.enabled)
+                            and r.enabled and g.revoked_at is null and t.enabled and d.team_id = ?)
                         order by title
                         """, (rs, row) -> new ManagedDatabase(rs.getLong("id"), rs.getString("title"), rs.getBoolean("enabled")),
-                        admin, principal.getName()),
+                        admin, principal.getName(), activeTeamId),
                 jdbc.query("""
                         select q.id, q.database_id, d.title as database_title, q.title, q.enabled and d.enabled as enabled, q.color_id
                         from "query" q join "database" d on d.id = q.database_id and d.team_id = q.team_id
                         where ? or exists (select 1 from "user" u join "grant" g on g.user_id = u.id
                           join role r on r.id = g.role_id join team t on t.id = r.team_id
                           where d.team_id = t.id and u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER'
-                            and r.enabled and g.revoked_at is null and t.enabled)
+                            and r.enabled and g.revoked_at is null and t.enabled and d.team_id = ?)
                         order by d.title, q.title
                         """, (rs, row) -> new ManagedQuery(rs.getLong("id"), rs.getLong("database_id"),
                         rs.getString("database_title"), rs.getString("title"), rs.getBoolean("enabled"), rs.getLong("color_id")),
-                        admin, principal.getName()), jdbc.query("select id, rbg from color order by id",
+                        admin, principal.getName(), activeTeamId), jdbc.query("select id, rbg from color order by id",
                         (rs, row) -> new Color(rs.getLong("id"), rs.getString("rbg"))));
     }
 
@@ -141,6 +143,7 @@ public class AdminController {
         if (target.role() != RoleGrantController.Role.QUERY_USER)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only query user roles can have query access");
         if (admin) return jdbc.queryForList("select query_id from access where role_id = ? order by query_id", Long.class, roleId);
+        access.requireTeam(principal, false, target.teamId());
         return jdbc.queryForList("""
                   select a.query_id from access a join "query" q on q.id = a.query_id and q.team_id = a.team_id
                 where a.role_id = ? and exists (
@@ -163,6 +166,7 @@ public class AdminController {
         var target = role(roleId);
         if (target.role() != RoleGrantController.Role.QUERY_USER || !target.enabled())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an enabled query user role");
+        if (!admin) access.requireTeam(principal, false, target.teamId());
         access.requireQuery(principal, admin, queryId);
         if (!lockQuery(queryId))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Disabled queries or databases cannot be assigned to users");
@@ -188,6 +192,7 @@ public class AdminController {
         var target = role(roleId);
         if (target.role() != RoleGrantController.Role.QUERY_USER)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only query user roles can have query access");
+        if (!admin) access.requireTeam(principal, false, target.teamId());
         requireQuery(queryId);
         access.requireQuery(principal, admin, queryId);
         lockQuery(queryId);

@@ -1,6 +1,6 @@
-<section class="admin-panel" aria-labelledby="role-grants-title">
-  <h1 id="role-grants-title">Grant or Revoke Roles</h1>
-  <p class="muted">Assign named role definitions to users. A role determines its access, and may be global or team-scoped. Every grant and revocation remains in the audit history.</p>
+<section class="role-grant-management-section" aria-labelledby="role-grants-title">
+  <h2 id="role-grants-title">Roles</h2>
+  <p class="muted">{{ maintainerMode() ? 'Assign or revoke named roles only for teams you maintain. Global administrator roles remain administrator-only.' : 'Assign named role definitions to the account selected in the Accounts section. A role determines access and may be global or team-scoped. Every grant and revocation remains in the audit history.' }}</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) { <ul>@for (entry of validationErrors(); track entry[0]) { <li><strong>{{ entry[0] }}:</strong> {{ entry[1] }}</li> }</ul> }
@@ -10,18 +10,23 @@
   @if (busy()) { <p class="muted" role="status">Working…</p> }
   @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading role grants</button> }
 
+  @if (maintainerMode()) {
+    <label for="team-member">Team member</label>
+    <select #memberSelect id="team-member" [value]="activeUser()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectMember(+memberSelect.value)">
+      <option value="">--- Select a team member ---</option>
+      @for (user of users(); track user.id) { <option [value]="user.id">{{ user.username }} · {{ user.enabled ? 'Enabled' : 'Disabled' }}</option> }
+    </select>
+    <form class="team-user-lookup" (ngSubmit)="findUser()">
+      <label for="team-user-lookup">Add an existing account to this team's role assignments</label>
+      <div class="admin-fields"><input id="team-user-lookup" [value]="usernameLookup()" (input)="usernameLookup.set($any($event.target).value)" autocomplete="off" minlength="6" maxlength="100"></div>
+      <button type="submit" [disabled]="busy() || !loaded()">Find exact username</button>
+    </form>
+  }
+
   <form [formGroup]="form" (ngSubmit)="grantRole()">
-    <fieldset [disabled]="busy() || !loaded()">
+    <fieldset [disabled]="busy() || !loaded() || !activeUser()">
       <legend>Assign a role</legend>
       <div class="admin-fields">
-        <div><label for="grant-user">User *</label>
-          <select id="grant-user" formControlName="userId" required>
-            <option [ngValue]="null">--- Select a user ---</option>
-            @for (user of users(); track user.id) {
-              <option [ngValue]="user.id">{{ user.username }}{{ user.enabled ? '' : ' (disabled)' }}</option>
-            }
-          </select>
-        </div>
         <div><label for="grant-role">Named role *</label>
           <select id="grant-role" formControlName="roleId" required>
             <option [ngValue]="null">--- Select a role ---</option>
@@ -31,7 +36,11 @@
           </select>
         </div>
       </div>
-      <p class="field-hint">A user may hold multiple named roles. Granting or revoking a role invalidates that user’s existing sessions.</p>
+      @if (activeUser(); as user) {
+        <p class="field-hint" role="status">Assigning roles to <strong>{{ user.username }}</strong>{{ user.enabled ? '' : ' (disabled)' }}. A user may hold multiple named roles. Granting or revoking a role invalidates their existing sessions.</p>
+      } @else {
+        <p class="field-hint" role="status">{{ maintainerMode() ? 'Select a team member or find an existing account.' : 'Select an account in the Accounts section to assign roles.' }}</p>
+      }
       <button type="submit" class="primary" [disabled]="form.invalid">Assign role</button>
     </fieldset>
   </form>
@@ -40,13 +49,13 @@
   <div class="table-scroll"><table>
     <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Team</th><th scope="col">Status</th><th scope="col">Granted (UTC)</th><th scope="col">Revoked (UTC)</th><th scope="col">Action</th></tr></thead>
     <tbody>
-      @for (grant of grants(); track grant.id) {
+      @for (grant of visibleGrants(); track grant.id) {
         <tr><td>{{ grant.username }} <span class="muted">#{{ grant.userId }}</span></td><td>{{ grant.roleName }} <span class="muted">({{ grant.role }})</span></td>
           <td>{{ grant.teamName ?? 'Global' }}</td><td>{{ effectiveStatus(grant) }}</td>
           <td>{{ grant.grantedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }}</td>
           <td>{{ grant.revokedAt ? (grant.revokedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td>
           <td>@if (!grant.revokedAt) { <button type="button" (click)="revoke(grant)" [disabled]="busy()">Revoke</button> } @else { Revoked }</td></tr>
-      } @empty { <tr><td colspan="7">No role grants have been recorded.</td></tr> }
+      } @empty { <tr><td colspan="7">{{ activeUser() ? 'No role grants have been recorded for this account.' : 'No role grants have been recorded.' }}</td></tr> }
     </tbody>
   </table></div>
 </section>

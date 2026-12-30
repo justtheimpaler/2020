@@ -36,12 +36,27 @@ class TeamSummaryTests {
     void returnsOnlyTeamsMaintainedByTheSignedInUser() throws Exception {
         when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("maintainer"))).thenReturn(false);
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("maintainer"))).thenReturn(true);
-        when(jdbc.query(startsWith("select t.id, t.name, t.enabled from team t"), any(RowMapper.class), eq("maintainer")))
+        when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("maintainer"), eq(3L))).thenReturn(true);
+        when(jdbc.query(startsWith("select id, name, enabled from team where id = ?"), any(RowMapper.class), eq(3L)))
                 .thenReturn(List.of());
 
-        mvc.perform(get("/api/maintainer/summary").with(user("maintainer").roles("MAINTAINER")))
+        mvc.perform(get("/api/maintainer/summary").with(user("maintainer").roles("MAINTAINER")).header("X-Active-Team", "3"))
                 .andExpect(status().isOk()).andExpect(content().json("[]"));
-        verify(jdbc).query(startsWith("select t.id, t.name, t.enabled from team t"), any(RowMapper.class), eq("maintainer"));
+        verify(jdbc).query(startsWith("select id, name, enabled from team where id = ?"), any(RowMapper.class), eq(3L));
+    }
+
+    @Test
+    void requiresAnActiveTeamForMaintainerSummaryAndOffersTeamOptionsBeforeSelection() throws Exception {
+        when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("maintainer"))).thenReturn(false);
+        when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("maintainer"))).thenReturn(true);
+        mvc.perform(get("/api/maintainer/summary").with(user("maintainer").roles("MAINTAINER")))
+                .andExpect(status().isPreconditionRequired());
+        when(jdbc.query(contains("select distinct t.id, t.name, t.enabled from team t"), any(RowMapper.class), eq("maintainer")))
+                .thenReturn(List.of(new TeamSummaryController.TeamOption(3, "Analytics", true),
+                        new TeamSummaryController.TeamOption(4, "Operations", true)));
+        mvc.perform(get("/api/maintainer/summary/teams").with(user("maintainer").roles("MAINTAINER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("Analytics"))
+                .andExpect(jsonPath("$[1].name").value("Operations"));
     }
 
     @Test
@@ -58,7 +73,7 @@ class TeamSummaryTests {
     void includesTeamMaintainersAndQueryUsersWithTheirRoleTypes() throws Exception {
         when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
-        when(jdbc.query(startsWith("select t.id, t.name, t.enabled from team t"), any(RowMapper.class), eq("boss")))
+        when(jdbc.query(startsWith("select id, name, enabled from team where id = ?"), any(RowMapper.class), eq(3L)))
                 .thenReturn(List.of(new TeamSummaryController.TeamSummary(3, "Sales", true, List.of(), List.of(), List.of())));
         when(jdbc.query(startsWith("select id, title, enabled from \"database\""), any(RowMapper.class), eq(3L)))
                 .thenReturn(List.of());
@@ -67,7 +82,8 @@ class TeamSummaryTests {
                         new TeamSummaryController.UserSummary(8, "bob", false, "QUERY_USER")));
         when(jdbc.query(contains("public.query_execution_log"), any(RowMapper.class), eq(3L))).thenReturn(List.of());
 
-        mvc.perform(get("/api/maintainer/summary").with(user("boss").roles("MAINTAINER")))
+        when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
+        mvc.perform(get("/api/maintainer/summary").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].users[0].username").value("alice"))
                 .andExpect(jsonPath("$[0].users[0].roles").value("TEAM MAINTAINER"))

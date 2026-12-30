@@ -1,11 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
 import { App, QueryCard } from './app';
 import { Admin } from './admin';
+import { RoleGrants } from './role-grants';
+import { Users } from './users';
 import { scheduleForm } from './schedule';
 import { vi } from 'vitest';
+import { activeTeamInterceptor } from './team-context';
 
 describe('20/20', () => {
   let app: App;
@@ -48,7 +51,7 @@ describe('20/20', () => {
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      imports: [App], providers: [provideHttpClient(), provideHttpClientTesting()]
+      imports: [App], providers: [provideHttpClient(withInterceptors([activeTeamInterceptor])), provideHttpClientTesting()]
     });
     fixture = TestBed.createComponent(App);
     app = fixture.componentInstance;
@@ -105,22 +108,24 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelector('.admin-navigation')).toBeNull();
     await app.navigate('access');
     await app.navigate('teams');
+    await app.navigate('databases');
+    await app.navigate('users');
     expect(app.screen()).toBe('library');
     http.expectNone('/api/admin/catalog');
 
     app.user.set({ username: 'admin', admin: true });
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(9);
+    expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(8);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .map(button => button.textContent?.trim())).toEqual([
-        'Query Library', 'Role access', 'Queries', 'Team summary', 'Users', 'Grants', 'Teams', 'Databases', 'JDBC Drivers'
+        'Query Library', 'Role access', 'Queries', 'Users & Roles', 'Databases', 'Team summary', 'Teams', 'JDBC Drivers'
       ]);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Queries')).toBe(true);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Teams')).toBe(true);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
-      .some(button => button.textContent?.trim() === 'Grants')).toBe(true);
+      .some(button => button.textContent?.trim() === 'Users & Roles')).toBe(true);
     await app.navigate('access');
     fixture.detectChanges();
     http.expectOne('/api/admin/catalog').flush({ users: [], roles: [], databases: [], queries: [] });
@@ -136,12 +141,16 @@ describe('20/20', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#teams-title').textContent).toBe('Manage Teams');
-    await app.navigate('role-grants');
+    await app.navigate('users');
     fixture.detectChanges();
+    http.expectOne('/api/admin/users').flush([]);
+    http.expectOne('/api/admin/users/settings').flush({ ssoEnabled: true, automaticPassword: false });
     http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Grant or Revoke Roles');
+    expect(fixture.nativeElement.querySelector('#users-roles-title').textContent).toBe('Manage Users & Roles');
+    expect(fixture.nativeElement.querySelector('#users-title').textContent).toBe('Accounts');
+    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Roles');
   });
 
   it('resets administrator navigation and catalog state when a session expires', () => {
@@ -185,27 +194,103 @@ describe('20/20', () => {
     expect(app.error()).toContain('Invalid username or password');
   });
 
-  it('lets maintainers manage queries and grants but not accounts', async () => {
+  it('requires one team for a multi-team maintainer and switches scoped management within the session', async () => {
     app.user.set({ username: 'maintainer', maintainer: true });
+    app.maintainedTeams.set([
+      { id: 3, name: 'Analytics', enabled: true }, { id: 4, name: 'Operations', enabled: true }
+    ]);
     fixture.detectChanges();
-    const navigation = fixture.nativeElement.querySelector('.admin-navigation');
-    expect(navigation.querySelectorAll('button')).toHaveLength(4);
-    expect(navigation.textContent).not.toContain('Users');
+    expect(fixture.nativeElement.querySelector('.admin-navigation')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#team-selection-title').textContent).toBe('Choose a team to continue');
+    expect(fixture.nativeElement.querySelector('#active-team-select')).not.toBeNull();
+
+    const selecting = app.chooseTeam(3);
+    const initialCatalog = http.expectOne('/api/queries');
+    expect(initialCatalog.request.headers.get('X-Active-Team')).toBe('3');
+    initialCatalog.flush([]);
+    await selecting;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.admin-navigation button').textContent.trim()).toBe('Query Library');
+    expect(fixture.nativeElement.querySelector('.active-team-banner').textContent).toContain('Analytics');
+    expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
+      .map(button => button.textContent?.trim())).toEqual([
+        'Query Library', 'Role access', 'Queries', 'Users & Roles', 'Databases', 'Team summary'
+      ]);
     await app.navigate('users');
-    expect(app.screen()).toBe('library');
-    await app.navigate('create');
     fixture.detectChanges();
-    http.expectOne('/api/admin/catalog').flush({ users: [], roles: [], databases: [], queries: [] });
+    const summary = http.expectOne('/api/maintainer/summary');
+    expect(summary.request.headers.get('X-Active-Team')).toBe('3');
+    summary.flush([{
+      id: 3, name: 'Analytics', enabled: true, databases: [],
+      users: [{ id: 4, username: 'analyst', enabled: true, roles: 'QUERY_USER' }], queries: []
+    }]);
+    const grants = http.expectOne('/api/admin/grants');
+    expect(grants.request.headers.get('X-Active-Team')).toBe('3');
+    grants.flush({
+      users: [{ id: 4, username: 'analyst', enabled: true }],
+      roles: [{ id: 31, name: 'Analytics viewer', role: 'QUERY_USER', teamId: 3, teamName: 'Analytics', enabled: true }],
+      grants: []
+    });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#create-title')).not.toBeNull();
+    expect(app.screen()).toBe('users');
+    expect(fixture.nativeElement.querySelector('#team-users-roles-title').textContent).toBe('Manage Team Users & Roles');
+    expect(fixture.nativeElement.textContent).toContain('Team member');
+    expect(fixture.nativeElement.textContent).toContain('Analytics viewer');
     expect(fixture.nativeElement.querySelector('app-users')).toBeNull();
-    await app.navigate('team-summary');
+    expect(fixture.nativeElement.querySelector('app-role-grants')).not.toBeNull();
+    http.expectNone('/api/admin/users');
+    await app.navigate('databases');
     fixture.detectChanges();
-    http.expectOne('/api/maintainer/summary').flush([]);
+    const databaseList = http.expectOne('/api/admin/databases');
+    expect(databaseList.request.headers.get('X-Active-Team')).toBe('3');
+    databaseList.flush([{ id: 8, title: 'Reports', url: 'jdbc:postgresql://db/reports', username: 'reader', teamId: 3, jdbcDriverId: 4, enabled: true }]);
+    http.expectOne('/api/admin/databases/drivers').flush([{ id: 4, databaseEngine: 'PostgreSQL', driverLocation: 'postgresql.jar', driverClass: 'org.postgresql.Driver', enabled: true }]);
+    http.expectOne('/api/maintainer/summary').flush([{
+      id: 3, name: 'Analytics', enabled: true, databases: [{ id: 8, title: 'Reports', enabled: true }], users: [], queries: []
+    }]);
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#team-summary-title')).not.toBeNull();
+    expect(app.screen()).toBe('databases');
+    expect(fixture.nativeElement.querySelector('#databases-title').textContent).toBe('Manage Databases');
+    expect(fixture.nativeElement.textContent).toContain('Reports');
+    expect(fixture.nativeElement.querySelector('#summary-users-title')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#database-url')).not.toBeNull();
+
+    const switcher: HTMLSelectElement = fixture.nativeElement.querySelector('#active-team-select');
+    switcher.value = '4';
+    const switched = app.chooseTeam(+switcher.value);
+    fixture.detectChanges();
+    const newCatalog = http.expectOne('/api/queries');
+    expect(newCatalog.request.headers.get('X-Active-Team')).toBe('4');
+    newCatalog.flush([]);
+    await switched;
+    fixture.detectChanges();
+    expect(app.activeTeam()?.name).toBe('Operations');
+    expect(app.screen()).toBe('library');
+    expect(fixture.nativeElement.querySelector('.active-team-banner').textContent).toContain('Operations');
+  });
+
+  it('automatically selects the only assigned team before showing the main menu', async () => {
+    app.loginForm.setValue({ username: 'maintainer', password: 'secret' });
+    const login = app.login();
+    http.expectOne('/api/auth/csrf').flush({ token: 'before' });
+    await Promise.resolve();
+    http.expectOne('/api/auth/login').flush({ username: 'maintainer', maintainer: true });
+    await Promise.resolve();
+    http.expectOne('/api/auth/csrf').flush({ token: 'after' });
+    await Promise.resolve();
+    http.expectOne('/api/maintainer/summary/teams').flush([{ id: 5, name: 'Research', enabled: true }]);
+    await Promise.resolve();
+    const catalog = http.expectOne('/api/queries');
+    expect(catalog.request.headers.get('X-Active-Team')).toBe('5');
+    catalog.flush([]);
+    await login;
+    fixture.detectChanges();
+    expect(app.activeTeam()?.name).toBe('Research');
+    expect(fixture.nativeElement.querySelector('.admin-navigation')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#active-team-select')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.active-team-banner').textContent).toContain('Research');
   });
 
   it('focuses the username on initial login and when a session ends', async () => {
@@ -224,10 +309,56 @@ describe('20/20', () => {
     await app.navigate('users');
     fixture.detectChanges();
     http.expectOne('/api/admin/users').flush([]);
-    http.expectOne('/api/admin/users/settings').flush({ ssoEnabled: true });
+    http.expectOne('/api/admin/users/settings').flush({ ssoEnabled: true, automaticPassword: false });
+    http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#users-title').textContent).toBe('Manage Users');
+    expect(fixture.nativeElement.querySelector('#users-roles-title').textContent).toBe('Manage Users & Roles');
+    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Roles');
+  });
+
+  it('uses the account selection for role assignment and history', async () => {
+    app.user.set({ username: 'admin', admin: true });
+    await app.navigate('users');
+    fixture.detectChanges();
+    http.expectOne('/api/admin/users').flush([{ id: 7, username: 'alice1', enabled: true, roles: [] }]);
+    http.expectOne('/api/admin/users/settings').flush({ ssoEnabled: true, automaticPassword: false });
+    http.expectOne('/api/admin/grants').flush({
+      users: [{ id: 7, username: 'alice1', enabled: true }],
+      roles: [{ id: 32, name: 'System Admin', role: 'ADMIN', teamId: null, teamName: null, enabled: true }],
+      grants: []
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const userManagement = fixture.debugElement.query(By.directive(Users)).componentInstance as Users;
+    userManagement.users.set([{ id: 7, username: 'alice1', enabled: true, roles: [] }]);
+    userManagement.loaded.set(true);
+    userManagement.busy.set(false);
+    fixture.detectChanges();
+    const accountSelect: HTMLSelectElement = fixture.nativeElement.querySelector('#manage-user');
+    accountSelect.value = '7';
+    accountSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    expect(userManagement.selected()?.id).toBe(7);
+    http.expectOne('/api/admin/users/7/history').flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('#manage-user')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelector('#grant-user')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Assigning roles to alice1');
+
+    const grants = fixture.debugElement.query(By.directive(RoleGrants)).componentInstance as RoleGrants;
+    grants.form.controls.roleId.setValue(32);
+    const assigning = grants.grantRole();
+    const request = http.expectOne('/api/admin/grants');
+    expect(request.request.body).toEqual({ userId: 7, roleId: 32 });
+    request.flush({ id: 10, userId: 7, username: 'alice1', roleId: 32, roleName: 'System Admin', role: 'ADMIN',
+      teamId: null, teamName: null, grantedAt: '2026-12-01T10:00:00', revokedAt: null });
+    await assigning;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-role-grants tbody').textContent).toContain('System Admin');
   });
 
   it('renders boolean parameters as checkboxes and submits required false and true values', async () => {

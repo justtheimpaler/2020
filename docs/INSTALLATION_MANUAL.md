@@ -354,10 +354,10 @@ For a new catalog:
 2. Create root-readable `/etc/twenty-twenty/bootstrap.env` containing `BOOTSTRAP_USERNAME=admin` and `BOOTSTRAP_PASSWORD` set to a long, unique temporary secret. Use an ASCII secret of at least 12 characters and at most 72 bytes for compatibility with BCrypt limits. Do not use the example password `admin`.
 3. Start the service as in section 7 and sign in through the restricted HTTPS gateway.
 4. A **new** bootstrap account named exactly `admin` has Administrator status. Other bootstrap names are ordinary users. Existing usernames are not overwritten: bootstrap does not reset existing passwords or promote an existing `admin` account.
-5. In **Users**, immediately disable the three sample accounts, and any unneeded pre-existing/demo accounts. Verify they cannot sign in. Their grants are retained on disabling; revoke unnecessary grants as well.
+5. In **Users & Roles**, immediately disable the three sample accounts, and any unneeded pre-existing/demo accounts. Verify they cannot sign in. Their grants are retained on disabling; revoke unnecessary grants as well.
 6. Remove the temporary bootstrap file before a further startup. This stops future bootstrap provisioning and avoids recreating `admin` if you later rename it.
-7. Create a second named Administrator through **Users**, using a separate strong password, and test that login.
-8. Rename/reset the initial `admin` through **Users** to an approved username of **6–100 characters** and a unique password, or disable it using the second administrator after establishing the permanent account. The special bootstrap name `admin` is shorter than the Users form's minimum; supply a valid longer username when editing it. Changes to your own credentials require signing in again.
+7. Create a second named Administrator through **Users & Roles**, using a separate strong password, and test that login.
+8. Rename/reset the initial `admin` through **Users & Roles** to an approved username of **6–100 characters** and a unique password, or disable it using the second administrator after establishing the permanent account. The special bootstrap name `admin` is shorter than the account form's minimum; supply a valid longer username when editing it. Changes to your own credentials require signing in again.
 9. Restart without bootstrap secrets and confirm the permanent administrator can still sign in.
 
 No passwords are changed on bootstrap reruns. With bootstrap name `demo`, reruns add grants for all currently enabled reports/databases to that account. Other newly created bootstrap users receive only selected original sample grants where enabled. This is not a production-access provisioning mechanism; manage grants explicitly through **User access**.
@@ -380,7 +380,7 @@ Use the [User Manual](USER_MANUAL.md) for detailed screen instructions. Perform 
 2. **Verify connectivity:** Enable validates the local driver/class and URL compatibility, **not network access**. Run a known safe **Manage queries → Preview** for each source to test login, schema/table privileges, SQL, bindings, and timeout support.
 3. **Review the library:** adapt/disable unwanted sample queries and review all SQL for business appropriateness and data sensitivity. Do not treat fictional sample data as live business data.
 4. **Scheduled reports:** replace all sample recipients such as `accounting@example.com`/`sales@example.com` with approved real addresses, or turn off Scheduled query. Confirm CC, subject/body, attachment format, and the full schedule summary in the chosen time zone. Scheduled reports cannot have parameters. Saving a scheduled definition is safe from automatic runs only while the worker is disabled.
-5. **Users:** create permanent maintainers and assign their database scope; create ordinary users and any other administrators. Scope assignments alone do not grant report execution.
+5. **Users & Roles:** create permanent maintainer accounts, then grant each account a `TEAM MAINTAINER` role for the teams it will manage. Maintainers work in one selected team at a time: one enabled team is selected automatically, while maintainers with multiple teams must choose one and can switch from the top banner. Verify that database registrations, team-scoped roles, summaries, and query catalogs change to the selected team's scope. Account lifecycle, team definitions, JDBC drivers, and global Administrator grants remain administrator-only. Also create ordinary users and any other administrators. Team membership alone does not grant report execution.
 6. **User access:** grant approved enabled reports to each account, including administrators/maintainers who will run them from Query Library. Query creation does not grant anyone access. Document a business owner for each report.
 7. **External delivery:** configure the separate worker to process `SUBMITTED` rows and attachments, deliver with the approved sender, and update status to `SENT` or `FAILED`. That worker's SMTP/provider configuration belongs to it, not to 20/20.
 8. **Verify roles:** test User, Maintainer, and Administrator using separate accounts, including denial outside scope and revoked/disabled access.
@@ -399,7 +399,7 @@ Complete these using controlled data and approved test recipients:
 | Sign in as User | Only individually granted enabled reports are visible; no management navigation |
 | Parameterized report Preview | Form validates required/type/range/rule values; result opens in a modal overlay |
 | CSV and XLSX | Valid files download, correct columns/values, truncation warning if capped |
-| Maintainer account | Can author/preview/grant within assigned databases; cannot manage Users/Databases or out-of-scope SQL |
+| Maintainer account | Can author/preview/grant within assigned databases, manage database registrations and team-role grants only in assigned teams; cannot manage account lifecycle, teams, JDBC drivers, global Administrator roles, or out-of-scope records |
 | Administrator account | Can manage accounts and connections; still needs individual grants to execute from Query Library |
 | Account disable/re-enable or password change | Old sessions stop working; fresh sign-in is required; history records real status transitions |
 | Revoke grant or disable database | Subsequent report actions are blocked, including stale browser metadata |
@@ -459,7 +459,7 @@ Handover should record the production URL/version, service/Java paths, working d
 - Back up the catalog (including users/grants, schedules, colors, connections, and audits), email queue/attachments as required, protected runtime configuration, approved drivers, and release artifact. Protect backups because catalog connection passwords and report attachments are sensitive.
 - Use `systemctl stop/start/restart twenty-twenty.service` and `journalctl` for controlled operations. Scheduling stops with the application; jobs missed during downtime are not replayed.
 - To pause all background execution, set scheduling false and restart the scheduling instance. For an immediate broad block on a source, use **Disable database**; for one report, turn off Scheduled query and save. Work already running may finish.
-- Rotate application account passwords through **Users**, source passwords through **Databases**, and catalog/queue credentials through protected runtime configuration with a controlled restart. Do not leave bootstrap secrets configured.
+- Rotate application account passwords through **Users & Roles**, source passwords through **Databases**, and catalog/queue credentials through protected runtime configuration with a controlled restart. Do not leave bootstrap secrets configured.
 
 ### Deploy a later already-built release
 

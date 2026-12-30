@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 
@@ -16,6 +16,8 @@ export interface TeamSummaryData {
 @Component({ selector: 'app-team-summary', templateUrl: './team-summary.html' })
 export class TeamSummary implements OnInit {
   private readonly http = inject(HttpClient);
+  readonly databasesOnly = input(false);
+  readonly usersAndRolesOnly = input(false);
   readonly sessionExpired = output<void>();
   readonly teams = signal<TeamSummaryData[]>([]);
   readonly selectedTeamId = signal<number | null>(null);

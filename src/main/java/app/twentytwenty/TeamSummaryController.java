@@ -17,6 +17,7 @@ public class TeamSummaryController {
                                long runsLast7Days, long runsLast30Days, long runsAllTime) {}
     public record TeamSummary(long id, String name, boolean enabled, List<DatabaseSummary> databases,
                               List<UserSummary> users, List<QuerySummary> queries) {}
+    public record TeamOption(long id, String name, boolean enabled) {}
 
     private final JdbcTemplate jdbc;
     private final AdministrationAccess access;
@@ -26,21 +27,32 @@ public class TeamSummaryController {
         this.access = new AdministrationAccess(jdbc);
     }
 
+    @GetMapping("/teams")
+    @Transactional(readOnly = true)
+    public List<TeamOption> teams(Principal principal) {
+        boolean admin = access.requireManagement(principal);
+        if (admin) return jdbc.query("select id, name, enabled from team order by name, id",
+                (rs, row) -> new TeamOption(rs.getLong("id"), rs.getString("name"), rs.getBoolean("enabled")));
+        return jdbc.query("""
+                select distinct t.id, t.name, t.enabled from team t
+                join role r on r.team_id = t.id and r.role_type = 'TEAM MAINTAINER' and r.enabled
+                join "grant" g on g.role_id = r.id and g.revoked_at is null
+                join "user" u on u.id = g.user_id and u.enabled
+                where u.username = ? and t.enabled order by t.name, t.id
+                """, (rs, row) -> new TeamOption(rs.getLong("id"), rs.getString("name"), rs.getBoolean("enabled")),
+                principal.getName());
+    }
+
     @GetMapping
     @Transactional(readOnly = true)
     public List<TeamSummary> summary(Principal principal) {
         boolean admin = access.requireManagement(principal);
+        Long activeTeamId = access.activeTeamId(principal, admin);
         var teams = jdbc.query(admin
                         ? "select id, name, enabled from team order by name, id"
-                        : """
-                          select t.id, t.name, t.enabled from team t
-                          join role r on r.team_id = t.id and r.role_type = 'TEAM MAINTAINER' and r.enabled
-                          join "grant" g on g.role_id = r.id and g.revoked_at is null
-                          join "user" u on u.id = g.user_id and u.enabled
-                          where u.username = ? and t.enabled order by t.name, t.id
-                          """,
+                        : "select id, name, enabled from team where id = ? and enabled order by name, id",
                 (rs, row) -> new TeamSummary(rs.getLong("id"), rs.getString("name"), rs.getBoolean("enabled"),
-                        List.of(), List.of(), List.of()), admin ? new Object[0] : new Object[] {principal.getName()});
+                        List.of(), List.of(), List.of()), admin ? new Object[0] : new Object[] {activeTeamId});
         return teams.stream().map(team -> new TeamSummary(team.id(), team.name(), team.enabled(),
                 databases(team.id()), users(team.id()), queries(team.id()))).toList();
     }

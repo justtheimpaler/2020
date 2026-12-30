@@ -39,7 +39,8 @@ public class DatabaseManagementController {
 
     @GetMapping("/drivers")
     public List<JdbcDriverManagementController.JdbcDriver> drivers(Principal principal) {
-        access.requireAdmin(principal);
+        boolean admin = access.requireManagement(principal);
+        access.activeTeamId(principal, admin);
         return jdbc.query("select id, database_engine, driver_location, driver_class, enabled from jdbc_driver where enabled order by database_engine, id",
                 (rs, row) -> new JdbcDriverManagementController.JdbcDriver(rs.getLong("id"), rs.getString("database_engine"),
                         rs.getString("driver_location"), rs.getString("driver_class"), true));
@@ -47,20 +48,30 @@ public class DatabaseManagementController {
 
     @GetMapping
     public List<Database> list(Principal principal) {
-        access.requireAdmin(principal);
+        boolean admin = access.requireManagement(principal);
+        Long activeTeamId = access.activeTeamId(principal, admin);
         // Never select passwords for responses, including responses to administrators.
-        return jdbc.query("select id, title, url, username, team_id, jdbc_driver_id, enabled from \"database\" order by title, id",
+        return jdbc.query("""
+                select d.id, d.title, d.url, d.username, d.team_id, d.jdbc_driver_id, d.enabled
+                from "database" d where ? or exists (
+                  select 1 from "user" u join "grant" g on g.user_id = u.id
+                  join role r on r.id = g.role_id join team t on t.id = r.team_id
+                  where u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled
+                    and g.revoked_at is null and t.enabled and t.id = d.team_id and t.id = ?)
+                order by d.title, d.id
+                """,
                 (rs, row) -> new Database(rs.getLong("id"), rs.getString("title"),
                         rs.getString("url"), rs.getString("username"), rs.getLong("team_id"),
-                        rs.getLong("jdbc_driver_id"), rs.getBoolean("enabled")));
+                        rs.getLong("jdbc_driver_id"), rs.getBoolean("enabled")), admin, principal.getName(), activeTeamId);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public Database create(Principal principal, @RequestBody Definition definition) {
-        beginChange(principal);
+        boolean admin = beginChange(principal);
         var driver = validate(definition);
+        access.requireTeam(principal, admin, definition.teamId());
         // New registrations are deliberately disabled. No driver is loaded until enabled.
         Long id = jdbc.queryForObject("""
                 insert into "database"(team_id, title, url, username, password, jdbc_driver_id, enabled)
@@ -75,9 +86,11 @@ public class DatabaseManagementController {
     @PutMapping("/{databaseId}")
     @Transactional
     public Database update(Principal principal, @PathVariable long databaseId, @RequestBody Definition definition) {
-        beginChange(principal);
+        boolean admin = beginChange(principal);
         var existing = lock(databaseId);
+        access.requireDatabase(principal, admin, databaseId);
         var driver = validate(definition);
+        access.requireTeam(principal, admin, definition.teamId());
         if (definition.teamId() != existing.teamId() && Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from "query" where database_id = ?)
                 """, Boolean.class, databaseId)))
@@ -98,8 +111,9 @@ public class DatabaseManagementController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     public void status(Principal principal, @PathVariable long databaseId, @RequestBody Status status) {
-        beginChange(principal);
+        boolean admin = beginChange(principal);
         var existing = lock(databaseId);
+        access.requireDatabase(principal, admin, databaseId);
         if (status.enabled() == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An enabled status is required");
         if (status.enabled()) {
@@ -116,8 +130,9 @@ public class DatabaseManagementController {
         invalidateAfterCommit(existing.connection().databaseId());
     }
 
-    private void beginChange(Principal principal) {
-        access.requireAdmin(principal);
+    private boolean beginChange(Principal principal) {
+        boolean admin = access.requireManagement(principal);
+        if (!admin) return false;
         jdbc.queryForList("""
                 select u.id from \"user\" u where u.enabled and exists (
                   select 1 from "grant" g join role r on r.id = g.role_id
@@ -125,6 +140,7 @@ public class DatabaseManagementController {
                 ) order by u.id for update
                 """, Long.class);
         access.requireAdmin(principal);
+        return true;
     }
 
     private Locked lock(long id) {

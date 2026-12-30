@@ -9,6 +9,7 @@ import { JdbcDrivers } from './jdbc-drivers';
 import { Teams } from './teams';
 import { TeamSummary } from './team-summary';
 import { RoleGrants } from './role-grants';
+import { MaintainedTeam, TeamContext } from './team-context';
 import { QuerySchedule, cronDescription, scheduleDescription } from './schedule';
 import { ParameterInput } from './parameter-input';
 import { ParameterType, parameterInputType, parameterValueValidator, supportsMaxLength } from './parameters';
@@ -56,13 +57,18 @@ interface User { username: string; admin?: boolean; maintainer?: boolean }
 export class App implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly pendingTasks = inject(PendingTasks);
+  private readonly teamContext = inject(TeamContext);
   readonly version = signal('');
   readonly scheduleDescription = scheduleDescription;
   readonly cronDescription = cronDescription;
   readonly appBadge = signal('');
   readonly user = signal<User | null>(null);
   readonly canManage = computed(() => !!(this.user()?.admin || this.user()?.maintainer));
-  readonly screen = signal<'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers' | 'teams' | 'role-grants' | 'team-summary'>('library');
+  readonly maintainedTeams = signal<MaintainedTeam[]>([]);
+  readonly activeTeam = this.teamContext.activeTeam;
+  readonly scopedMaintainer = computed(() => !!this.user()?.maintainer && !this.user()?.admin);
+  readonly needsTeamSelection = computed(() => this.scopedMaintainer() && !this.activeTeam());
+  readonly screen = signal<'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers' | 'teams' | 'team-summary'>('library');
   private readonly usernameInput = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
   private readonly parameterPanel = viewChild<ElementRef<HTMLElement>>('parameterPanel');
   private readonly previewPanel = viewChild<ElementRef<HTMLElement>>('previewPanel');
@@ -143,7 +149,7 @@ export class App implements OnInit {
       }
       await this.csrf();
       this.user.set(await firstValueFrom(this.http.get<User>('/api/auth/me')));
-      await this.loadCatalog();
+      await this.prepareTeamContext();
     } catch (error) {
       if (!(error instanceof HttpErrorResponse && error.status === 401)) await this.showError(error);
     } finally {
@@ -164,7 +170,7 @@ export class App implements OnInit {
       this.user.set(await firstValueFrom(this.http.post<User>('/api/auth/login', this.loginForm.getRawValue())));
       this.loginForm.controls.password.reset();
       await this.csrf(); // Authentication rotates the CSRF token.
-      await this.loadCatalog();
+      await this.prepareTeamContext();
     } catch (error) {
       await this.showError(error);
     } finally {
@@ -190,6 +196,32 @@ export class App implements OnInit {
     this.groups.set(await firstValueFrom(this.http.get<DatabaseGroup[]>('/api/queries')));
   }
 
+  private async prepareTeamContext(): Promise<void> {
+    this.teamContext.setActiveTeam(null);
+    this.maintainedTeams.set([]);
+    if (!this.scopedMaintainer()) { await this.loadCatalog(); return; }
+    this.maintainedTeams.set(await firstValueFrom(this.http.get<MaintainedTeam[]>('/api/maintainer/summary/teams')));
+    if (this.maintainedTeams().length === 1) await this.activateTeam(this.maintainedTeams()[0]);
+    else if (!this.maintainedTeams().length) this.error.set('No enabled teams are assigned to your maintainer role. Contact an administrator.');
+  }
+
+  async chooseTeam(teamId: number): Promise<void> {
+    if (this.busy() || !this.scopedMaintainer()) return;
+    const team = this.maintainedTeams().find(item => item.id === teamId);
+    if (team) await this.activateTeam(team);
+  }
+
+  private async activateTeam(team: MaintainedTeam): Promise<void> {
+    this.busy.set(true);
+    this.clearMessages();
+    this.selected.set(null); this.result.set(null); this.groups.set([]);
+    this.searchTerm.set(''); this.screen.set('library');
+    this.teamContext.setActiveTeam(team);
+    try { await this.loadCatalog(); }
+    catch (error) { await this.showError(error); this.groups.set([]); }
+    finally { this.busy.set(false); }
+  }
+
   async refresh(): Promise<void> {
     this.busy.set(true);
     this.clearMessages();
@@ -198,9 +230,9 @@ export class App implements OnInit {
     finally { this.busy.set(false); }
   }
 
-  async navigate(screen: 'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers' | 'teams' | 'role-grants' | 'team-summary'): Promise<void> {
+  async navigate(screen: 'library' | 'access' | 'create' | 'users' | 'databases' | 'jdbc-drivers' | 'teams' | 'team-summary'): Promise<void> {
     if (this.busy() || (screen !== 'library' && !this.canManage())
-        || ((screen === 'users' || screen === 'databases' || screen === 'jdbc-drivers' || screen === 'teams' || screen === 'role-grants') && !this.user()?.admin)) return;
+        || ((screen === 'jdbc-drivers' || screen === 'teams') && !this.user()?.admin)) return;
     this.selected.set(null);
     this.result.set(null);
     this.clearMessages();
@@ -413,6 +445,7 @@ export class App implements OnInit {
   private resetSession(): void {
     if (this.user() !== null) this.loginForm.controls.username.reset();
     this.user.set(null); this.groups.set([]); this.selected.set(null); this.result.set(null);
+    this.maintainedTeams.set([]); this.teamContext.setActiveTeam(null);
     this.runningQuery.set(null);
     this.searchTerm.set('');
     this.screen.set('library');

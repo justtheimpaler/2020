@@ -51,9 +51,15 @@ public class CatalogRepository {
     private record CatalogEntry(SavedQuery query, String foregroundColor, String backgroundColor, String accentColor) {}
 
     public List<DatabaseGroup> groups(String username) {
-        var entries = jdbc.query(SELECT + " order by d.title, q.title", (rs, row) -> new CatalogEntry(
+        return groups(username, null);
+    }
+
+    public List<DatabaseGroup> groups(String username, Long teamId) {
+        String scope = teamId == null ? "" : " and q.team_id = ?";
+        var entries = jdbc.query(SELECT + scope + " order by d.title, q.title", (rs, row) -> new CatalogEntry(
                 mapper.mapRow(rs, row), rs.getString("database_foreground_color"),
-                rs.getString("database_background_color"), rs.getString("database_accent_color")), username);
+                rs.getString("database_background_color"), rs.getString("database_accent_color")),
+                teamId == null ? new Object[] {username} : new Object[] {username, teamId});
         var groups = new LinkedHashMap<Long, DatabaseGroup>();
         for (var entry : entries) {
             var query = entry.query();
@@ -65,7 +71,13 @@ public class CatalogRepository {
     }
 
     public SavedQuery authorized(String username, long id) {
-        var queries = jdbc.query(SELECT + " and q.id = ?", mapper, username, id);
+        return authorized(username, id, null);
+    }
+
+    public SavedQuery authorized(String username, long id, Long teamId) {
+        String scope = teamId == null ? "" : " and q.team_id = ?";
+        Object[] arguments = teamId == null ? new Object[] {username, id} : new Object[] {username, teamId, id};
+        var queries = jdbc.query(SELECT + scope + " and q.id = ?", mapper, arguments);
         if (queries.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Query not found or not accessible");
         }

@@ -23,7 +23,7 @@ describe('Database management', () => {
     http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
     http.expectOne('/api/admin/databases').flush([database]);
-    http.expectOne('/api/admin/jdbc-drivers/enabled').flush(drivers);
+    http.expectOne('/api/admin/databases/drivers').flush(drivers);
     http.expectOne('/api/admin/teams').flush(teams);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -106,6 +106,19 @@ describe('Database management', () => {
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
     await page.save();
     http.expectNone('/api/admin/databases/7');
+  });
+
+  it('loads the maintainer-scoped team list and keeps connection editing available', async () => {
+    fixture.componentRef.setInput('maintainerMode', true);
+    const loading = page.load();
+    http.expectOne('/api/admin/databases').flush([database]);
+    http.expectOne('/api/admin/databases/drivers').flush(drivers);
+    http.expectOne('/api/maintainer/summary').flush([{ id: 3, name: 'Analytics', enabled: true, databases: [], users: [], queries: [] }]);
+    await loading;
+    fixture.detectChanges();
+    expect(page.teams().map(team => team.id)).toEqual([3]);
+    expect(fixture.nativeElement.querySelector('#database-url')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Manage connections only for teams assigned');
   });
 });
 

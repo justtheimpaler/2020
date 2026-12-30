@@ -373,7 +373,7 @@ class AdminControllerTests {
         when(row.getString("rbg")).thenReturn("#AaBB00");
         when(jdbc.query(eq("select id, rbg from color order by id"), any(RowMapper.class)))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
-        when(jdbc.query(contains("q.color_id"), any(RowMapper.class), eq(true), eq("root")))
+        when(jdbc.query(contains("q.color_id"), any(RowMapper.class), eq(true), eq("root"), isNull()))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         mvc.perform(get("/api/admin/catalog").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.queryColors.length()").value(1))

@@ -73,7 +73,7 @@ class DatabaseManagementTests {
     }
 
     @Test
-    void managementIsAdminOnlyAndWritesRequireCsrf() throws Exception {
+    void managementRequiresAnAdminOrAssignedMaintainerAndWritesRequireCsrf() throws Exception {
         mvc.perform(get("/api/admin/databases")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/databases/drivers")).andExpect(status().isUnauthorized());
         for (String role : List.of("USER", "MAINTAINER", "ADMIN")) {
@@ -94,6 +94,50 @@ class DatabaseManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}")).andExpect(status().isForbidden());
         verifyNoInteractions(databases, drivers);
         verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void maintainersCanCreateAndEditOnlyDatabasesInTheirTeams() throws Exception {
+        when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
+        when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
+        when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
+        when(jdbc.queryForObject(contains("from \"database\" d join team"), eq(Boolean.class), eq("boss"), eq(7L), eq(3L))).thenReturn(true);
+        when(jdbc.query(contains("from jdbc_driver where enabled"), any(RowMapper.class)))
+                .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(driverRow, 0)));
+
+        mvc.perform(get("/api/admin/databases/drivers").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].databaseEngine").value("PostgreSQL"));
+
+        mvc.perform(post("/api/admin/databases").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").value(3));
+        mvc.perform(put("/api/admin/databases/7").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.teamId").value(3));
+        verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), anyString(), anyString(),
+                anyString(), anyString(), eq(4L));
+        verify(jdbc).update(startsWith("update \"database\" set team_id"), eq(3L), anyString(), anyString(), anyString(),
+                anyString(), eq(4L), eq(7L));
+
+        when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("boss"), eq(99L))).thenReturn(false);
+        mvc.perform(post("/api/admin/databases").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"teamId\":3", "\"teamId\":99")))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/databases/7").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"teamId\":3", "\"teamId\":99")))
+                .andExpect(status().isForbidden());
+        when(jdbc.queryForObject(contains("from \"database\" d join team"), eq(Boolean.class), eq("boss"), eq(7L), eq(3L))).thenReturn(false);
+        mvc.perform(put("/api/admin/databases/7/enabled").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void maintainerDatabaseRequestsRequireAnActiveTeamHeader() throws Exception {
+        when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
+        when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
+        mvc.perform(get("/api/admin/databases").with(user("boss").roles("MAINTAINER")))
+                .andExpect(status().isPreconditionRequired());
     }
 
     @Test
@@ -126,7 +170,7 @@ class DatabaseManagementTests {
 
     @Test
     void listDoesNotReadOrReturnPassword() throws Exception {
-        when(jdbc.query(startsWith("select id, title, url"), any(RowMapper.class)))
+        when(jdbc.query(startsWith("select d.id, d.title, d.url"), any(RowMapper.class), anyBoolean(), anyString(), isNull()))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         mvc.perform(get("/api/admin/databases").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Reports"))

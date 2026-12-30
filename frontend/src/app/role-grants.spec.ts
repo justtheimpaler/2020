@@ -24,12 +24,21 @@ describe('Role grant management', () => {
 
   afterEach(() => http.verify());
 
-  it('lists role grant history and uses initial selector prompts', () => {
-    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Grant or Revoke Roles');
-    expect(fixture.nativeElement.querySelector('#grant-user').options[0].textContent.trim()).toBe('--- Select a user ---');
+  it('lists role grant history without a duplicate account selector', () => {
+    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Roles');
+    expect(fixture.nativeElement.querySelector('#grant-user')).toBeNull();
     expect(fixture.nativeElement.querySelector('#grant-role').options[0].textContent.trim()).toBe('--- Select a role ---');
     expect(fixture.nativeElement.textContent).toContain('Sales Team');
     expect(page.effectiveStatus(active)).toBe('Active');
+  });
+
+  it('filters grant history by the shared selected account', () => {
+    page.grants.set([active, { ...active, id: 9, userId: 8, username: 'bob123' }]);
+    fixture.componentRef.setInput('selectedUser', { id: 7, username: 'alice1', enabled: true });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('alice1');
+    expect(fixture.nativeElement.querySelector('tbody').textContent).not.toContain('bob123');
   });
 
   it('marks grants ineffective when their team or user is disabled', () => {
@@ -40,7 +49,8 @@ describe('Role grant management', () => {
   });
 
   it('assigns the selected named role to a user', async () => {
-    page.form.setValue({ userId: 7, roleId: 32 });
+    fixture.componentRef.setInput('selectedUser', { id: 7, username: 'alice1', enabled: true });
+    page.form.setValue({ roleId: 32 });
     const saving = page.grantRole();
     const request = http.expectOne('/api/admin/grants');
     expect(request.request.method).toBe('POST');
@@ -51,8 +61,12 @@ describe('Role grant management', () => {
     expect(page.message()).toContain('Role granted');
   });
 
-  it('requires both a user and named role', async () => {
-    page.form.setValue({ userId: 7, roleId: null });
+  it('requires a shared account selection and named role', async () => {
+    page.form.setValue({ roleId: null });
+    await page.grantRole();
+    http.expectNone('/api/admin/grants');
+    expect(page.error()).toContain('named role');
+    fixture.componentRef.setInput('selectedUser', { id: 7, username: 'alice1', enabled: true });
     await page.grantRole();
     http.expectNone('/api/admin/grants');
     expect(page.error()).toContain('named role');
@@ -66,5 +80,29 @@ describe('Role grant management', () => {
     await revoking;
     expect(page.grants()[0].revokedAt).not.toBeNull();
     expect(page.message()).toContain('Role revoked');
+  });
+
+  it('lets maintainers select an existing account and assign an available team role', async () => {
+    fixture.componentRef.setInput('maintainerMode', true);
+    const loading = page.load();
+    http.expectOne('/api/admin/grants').flush({
+      users: [],
+      roles: [{ id: 31, name: 'Sales Viewer', role: 'QUERY_USER', teamId: 3, teamName: 'Sales Team', enabled: true }],
+      grants: []
+    });
+    await loading;
+    page.usernameLookup.set('bob123');
+    const finding = page.findUser();
+    http.expectOne(request => request.url === '/api/admin/grants/users' && request.params.get('username') === 'bob123')
+      .flush([{ id: 9, username: 'bob123', enabled: true }]);
+    await finding;
+    page.form.setValue({ roleId: 31 });
+    const assigning = page.grantRole();
+    const request = http.expectOne('/api/admin/grants');
+    expect(request.request.body).toEqual({ userId: 9, roleId: 31 });
+    request.flush({ ...active, id: 12, userId: 9, username: 'bob123', roleId: 31, roleName: 'Sales Viewer', role: 'QUERY_USER' });
+    await assigning;
+    expect(page.selectedMember()?.username).toBe('bob123');
+    expect(page.message()).toContain('Role granted');
   });
 });

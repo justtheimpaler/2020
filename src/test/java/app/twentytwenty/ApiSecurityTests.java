@@ -200,6 +200,23 @@ class ApiSecurityTests {
     }
 
     @Test
+    void maintainerQueryCatalogRequiresAndUsesAValidatedActiveTeam() throws Exception {
+        mvc.perform(get("/api/queries").with(user("alice").roles("MAINTAINER")))
+                .andExpect(status().isPreconditionRequired());
+        verifyNoInteractions(catalog);
+
+        when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("alice"), eq(3L))).thenReturn(true);
+        when(catalog.groups("alice", 3L)).thenReturn(List.of());
+        mvc.perform(get("/api/queries").with(user("alice").roles("MAINTAINER")).header("X-Active-Team", "3"))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+        verify(catalog).groups("alice", 3L);
+
+        when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("alice"), eq(4L))).thenReturn(false);
+        mvc.perform(get("/api/queries").with(user("alice").roles("MAINTAINER")).header("X-Active-Team", "4"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void disabledAndUnauthorizedQueriesCannotBeDownloaded() throws Exception {
         when(queries.authorize("alice", 101, Action.XLSX)).thenThrow(
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Query disabled or not accessible"));

@@ -1,23 +1,26 @@
-import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import type { ManagedJdbcDriver } from './jdbc-drivers';
-import type { ManagedTeam } from './teams';
+import type { TeamSummaryData } from './team-summary';
 
 export interface ManagedDatabase {
   id: number; title: string; url: string; username: string; teamId: number;
   jdbcDriverId: number; enabled: boolean;
 }
 
+interface DatabaseTeam { id: number; name: string; enabled: boolean }
+
 @Component({ selector: 'app-databases', imports: [ReactiveFormsModule], templateUrl: './databases.html' })
 export class Databases implements OnInit {
   private readonly http = inject(HttpClient);
+  readonly maintainerMode = input(false);
   readonly sessionExpired = output<void>();
   readonly databasesChanged = output<void>();
   readonly databases = signal<ManagedDatabase[]>([]);
   readonly jdbcDrivers = signal<ManagedJdbcDriver[]>([]);
-  readonly teams = signal<ManagedTeam[]>([]);
+  readonly teams = signal<DatabaseTeam[]>([]);
   readonly selected = signal<ManagedDatabase | null>(null);
   readonly loaded = signal(false);
   readonly busy = signal(false);
@@ -47,12 +50,14 @@ export class Databases implements OnInit {
     try {
       const { databases, drivers, teams } = await firstValueFrom(forkJoin({
         databases: this.http.get<ManagedDatabase[]>('/api/admin/databases'),
-        drivers: this.http.get<ManagedJdbcDriver[]>('/api/admin/jdbc-drivers/enabled'),
-        teams: this.http.get<ManagedTeam[]>('/api/admin/teams')
+        drivers: this.http.get<ManagedJdbcDriver[]>('/api/admin/databases/drivers'),
+        teams: this.maintainerMode()
+          ? this.http.get<TeamSummaryData[]>('/api/maintainer/summary')
+          : this.http.get<DatabaseTeam[]>('/api/admin/teams')
       }));
       this.databases.set(databases);
       this.jdbcDrivers.set(drivers);
-      this.teams.set(teams);
+      this.teams.set(teams.map(team => ({ id: team.id, name: team.name, enabled: team.enabled })));
       this.form.controls.teamId.updateValueAndValidity();
       this.form.controls.jdbcDriverId.updateValueAndValidity();
       this.loaded.set(true);
@@ -134,7 +139,7 @@ export class Databases implements OnInit {
       if (error.status === 401) { this.form.controls.password.reset(); this.sessionExpired.emit(); return; }
       this.validationErrors.set(Object.entries(error.error?.errors ?? {}));
       this.error.set(error.error?.message ?? error.error?.detail ?? (error.status === 403
-        ? 'Only administrators can manage databases.' : 'Unable to load or save databases. Please try again.'));
+        ? 'You can manage databases only for teams assigned to your maintainer role.' : 'Unable to load or save databases. Please try again.'));
     } else { this.error.set('Unable to complete the request. Please try again.'); }
   }
 }

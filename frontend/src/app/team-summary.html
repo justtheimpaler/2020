@@ -1,9 +1,9 @@
 <section class="admin-panel team-summary-panel" aria-labelledby="team-summary-title">
   <div class="team-summary-heading">
-    <div><p class="eyebrow">TEAM OVERVIEW</p><h1 id="team-summary-title">Team summary</h1></div>
+    <div><p class="eyebrow">{{ databasesOnly() ? 'TEAM DATABASES' : usersAndRolesOnly() ? 'TEAM USERS & ROLES' : 'TEAM OVERVIEW' }}</p><h1 id="team-summary-title">{{ databasesOnly() ? 'Databases' : usersAndRolesOnly() ? 'Users & Roles' : 'Team summary' }}</h1></div>
     <button type="button" class="secondary" (click)="load()" [disabled]="busy()">Refresh</button>
   </div>
-  <p class="muted">Databases, query access, and query activity for the teams you maintain.</p>
+  <p class="muted">{{ databasesOnly() ? 'Read-only database status for teams you maintain. Administrators manage connection settings and availability.' : usersAndRolesOnly() ? 'Read-only users and their assigned team roles for teams you maintain. Administrators manage accounts and role assignments.' : 'Databases, query access, and query activity for the teams you maintain.' }}</p>
   @if (error()) { <div class="notice error" role="alert">{{ error() }} <button type="button" class="admin-retry" (click)="load()">Retry</button></div> }
   @if (busy()) { <p class="muted" role="status">Loading team summary…</p> }
   @if (loaded() && !teams().length) { <p class="empty" role="status">No teams are assigned to your maintainer role.</p> }
@@ -16,6 +16,7 @@
   @if (selectedTeam(); as team) {
     <div class="team-summary-subheading"><h2>{{ team.name }}</h2><span class="status-pill" [class.status-pill--disabled]="!team.enabled">{{ team.enabled ? 'Enabled' : 'Disabled' }}</span></div>
 
+    @if (!usersAndRolesOnly()) {
     <section class="team-summary-section" aria-labelledby="summary-databases-title">
       <h2 id="summary-databases-title">Databases <span class="count">{{ team.databases.length }}</span></h2>
       <div class="table-scroll"><table>
@@ -27,7 +28,9 @@
         </tbody>
       </table></div>
     </section>
+    }
 
+    @if (!databasesOnly()) {
     <section class="team-summary-section" aria-labelledby="summary-users-title">
       <h2 id="summary-users-title">Team users <span class="count">{{ team.users.length }}</span></h2>
       <div class="table-scroll"><table>
@@ -39,7 +42,7 @@
         </tbody>
       </table></div>
     </section>
-
+    @if (!usersAndRolesOnly()) {
     <section class="team-summary-section" aria-labelledby="summary-queries-title">
       <h2 id="summary-queries-title">Queries <span class="count">{{ team.queries.length }}</span></h2>
       <div class="table-scroll"><table>
@@ -53,5 +56,7 @@
         </tbody>
       </table></div>
     </section>
+    }
+    }
   }
 </section>

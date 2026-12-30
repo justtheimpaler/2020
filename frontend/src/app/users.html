@@ -1,6 +1,6 @@
-<section class="admin-panel" aria-labelledby="users-title">
-  <h1 id="users-title">Manage Users</h1>
-  <p class="muted">Manage account credentials and active status here. Grant or revoke administrator, maintainer, and query user roles on the Grants page.</p>
+<section class="user-management-section" aria-labelledby="users-title">
+  <h2 id="users-title">Accounts</h2>
+  <p class="muted">Manage account credentials and active status. Assign application roles in the Role grants section below.</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) {
