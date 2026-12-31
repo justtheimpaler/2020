@@ -1,45 +1,39 @@
 insert into property (name, value) values ('APP_BADGE','FULLY FUNCTIONAL DEMO');
 
-insert into "user" (id,username,password_hash,                                  enabled,security_version) values
---  (1,'admin',      '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
-  (2,'no-team',    '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
-  (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
-  (4,'msal',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
-  (5,'acc',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
-  (6,'sal',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
-  (7,'mbak',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0),
-  (8,'bak',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re',true,   0);
+insert into "user" (id,username, password_hash,                                    created_by, created_at, enabled, security_version) values
+  (2,'no-team',    '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
+  (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
+  (4,'msal',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
+  (5,'acc',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
+  (6,'sal',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
+  (7,'mbak',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
+  (8,'bak',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
+  (9, 'mm',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
+  (10,'mu',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0);
 
 insert into team (id, name, created_at, created_by, enabled) values
   (1, 'Accounting Team', current_timestamp, 1, true),
   (2, 'Sales Team', current_timestamp, 1, true),
   (3, 'Bakery and R&D Team', current_timestamp, 1, true);
 
-
---insert into role (id,  name,             team_id, role_type,    created_at, enabled) values
---                 (201, 'Admin Query Runner',       1,       'QUERY_USER', current_timestamp, true),
---                 (202, 'Admin Query Runner',       2,       'QUERY_USER', current_timestamp, true),
---                 (203, 'Admin Query Runner',       3,       'QUERY_USER', current_timestamp, true);
---insert into "grant" (id,   user_id, role_id, granted_at) values
---                    (1001, 1,       201,     current_timestamp),
---                    (1002, 1,       202,     current_timestamp),
---                    (1003, 1,       203,     current_timestamp);
-
-insert into role (id,  name,                      team_id, role_type,    created_at, enabled) values
-                 (211, 'Database Query Operator', 1,       'TEAM MAINTAINER', current_timestamp, true),
-                 (212, 'End User',                1,       'QUERY_USER', current_timestamp, true),
-                 (213, 'Query Developer',         2,       'TEAM MAINTAINER', current_timestamp, true),
-                 (214, 'Data Analyst',            2,       'QUERY_USER', current_timestamp, true),
-                 (215, 'Query Designer',          3,       'TEAM MAINTAINER', current_timestamp, true),
-                 (216, 'Reporting User',          3,       'QUERY_USER', current_timestamp, true);
-insert into "grant" (id,   user_id, role_id, granted_at) values
-                    (1010, 3,       211,     current_timestamp),
-                    (1011, 5,       212,     current_timestamp),
-                    (1012, 4,       213,     current_timestamp),
-                    (1013, 6,       214,     current_timestamp),
-                    (1014, 7,       215,     current_timestamp),
-                    (1015, 8,       216,     current_timestamp);
-
+insert into role (id,  name,                      team_id, role_type,         created_by, created_at, enabled) values
+                 (211, 'Database Query Operator', 1,       'TEAM MAINTAINER', 1,          current_timestamp, true),
+                 (212, 'End User',                1,       'QUERY USER',      1,          current_timestamp, true),
+                 (213, 'Query Developer',         2,       'TEAM MAINTAINER', 1,          current_timestamp, true),
+                 (214, 'Data Analyst',            2,       'QUERY USER',      1,          current_timestamp, true),
+                 (215, 'Query Designer',          3,       'TEAM MAINTAINER', 1,          current_timestamp, true),
+                 (216, 'Reporting User',          3,       'QUERY USER',      1,          current_timestamp, true);
+insert into "grant" (id,   user_id, role_id, granted_by, granted_at) values
+                    (1010, 3,       211,     1,          current_timestamp),
+                    (1011, 5,       212,     1,          current_timestamp),
+                    (1012, 4,       213,     1,          current_timestamp),
+                    (1013, 6,       214,     1,          current_timestamp),
+                    (1014, 7,       215,     1,          current_timestamp),
+                    (1015, 8,       216,     1,          current_timestamp),
+                    (1016, 9,       211,     1,          current_timestamp),
+                    (1017, 9,       213,     1,          current_timestamp),
+                    (1018, 10,      212,     1,          current_timestamp),
+                    (1019, 10,      214,     1,          current_timestamp);
 
 select setval(pg_get_serial_sequence('team', 'id'), (select max(id) from team));
 select setval(pg_get_serial_sequence('role', 'id'), (select max(id) from role));
@@ -53,31 +47,31 @@ select setval(pg_get_serial_sequence('user', 'id'),
 insert into user_status_history(user_id, enabled, source)
 select u.id, u.enabled, 'MIGRATION' from "user" u;
 
-insert into jdbc_driver (id, database_engine, driver_location, driver_class, enabled) values
-  (1, 'PostgreSQL', 'postgresql-42.7.15.jar', 'org.postgresql.Driver', true);
+insert into jdbc_driver (id, database_engine, driver_location, driver_class, created_by, created_at, enabled) values
+  (1, 'PostgreSQL', 'postgresql-42.7.15.jar', 'org.postgresql.Driver',       1, current_timestamp, true);
 
-insert into "database" (id, team_id, title, foregroung_color, background_color, accent_color, jdbc_driver_id, enabled) values
-  (1, 1, 'Accounting', '#30343b','#fff8f0','#f6b26b', 1, false),
-  (2, 2, 'Sales', '#172033','#f7f3ea','#168c83', 1, false),
-  (3, 3, 'Research & Development', '#30343b','#fff8f0','#86b2fb', 1, false),
-  (4, 3, 'Bakery', '#30343b','#cff8f0','#f90409', 1, false);
+insert into "database" (id, team_id, title, foregroung_color, background_color, accent_color, jdbc_driver_id, created_by, created_at, enabled) values
+  (1, 1, 'Accounting', '#30343b','#fff8f0','#f6b26b', 1, 1, current_timestamp, false),
+  (2, 2, 'Sales', '#172033','#f7f3ea','#168c83', 1, 1, current_timestamp, false),
+  (3, 3, 'Research & Development', '#30343b','#fff8f0','#86b2fb', 1, 1, current_timestamp, false),
+  (4, 3, 'Bakery', '#30343b','#cff8f0','#f90409', 1, 1, current_timestamp, false);
 
 insert into "query" (id, database_id, team_id, title, description, sql_text,
-                       scheduled, email_to, email_subject) values
+                       scheduled, email_to, email_subject, created_by, created_at, enabled) values
   (101, 1, 1, 'Account balances', 'Current balances for all accounts.',
    'select id, name, balance from account order by id',
-   true, 'accounting@example.com', '20/20 — Account balances'),
+   true, 'accounting@example.com', '20/20 — Account balances', 1, current_timestamp, true),
   (102, 1, 1, 'Account transactions', 'Filter transactions by minimum amount and optional account name.',
    'select t.id, a.name as account, t.type, t.amount from tx t join account a on a.id = t.account_id
     where t.amount >= :minimum_amount and (:account_name is null or a.name = :account_name) order by t.id',
-   false, null, null),
+   false, null, null, 1, current_timestamp, true),
   (201, 2, 2, 'Client directory', 'All clients and their VIP status.',
    'select id, name, vip from clients order by name',
-   true, null, null),
+   true, null, null, 1, current_timestamp, true),
   (202, 2, 2, 'Orders by date', 'Orders purchased on or after your selected date.',
    'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
     where o.purchased >= :from_date order by o.purchased, o.id',
-   false, 'sales@example.com', '20/20 — Orders by date');
+   false, 'sales@example.com', '20/20 — Orders by date', 1, current_timestamp, true);
 
 insert into parameter(query_id, query_scheduled, position, name, label, type, required, validation_pattern, max_length, minimum, maximum) values
   (102, false, 1, 'minimum_amount', 'Minimum amount', 'NUMERIC', true, null, 20, 0, 1000000),
@@ -89,32 +83,31 @@ select setval(pg_get_serial_sequence('"query"', 'id'), (select max(id) from "que
 -- Users are provisioned with BCrypt hashes. BOOTSTRAP_PASSWORD optionally creates
 -- a development user and grants only these four sample queries on first creation.
 
-insert into "query" (id, database_id, team_id, title, description, sql_text,
-                        scheduled) values
+insert into "query" (id, database_id, team_id, title, description, sql_text, scheduled, created_by, created_at, enabled) values
   (103, 1, 1, 'Transaction totals by account', 'Credit and debit totals, including accounts without transactions.',
    'select a.id, a.name, coalesce(sum(case when t.type = ''CREDIT'' then t.amount else 0 end), 0) as credits,
            coalesce(sum(case when t.type = ''DEBIT'' then t.amount else 0 end), 0) as debits
     from account a left join tx t on t.account_id = a.id group by a.id, a.name order by a.id',
-   true),
+   true, 1, current_timestamp, true),
   (104, 1, 1, 'Accounts by minimum balance', 'Accounts whose balance meets your selected minimum.',
    'select id, name, balance from account where balance >= :minimum_balance order by balance desc, id',
-   false),
+   false, 1, current_timestamp, true),
   (105, 1, 1, 'Transactions by type', 'Credit or debit transactions with their account names.',
    'select t.id, a.name as account, t.type, t.amount from tx t join account a on a.id = t.account_id
     where t.type = :transaction_type order by t.id',
-   false),
+   false, 1, current_timestamp, true),
   (203, 2, 2, 'VIP client orders', 'Orders placed by VIP clients.',
    'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
     where c.vip = true order by o.purchased, o.id',
-   true),
+   true, 1, current_timestamp, true),
   (204, 2, 2, 'Sales totals by client', 'Order counts and total sales, including clients without orders.',
    'select c.id, c.name, count(o.id) as order_count, coalesce(sum(o.amount), 0) as total_sales
     from clients c left join orders o on o.client_id = c.id group by c.id, c.name order by c.name, c.id',
-   false),
+   false, 1, current_timestamp, true),
   (205, 2, 2, 'Orders in date range', 'Orders purchased between the selected dates, inclusive.',
    'select o.id, c.name as client, o.purchased, o.amount from orders o join clients c on c.id = o.client_id
     where o.purchased between :from_date and :to_date order by o.purchased, o.id',
-   false)
+   false, 1, current_timestamp, true)
 on conflict (id) do nothing;
 
 insert into parameter (query_id, query_scheduled, position, name, label, type, required,
@@ -316,8 +309,8 @@ begin
        '[{"name":"from_date","label":"Completed from (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10},{"name":"to_date","label":"Completed through (UTC)","type":"DATE","required":true,"pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","maxLength":10}]'::jsonb)
     ) as definitions(database_id, title, description, sql_text, parameters)
   loop
-    insert into "query" (database_id, team_id, title, description, sql_text, scheduled, preview_limit)
-    select d.id, d.team_id, report.title, report.description, report.sql_text, false, 10000
+    insert into "query" (database_id, team_id, title, description, sql_text, scheduled, preview_limit, created_by, created_at, enabled)
+    select d.id, d.team_id, report.title, report.description, report.sql_text, false, 10000, 1, current_timestamp, true
     from "database" d
     where d.id = report.database_id
       and not exists (select 1 from "query" q where q.database_id = d.id and q.title = report.title)
@@ -360,22 +353,14 @@ where enabled and (trim(url) = '' or trim(username) = '');
 
 -- ACCESS
 
--- insert into role (id,  name,                      team_id, role_type,    created_at, enabled) values
---                  (211, 'Database Query Operator', 1,       'TEAM MAINTAINER', current_timestamp, true),
---                  (212, 'End User',                1,       'QUERY_USER', current_timestamp, true),
---                  (213, 'Query Developer',         2,       'TEAM MAINTAINER', current_timestamp, true),
---                  (214, 'Data Analyst',            2,       'QUERY_USER', current_timestamp, true),
---                  (215, 'Query Designer',          3,       'TEAM MAINTAINER', current_timestamp, true),
---                  (216, 'Reporting User',          3,       'QUERY_USER', current_timestamp, true);
-
-insert into access (role_id, team_id, role_type, query_id)
-select r.id as role_id, r.team_id, r.role_type, q.id as query_id
+insert into access (role_id, team_id, role_type, query_id, added_by, added_at)
+select r.id as role_id, r.team_id, r.role_type, q.id as query_id, 1, current_timestamp
 from "query" q
 join role r on r.team_id = q.team_id
 where r.id in (201, 202, 203);
 
-insert into access (role_id, team_id, role_type, query_id)
-select r.id as role_id, r.team_id, r.role_type, q.id as query_id
+insert into access (role_id, team_id, role_type, query_id, added_by, added_at)
+select r.id as role_id, r.team_id, r.role_type, q.id as query_id, 1, current_timestamp
 from "query" q
 join role r on r.team_id = q.team_id
 where r.id in (212, 214, 216);

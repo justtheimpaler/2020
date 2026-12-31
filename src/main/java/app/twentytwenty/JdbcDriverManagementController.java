@@ -58,9 +58,9 @@ public class JdbcDriverManagementController {
         beginChange(principal);
         validate(definition);
         Long id = jdbc.queryForObject("""
-                insert into jdbc_driver(database_engine, driver_location, driver_class, enabled)
-                values (?, ?, ?, false) returning id
-                """, Long.class, definition.databaseEngine().trim(), definition.driverLocation().trim(), definition.driverClass().trim());
+                insert into jdbc_driver(database_engine, driver_location, driver_class, created_by, created_at, enabled)
+                values (?, ?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp, false) returning id
+                """, Long.class, definition.databaseEngine().trim(), definition.driverLocation().trim(), definition.driverClass().trim(), principal.getName());
         if (id == null) throw new IllegalStateException("JDBC driver ID was not returned");
         return response(id, definition, false);
     }
@@ -75,8 +75,8 @@ public class JdbcDriverManagementController {
                 Long.class, driverId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Disable databases using this JDBC driver before changing its properties");
         }
-        jdbc.update("update jdbc_driver set database_engine = ?, driver_location = ?, driver_class = ? where id = ?",
-                definition.databaseEngine().trim(), definition.driverLocation().trim(), definition.driverClass().trim(), driverId);
+        jdbc.update("update jdbc_driver set database_engine = ?, driver_location = ?, driver_class = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+                definition.databaseEngine().trim(), definition.driverLocation().trim(), definition.driverClass().trim(), principal.getName(), driverId);
         return response(driverId, definition, existing.enabled());
     }
 
@@ -99,7 +99,8 @@ public class JdbcDriverManagementController {
                 Long.class, driverId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Disable databases using this JDBC driver before disabling it");
         }
-        jdbc.update("update jdbc_driver set enabled = ? where id = ?", status.enabled(), driverId);
+        jdbc.update("update jdbc_driver set enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+                status.enabled(), principal.getName(), driverId);
     }
 
     private void beginChange(Principal principal) {

@@ -58,7 +58,7 @@ public class SecurityConfiguration {
                         where g.user_id = u.id and r.role_type = 'TEAM MAINTAINER' and r.enabled
                           and g.revoked_at is null and t.enabled) as is_maintainer,
                       exists(select 1 from "grant" g join role r on r.id = g.role_id join team t on t.id = r.team_id
-                        where g.user_id = u.id and r.role_type = 'QUERY_USER' and r.enabled
+                        where g.user_id = u.id and r.role_type = 'QUERY USER' and r.enabled
                           and g.revoked_at is null and t.enabled) as is_query_user
                     from \"user\" u where u.username = ?
                     """, (rs, row) -> {
@@ -66,7 +66,7 @@ public class SecurityConfiguration {
                 roles.add("USER");
                 if (rs.getBoolean("is_admin")) roles.add("ADMIN");
                 if (rs.getBoolean("is_maintainer")) roles.add("MAINTAINER");
-                if (rs.getBoolean("is_query_user")) roles.add("QUERY_USER");
+                if (rs.getBoolean("is_query_user")) roles.add("QUERY USER");
                 return new AccountUser(User.withUsername(rs.getString("username")).password(rs.getString("password_hash"))
                         .roles(roles.toArray(String[]::new)).disabled(!rs.getBoolean("enabled")).build(),
                         rs.getLong("id"), rs.getLong("security_version"));
@@ -94,7 +94,7 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/config/badge", "/api/config/version", "/error").permitAll()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MAINTAINER")
-                        .requestMatchers("/api/queries", "/api/queries/**").hasAnyRole("ADMIN", "MAINTAINER", "QUERY_USER")
+                        .requestMatchers("/api/queries", "/api/queries/**").hasAnyRole("ADMIN", "MAINTAINER", "QUERY USER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .securityContext(context -> context.securityContextRepository(repository))

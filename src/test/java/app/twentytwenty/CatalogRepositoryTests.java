@@ -86,7 +86,7 @@ class CatalogRepositoryTests {
         assertEquals(AttachmentType.XLSX, query.attachmentType());
         assertEquals("audit@example.com", query.emailCc());
         assertEquals("Please review the attached report.", query.emailBody());
-        verify(jdbc).query(contains("r.role_type = 'QUERY_USER' and r.enabled and g.revoked_at is null"),
+        verify(jdbc).query(contains("r.role_type = 'QUERY USER' and r.enabled and g.revoked_at is null"),
                 any(RowMapper.class), eq("alice"), eq(101L));
         verifyNoMoreInteractions(jdbc);
     }

@@ -244,7 +244,7 @@ class UserManagementTests {
                 .content(MAINTAINER.replace(",\"password\":\"a-long-new-password\"", "")))
                 .andExpect(status().isOk());
         verify(jdbc, never()).update(startsWith("update \"user\" set password_hash"), any(Object[].class));
-        verify(jdbc).update(contains("update \"user\" set username"), eq("alice1"), eq(7L));
+        verify(jdbc).update(contains("update \"user\" set username"), eq("alice1"), isNull(), eq("root"), eq(7L));
     }
 
     @Test
@@ -257,7 +257,8 @@ class UserManagementTests {
         var args = ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
         assertTrue(encoder.matches("a-long-new-password", (String) args.getValue()[1]));
-        assertEquals(2, args.getValue().length);
+        assertEquals(3, args.getValue().length);
+        assertEquals("root", args.getValue()[2]);
         verify(jdbc).queryForObject("select set_config('app.changed_by', ?, true)", String.class, "root");
         verify(jdbc, never()).update(contains("maintainer_database"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("insert into access"), any(Object[].class));
@@ -273,7 +274,7 @@ class UserManagementTests {
         mvc.perform(put("/api/admin/users/7").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER.replace("MAINTAINER", "USER")))
                 .andExpect(status().isOk());
-        verify(jdbc).update(eq("update \"user\" set password_hash = ? where id = ?"), anyString(), eq(7L));
+        verify(jdbc).update(contains("password_hash = coalesce"), eq("alice1"), anyString(), eq("root"), eq(7L));
         verify(jdbc, never()).update(contains("maintainer_database"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("delete from access"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("update \"user\" set enabled"), any(Object[].class));
@@ -354,11 +355,11 @@ class UserManagementTests {
         verify(jdbc, never()).update(startsWith("update \"user\" set enabled"), any(Object[].class));
         mvc.perform(put("/api/admin/users/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}")).andExpect(status().isNoContent());
-        verify(jdbc).update("update \"user\" set enabled = ? where id = ?", false, 7L);
+        verify(jdbc).update(contains("set enabled = ?"), eq(false), eq("root"), eq(7L));
         lockUser("alice", false);
         mvc.perform(put("/api/admin/users/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}")).andExpect(status().isNoContent());
-        verify(jdbc).update("update \"user\" set enabled = ? where id = ?", true, 7L);
+        verify(jdbc).update(contains("set enabled = ?"), eq(true), eq("root"), eq(7L));
         verify(jdbc, times(3)).queryForObject("select set_config('app.changed_by', ?, true)", String.class, "root");
     }
 
@@ -391,7 +392,7 @@ class UserManagementTests {
         when(jdbc.queryForList(contains("select c.id from color c"), eq(Long.class), eq(2L))).thenReturn(List.of(1L));
         when(jdbc.queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class))).thenReturn(301L);
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
-        when(jdbc.update(contains("insert into access(role_id, team_id, role_type, query_id)"), any(Object[].class)))
+        when(jdbc.update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at)"), any(Object[].class)))
                 .thenReturn(1);
         mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isCreated());
@@ -481,7 +482,7 @@ class UserManagementTests {
 
     private Object roleRow(RowMapper mapper, boolean enabled) throws Exception {
         var rs = mock(ResultSet.class);
-        when(rs.getString("role_type")).thenReturn("QUERY_USER");
+        when(rs.getString("role_type")).thenReturn("QUERY USER");
         when(rs.getObject("team_id", Long.class)).thenReturn(3L);
         when(rs.getBoolean("enabled")).thenReturn(enabled);
         return mapper.mapRow(rs, 0);

@@ -212,7 +212,7 @@ Database diagram:
                                                    parameter query_execution_log
 
 ```
-\* Only a QUERY_USER role_grant can be referenced by an access entry.
+\* Only a QUERY USER role_grant can be referenced by an access entry.
 
 The unique constraint (id, team_id) was added to the database table. The team_id column was added to the query table and a foreign key (database_id, team_id) was added to the query table to point to the database table. The unique constraint (id, team_id, role) was added to the role_grant table. The access table has a new foreign key to role_grant, and also another foreign key to the table query. Please update the app according to these changes.
 
@@ -220,9 +220,51 @@ The relationship between user and role_grant has changed. The table role_grant w
 
 Add a page available to the TEAM MAINTAINER role that shows a summary of the team, including a list of databases (enabled and disabled), a list of users that can run queries in it (enabled and disabled), and a list of queries (enabled and disabled). The list of queries should include the title of the query, if it's a scheduled one, the database it runs on, statistics per query to show how many times a query has been run in the last 7 days, last 30 days, and all time; sort by the 7-day count descending. The default preview size was increased from 1000 to 10000. Please update the app accodingly. Also, please add a search box in the Preview window to search matching rows by text; include a "reset" icon to clear this filter. Also, allow the data to be sorted in this window by clicking in the column names.
 
+Permissions:
+
+- ADMIN:
+    - Teams: adds/enables/disables teams across the entire application
+    - JDBC Drivers: adds/enables/disables JDBC drivers across the entire application
+- TEAM MAINTAINER:
+    - Roles: will add/enable/disable team maintainers roles and query user roles for this team only
+    - Grants: will grant/revoke this team's roles to a user. It won't tell if the user already exists or not, but will only manage the grants. The user's password is never manager here.
+    - Databases: will create, enable/disable databases in this team only.
+    - Queries: will create, enable and disable queries; all queries belong to a database in the current team only. For each query grant/revoke access to roles, that are for this team only.
+- QUERY USER:
+    - Runs predefined queries for all teams they have access to.
+
+The role "admin" adds/enables/disables teams and JDBC drivers across the entire application. The role "team maintainer" can add/enable/disable team maintainer roles and query user_roles for this team only; it cannot manage admin users. It can also grant and revoke a role of the current team to any user. When granting a role to a user, the latter may need to be created if not listed; this is transparent to the team maintainer who won't know if the user had already been created by another team's maintainer or not. The user's password is never managed here and should set with value "a". This role also adds/enables/disables databases, but only in the current team. This role also adds/enables/disables queries that belong to a database in the current team only. This role can also grant/revoke query access in the current team for roles in the current team. The role "query user" can run predefined queries for all teams they have access to.
+
+### Current
+
+```
+User:        --          --          --           --           enabled
+JDBC Driver: --          --          --           --           enabled
+Team:        created_by  created_at  modified_by  modified_at  enabled
+Database:    --          --          --           --           enabled
+Role:        --          created_at  --           modified_at  enabled
+Grant:       granted_at  --          revoked_at   --           --
+Access:      --          --          --           --           --
+Query:       --          --          --           --           enabled
+```
+
+### Planned
+
+```
+User:        created_by  created_at  modified_by  modified_at  enabled
+JDBC Driver: created_by  created_at  modified_by  modified_at  enabled
+Team:        created_by  created_at  modified_by  modified_at  enabled
+Database:    created_by  created_at  modified_by  modified_at  enabled
+Role:        created_by  created_at  modified_by  modified_at  enabled
+Grant:       granted_by  granted_at  revoked_by   revoked_at   --
+Access:      granted_by  granted_at  revoked_by   revoked_at   --
+Query:       created_by  created_at  modified_by  modified_at  enabled
+```
+
+The tables user, jddc_driver, database, role, grant, access, and query were modified to add auditing fields such as created_by, created_at, modified_by, modified_at, enabled, granted_by, granted_at, revoked_by, and revoked_at, added_by, added_at, removed_by, removed_at. Please modify the application code accordingly.
 
 
-
+Rename the page "Users & Roles" as "Users". After the list of team users, consider a dropdown with the option "--- New User ---" and the list of existing users. When new user is selected ask for the username and then add a section to grant roles for him. When an existing user is selected just include the section to grant roles to him. Below that section show the list of roles for the user, with their details and the ability to revoke the role.
 
 
 

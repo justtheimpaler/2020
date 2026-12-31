@@ -11,8 +11,8 @@ describe('Team summary', () => {
     id: 8, name: 'Research', enabled: true,
     databases: [{ id: 4, title: 'Research DB', enabled: false }],
     users: [
-      { id: 9, username: 'analyst', enabled: false, roles: 'QUERY_USER' },
-      { id: 10, username: 'maintainer', enabled: true, roles: 'QUERY_USER, TEAM MAINTAINER' }
+      { id: 9, username: 'analyst', enabled: false, roles: 'QUERY USER' },
+      { id: 10, username: 'maintainer', enabled: true, roles: 'QUERY USER, TEAM MAINTAINER' }
     ],
     queries: [{ id: 12, title: 'Weekly status', databaseTitle: 'Research DB', enabled: false, scheduled: true,
       runsLast7Days: 6, runsLast30Days: 18, runsAllTime: 250 }]
@@ -34,7 +34,7 @@ describe('Team summary', () => {
   it('shows database, team users with role types, and query activity totals', () => {
     expect(fixture.nativeElement.textContent).toContain('Research DB');
     expect(fixture.nativeElement.textContent).toContain('analyst');
-    expect(fixture.nativeElement.textContent).toContain('QUERY_USER');
+    expect(fixture.nativeElement.textContent).toContain('QUERY USER');
     expect(fixture.nativeElement.textContent).toContain('TEAM MAINTAINER');
     expect(fixture.nativeElement.textContent).toContain('maintainer');
     expect(fixture.nativeElement.textContent).toContain('Weekly status');

@@ -103,7 +103,7 @@ public class AdminController {
                 jdbc.query("""
                         select r.id, r.name, r.role_type, r.team_id, t.name as team_name, r.enabled and t.enabled as enabled
                         from role r join team t on t.id = r.team_id
-                        where r.role_type = 'QUERY_USER' and (? or exists (
+                        where r.role_type = 'QUERY USER' and (? or exists (
                           select 1 from \"user\" u join \"grant\" g on g.user_id = u.id
                           join role mr on mr.id = g.role_id
                           where u.username = ? and u.enabled and g.revoked_at is null
@@ -142,11 +142,11 @@ public class AdminController {
         var target = role(roleId);
         if (target.role() != RoleGrantController.Role.QUERY_USER)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only query user roles can have query access");
-        if (admin) return jdbc.queryForList("select query_id from access where role_id = ? order by query_id", Long.class, roleId);
+        if (admin) return jdbc.queryForList("select query_id from access where role_id = ? and removed_at is null order by query_id", Long.class, roleId);
         access.requireTeam(principal, false, target.teamId());
         return jdbc.queryForList("""
                   select a.query_id from access a join "query" q on q.id = a.query_id and q.team_id = a.team_id
-                where a.role_id = ? and exists (
+                where a.role_id = ? and a.removed_at is null and exists (
                   select 1 from "query" scoped_query join "database" d
                     on d.id = scoped_query.database_id and d.team_id = scoped_query.team_id
                   join "user" u on u.username = ? and u.enabled
@@ -172,14 +172,23 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Disabled queries or databases cannot be assigned to users");
         access.requireQuery(principal, admin, queryId);
         int inserted = jdbc.update("""
-                insert into access(role_id, team_id, role_type, query_id)
-                select r.id, r.team_id, r.role_type, q.id from role r join "query" q on q.team_id = r.team_id
+                insert into access(role_id, team_id, role_type, query_id, added_by, added_at)
+                select r.id, r.team_id, r.role_type, q.id,
+                  (select id from "user" where username = ? and enabled), current_timestamp
+                from role r join "query" q on q.team_id = r.team_id
                 join team t on t.id = r.team_id
-                where r.id = ? and q.id = ? and r.role_type = 'QUERY_USER' and r.enabled and t.enabled
+                where r.id = ? and q.id = ? and r.role_type = 'QUERY USER' and r.enabled and t.enabled
                   and not exists (select 1 from access a where a.role_id = r.id and a.query_id = q.id)
-                """, roleId, queryId);
+                """, principal.getName(), roleId, queryId);
+        if (inserted == 0) {
+            jdbc.update("""
+                    update access set added_by = (select id from "user" where username = ? and enabled),
+                      added_at = current_timestamp, removed_by = null, removed_at = null
+                    where role_id = ? and query_id = ? and removed_at is not null
+                    """, principal.getName(), roleId, queryId);
+        }
         if (inserted == 0 && !Boolean.TRUE.equals(jdbc.queryForObject("""
-                select exists(select 1 from access a where a.role_id = ? and a.query_id = ?)
+                select exists(select 1 from access a where a.role_id = ? and a.query_id = ? and a.removed_at is null)
                 """, Boolean.class, roleId, queryId)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The role must belong to the query's team");
     }
@@ -197,7 +206,8 @@ public class AdminController {
         access.requireQuery(principal, admin, queryId);
         lockQuery(queryId);
         access.requireQuery(principal, admin, queryId);
-        jdbc.update("delete from access where role_id = ? and query_id = ?", roleId, queryId);
+        jdbc.update("update access set removed_by = (select id from \"user\" where username = ? and enabled), removed_at = current_timestamp where role_id = ? and query_id = ? and removed_at is null",
+                principal.getName(), roleId, queryId);
     }
 
     private RoleTarget role(long id) {
@@ -232,7 +242,7 @@ public class AdminController {
         boolean admin = access.requireManagement(principal);
         access.requireQuery(principal, admin, queryId);
         var matches = jdbc.query("""
-                select q.*, (select count(*) from access a where a.query_id = q.id) as assigned_roles
+                select q.*, (select count(*) from access a where a.query_id = q.id and a.removed_at is null) as assigned_roles
                 from "query" q where q.id = ?
                 """, (rs, row) -> new QueryDetails(rs.getLong("id"), rs.getBoolean("enabled"), rs.getLong("assigned_roles"),
                 new NewQuery(rs.getLong("database_id"), rs.getString("title"), rs.getString("description"), rs.getString("sql_text"),
@@ -280,12 +290,14 @@ public class AdminController {
                 update "query" set team_id = (select team_id from "database" where id = ?), database_id = ?, title = ?, description = ?, sql_text = ?,
                   scheduled = ?, cron_schedule = ?, preview_limit = ?,
                   email_to = ?, email_subject = ?, schedule_options = cast(? as jsonb), attachment_type = ?,
-                  email_cc = ?, email_body = ?, color_id = coalesce(?, color_id) where id = ?
+                  email_cc = ?, email_body = ?, color_id = coalesce(?, color_id),
+                  modified_by = (select id from "user" where username = ? and enabled),
+                  modified_at = current_timestamp where id = ?
                 """, query.databaseId(), query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(), query.sql(),
                 query.scheduled(), query.effectiveCron(),
                 query.previewLimit() == null ? 10000 : query.previewLimit(), blankToNull(EmailRecipients.normalize(query.emailTo(), query.scheduled())), blankToNull(query.emailSubject()),
                 query.scheduleJson(), query.attachmentType().name(), blankToNull(EmailRecipients.normalize(query.emailCc(), false)),
-                blankToNull(query.emailBody()), query.colorId(), queryId);
+                blankToNull(query.emailBody()), query.colorId(), principal.getName(), queryId);
         saveParameters(queryId, query);
     }
 
@@ -298,9 +310,10 @@ public class AdminController {
         lockQuery(queryId);
         access.requireQuery(principal, admin, queryId);
         if (!status.enabled() && Boolean.TRUE.equals(jdbc.queryForObject(
-                "select exists(select 1 from access where query_id = ?)", Boolean.class, queryId)))
+                "select exists(select 1 from access where query_id = ? and removed_at is null)", Boolean.class, queryId)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Query is in use. Remove all role access before disabling it");
-        jdbc.update("update \"query\" set enabled = ? where id = ?", status.enabled(), queryId);
+        jdbc.update("update \"query\" set enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+                status.enabled(), principal.getName(), queryId);
     }
 
     private void requireEnabledDatabase(long databaseId) {
@@ -330,14 +343,16 @@ public class AdminController {
         }
         Long id = jdbc.queryForObject("""
                 insert into "query"(team_id, database_id, title, description, sql_text,
-                  scheduled, cron_schedule, preview_limit, email_to, email_subject, schedule_options, attachment_type, email_cc, email_body, color_id)
-                values ((select team_id from "database" where id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?) returning id
+                  scheduled, cron_schedule, preview_limit, email_to, email_subject, schedule_options, attachment_type, email_cc, email_body, color_id,
+                  created_by, created_at, enabled)
+                values ((select team_id from "database" where id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?,
+                  (select id from "user" where username = ? and enabled), current_timestamp, true) returning id
                 """, Long.class, query.databaseId(), query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(),
                 query.sql(), query.scheduled(),
                 query.effectiveCron(), query.previewLimit() == null ? 10000 : query.previewLimit(),
                 blankToNull(EmailRecipients.normalize(query.emailTo(), query.scheduled())), blankToNull(query.emailSubject()),
                 query.scheduleJson(), query.attachmentType().name(), blankToNull(EmailRecipients.normalize(query.emailCc(), false)),
-                blankToNull(query.emailBody()), colorId);
+                blankToNull(query.emailBody()), colorId, principal.getName());
         if (id == null) throw new IllegalStateException("Query ID was not returned");
         saveParameters(id, query);
         // Creation does not implicitly grant report access to anyone, including the administrator.

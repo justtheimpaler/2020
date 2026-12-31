@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/admin/grants")
 public class RoleGrantController {
     public enum Role {
-        ADMIN("ADMIN"), TEAM_MAINTAINER("TEAM MAINTAINER"), QUERY_USER("QUERY_USER");
+        ADMIN("ADMIN"), TEAM_MAINTAINER("TEAM MAINTAINER"), QUERY_USER("QUERY USER");
 
         private final String roleType;
 
@@ -31,18 +32,23 @@ public class RoleGrantController {
             throw new IllegalArgumentException("Unknown role type: " + roleType);
         }
     }
-    public record GrantDefinition(Long userId, Long roleId) {}
+    public record GrantDefinition(Long userId, Long roleId, String username) {}
+    public record RoleDefinition(String name, Role role, Long teamId) {}
+    public record RoleUpdate(String name, Boolean enabled) {}
     public record Grant(long id, long userId, String username, long roleId, String roleName, Role role,
-                        Long teamId, String teamName, LocalDateTime grantedAt, LocalDateTime revokedAt) {}
+                        Long teamId, String teamName, long grantedBy, LocalDateTime grantedAt,
+                        Long revokedBy, LocalDateTime revokedAt) {}
     public record GrantCatalog(List<UserOption> users, List<RoleOption> roles, List<Grant> grants) {}
     public record UserOption(long id, String username, boolean enabled) {}
     public record RoleOption(long id, String name, Role role, Long teamId, String teamName, boolean enabled) {}
 
     private final JdbcTemplate jdbc;
+    private final PasswordEncoder encoder;
     private final AdministrationAccess access;
 
-    public RoleGrantController(JdbcTemplate jdbc) {
+    public RoleGrantController(JdbcTemplate jdbc, PasswordEncoder encoder) {
         this.jdbc = jdbc;
+        this.encoder = encoder;
         this.access = new AdministrationAccess(jdbc);
     }
 
@@ -85,7 +91,7 @@ public class RoleGrantController {
                 rs.getString("team_name"), rs.getBoolean("enabled")), admin, principal.getName(), activeTeamId);
         var grants = jdbc.query("""
                 select g.id, g.user_id, u.username, r.id as role_id, r.name as role_name, r.role_type,
-                       r.team_id, t.name as team_name, g.granted_at, g.revoked_at
+                       r.team_id, t.name as team_name, g.granted_by, g.granted_at, g.revoked_by, g.revoked_at
                 from \"grant\" g join role r on r.id = g.role_id join \"user\" u on u.id = g.user_id
                 left join team t on t.id = r.team_id
                 where ? or (r.role_type <> 'ADMIN' and exists (
@@ -96,17 +102,79 @@ public class RoleGrantController {
                 order by g.granted_at desc, g.id desc
                 """, (rs, row) -> new Grant(rs.getLong("id"), rs.getLong("user_id"), rs.getString("username"),
                 rs.getLong("role_id"), rs.getString("role_name"), Role.fromRoleType(rs.getString("role_type")),
-                rs.getObject("team_id", Long.class), rs.getString("team_name"),
-                rs.getObject("granted_at", LocalDateTime.class), rs.getObject("revoked_at", LocalDateTime.class)),
+                rs.getObject("team_id", Long.class), rs.getString("team_name"), rs.getLong("granted_by"),
+                rs.getObject("granted_at", LocalDateTime.class), rs.getObject("revoked_by", Long.class),
+                rs.getObject("revoked_at", LocalDateTime.class)),
                 admin, principal.getName(), activeTeamId);
         return new GrantCatalog(users, roles, grants);
+    }
+
+    @PostMapping("/roles")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public RoleOption createRole(Principal principal, @RequestBody RoleDefinition definition) {
+        boolean admin = beginChange(principal);
+        if (definition == null || definition.role() == null)
+            throw new ParameterValidator.InvalidParameters(Map.of("role", "Select a role type"));
+        String name = definition.name() == null ? "" : definition.name().trim();
+        if (name.isEmpty() || name.length() > 100)
+            throw new ParameterValidator.InvalidParameters(Map.of("name", "Enter a role name of at most 100 characters"));
+        Long activeTeamId = admin ? null : access.activeTeamId(principal, false);
+        if (!admin && definition.teamId() != null && !definition.teamId().equals(activeTeamId))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Maintainers can manage roles only in the selected team");
+        Long teamId = admin ? definition.teamId() : activeTeamId;
+        if (definition.role() == Role.ADMIN) {
+            if (!admin || teamId != null)
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only administrators can create global roles");
+        } else {
+            if (teamId == null) throw new ParameterValidator.InvalidParameters(Map.of("teamId", "Select a team"));
+            access.requireTeam(principal, admin, teamId);
+            if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from team where id = ? and enabled)", Boolean.class, teamId)))
+                throw new ParameterValidator.InvalidParameters(Map.of("teamId", "Select an enabled team"));
+        }
+        Long id = jdbc.queryForObject("""
+                insert into role(name, team_id, role_type, created_by, created_at, enabled)
+                values (?, ?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp, true)
+                returning id
+                """, Long.class, name, teamId, definition.role().roleType(), principal.getName());
+        return roleOption(id);
+    }
+
+    @PutMapping("/roles/{roleId}")
+    @Transactional
+    public RoleOption updateRole(Principal principal, @PathVariable long roleId, @RequestBody RoleUpdate update) {
+        boolean admin = beginChange(principal);
+        if (update == null || update.enabled() == null)
+            throw new ParameterValidator.InvalidParameters(Map.of("enabled", "Select whether the role is enabled"));
+        var target = lockRole(roleId);
+        if (target.role() == Role.ADMIN) {
+            if (!admin || target.teamId() != null)
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only administrators can manage global roles");
+        } else access.requireTeam(principal, admin, target.teamId());
+        String name = update.name() == null ? target.name() : update.name().trim();
+        if (name.isEmpty() || name.length() > 100)
+            throw new ParameterValidator.InvalidParameters(Map.of("name", "Enter a role name of at most 100 characters"));
+        if (target.enabled() != update.enabled())
+            jdbc.update("""
+                    update role set name = ?, enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled),
+                      modified_at = current_timestamp where id = ?
+                    """, name, update.enabled(), principal.getName(), roleId);
+        else if (!target.name().equals(name))
+            jdbc.update("""
+                    update role set name = ?, modified_by = (select id from \"user\" where username = ? and enabled),
+                      modified_at = current_timestamp where id = ?
+                    """, name, principal.getName(), roleId);
+        if (target.enabled() != update.enabled()) jdbc.update("""
+                update \"user\" set security_version = security_version + 1 where id in
+                (select user_id from \"grant\" where role_id = ? and revoked_at is null)
+                """, roleId);
+        return roleOption(roleId);
     }
 
     @GetMapping("/users")
     @Transactional(readOnly = true)
     public List<UserOption> findUsers(Principal principal, @RequestParam String username) {
-        boolean admin = access.requireManagement(principal);
-        access.activeTeamId(principal, admin);
+        access.requireAdmin(principal);
         String normalized = username == null ? "" : username.trim();
         if (!normalized.matches("[A-Za-z0-9][A-Za-z0-9._@-]{5,99}"))
             throw new ParameterValidator.InvalidParameters(Map.of("username", "Enter an exact username (6–100 characters)"));
@@ -119,22 +187,32 @@ public class RoleGrantController {
     @Transactional
     public Grant grant(Principal principal, @RequestBody GrantDefinition definition) {
         boolean admin = beginChange(principal);
-        validate(definition);
+        validate(definition, admin);
         RoleTarget target = requireRoleTarget(definition);
         if (!admin) {
             if (target.role() == Role.ADMIN || target.teamId() == null)
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Maintainers cannot grant global roles");
             access.requireTeam(principal, false, target.teamId());
         }
-        lockUser(definition.userId());
+        long userId = admin ? definition.userId() : findOrCreateUser(definition.username(), principal);
+        lockUser(userId);
         if (Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from \"grant\" where user_id = ? and role_id = ? and revoked_at is null)
-                """, Boolean.class, definition.userId(), definition.roleId())))
+                """, Boolean.class, userId, definition.roleId()))) {
+            if (!admin) {
+                Long existingGrant = jdbc.queryForObject("""
+                        select id from \"grant\" where user_id = ? and role_id = ? and revoked_at is null
+                        order by id desc limit 1
+                        """, Long.class, userId, definition.roleId());
+                return grant(existingGrant);
+            }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This role is already granted to the user");
+        }
         Long id = jdbc.queryForObject("""
-                insert into \"grant\"(user_id, role_id, granted_at) values (?, ?, current_timestamp) returning id
-                """, Long.class, definition.userId(), definition.roleId());
-        jdbc.update("update \"user\" set security_version = security_version + 1 where id = ?", definition.userId());
+                insert into \"grant\"(user_id, role_id, granted_by, granted_at)
+                values (?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp) returning id
+                """, Long.class, userId, definition.roleId(), principal.getName());
+        jdbc.update("update \"user\" set security_version = security_version + 1 where id = ?", userId);
         return grant(id);
     }
 
@@ -160,7 +238,8 @@ public class RoleGrantController {
             if (activeAdmins <= 1)
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The last enabled administrator role cannot be revoked");
         }
-        jdbc.update("update \"grant\" set revoked_at = current_timestamp where id = ? and revoked_at is null", grantId);
+        jdbc.update("update \"grant\" set revoked_by = (select id from \"user\" where username = ? and enabled), revoked_at = current_timestamp where id = ? and revoked_at is null",
+                principal.getName(), grantId);
         jdbc.update("update \"user\" set security_version = security_version + 1 where id = ?", grant.userId());
         return grant(grantId);
     }
@@ -178,11 +257,54 @@ public class RoleGrantController {
         return true;
     }
 
-    private void validate(GrantDefinition definition) {
+    private void validate(GrantDefinition definition, boolean admin) {
         var errors = new LinkedHashMap<String, String>();
-        if (definition == null || definition.userId() == null || definition.userId() <= 0) errors.put("userId", "Select a user");
+        if (definition == null || (admin && (definition.userId() == null || definition.userId() <= 0))) errors.put("userId", "Select a user");
+        if (!admin && (definition == null || definition.username() == null
+                || !definition.username().trim().matches("[A-Za-z0-9][A-Za-z0-9._@-]{5,99}")))
+            errors.put("username", "Enter a username (6–100 characters)");
         if (definition == null || definition.roleId() == null || definition.roleId() <= 0) errors.put("roleId", "Select a role");
         if (!errors.isEmpty()) throw new ParameterValidator.InvalidParameters(errors);
+    }
+
+    private long findOrCreateUser(String requestedUsername, Principal principal) {
+        String username = requestedUsername.trim();
+        var matches = jdbc.query("""
+                select id from \"user\" where lower(username) = lower(?) order by id limit 1 for update
+                """, (rs, row) -> rs.getLong("id"), username);
+        if (!matches.isEmpty()) return matches.getFirst();
+        var created = jdbc.query("""
+                insert into \"user\"(username, password_hash, created_by, created_at, enabled)
+                values (?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp, true)
+                on conflict (username) do nothing returning id
+                """, (rs, row) -> rs.getLong("id"), username, encoder.encode("a"), principal.getName());
+        if (!created.isEmpty()) return created.getFirst();
+        var concurrent = jdbc.query("select id from \"user\" where lower(username) = lower(?) order by id limit 1 for update",
+                (rs, row) -> rs.getLong("id"), username);
+        if (concurrent.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Unable to create the account");
+        return concurrent.getFirst();
+    }
+
+    private record LockedRole(Role role, Long teamId, String name, boolean enabled) {}
+
+    private LockedRole lockRole(long roleId) {
+        var matches = jdbc.query("""
+                select r.role_type, r.team_id, r.name, r.enabled and coalesce(t.enabled, true) as enabled
+                from role r left join team t on t.id = r.team_id where r.id = ? for update of r
+                """, (rs, row) -> new LockedRole(Role.fromRoleType(rs.getString("role_type")),
+                rs.getObject("team_id", Long.class), rs.getString("name"), rs.getBoolean("enabled")), roleId);
+        if (matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Role not found");
+        return matches.getFirst();
+    }
+
+    private RoleOption roleOption(long roleId) {
+        return jdbc.queryForObject("""
+                select r.id, r.name, r.role_type, r.team_id, t.name as team_name,
+                       r.enabled and coalesce(t.enabled, true) as enabled
+                from role r left join team t on t.id = r.team_id where r.id = ?
+                """, (rs, row) -> new RoleOption(rs.getLong("id"), rs.getString("name"),
+                Role.fromRoleType(rs.getString("role_type")), rs.getObject("team_id", Long.class),
+                rs.getString("team_name"), rs.getBoolean("enabled")), roleId);
     }
 
     private void lockUser(long userId) {
@@ -206,14 +328,15 @@ public class RoleGrantController {
     private Grant lockGrant(long grantId) {
         var matches = jdbc.query("""
                 select g.id, g.user_id, u.username, r.id as role_id, r.name as role_name, r.role_type,
-                       r.team_id, t.name as team_name, g.granted_at, g.revoked_at
+                       r.team_id, t.name as team_name, g.granted_by, g.granted_at, g.revoked_by, g.revoked_at
                 from \"grant\" g join role r on r.id = g.role_id join \"user\" u on u.id = g.user_id
                 left join team t on t.id = r.team_id
                 where g.id = ? for update of g
                 """, (rs, row) -> new Grant(rs.getLong("id"), rs.getLong("user_id"), rs.getString("username"),
                 rs.getLong("role_id"), rs.getString("role_name"), Role.fromRoleType(rs.getString("role_type")),
-                rs.getObject("team_id", Long.class), rs.getString("team_name"),
-                rs.getObject("granted_at", LocalDateTime.class), rs.getObject("revoked_at", LocalDateTime.class)), grantId);
+                rs.getObject("team_id", Long.class), rs.getString("team_name"), rs.getLong("granted_by"),
+                rs.getObject("granted_at", LocalDateTime.class), rs.getObject("revoked_by", Long.class),
+                rs.getObject("revoked_at", LocalDateTime.class)), grantId);
         if (matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Role grant not found");
         return matches.getFirst();
     }
@@ -221,12 +344,13 @@ public class RoleGrantController {
     private Grant grant(long grantId) {
         return jdbc.queryForObject("""
                 select g.id, g.user_id, u.username, r.id as role_id, r.name as role_name, r.role_type,
-                       r.team_id, t.name as team_name, g.granted_at, g.revoked_at
+                       r.team_id, t.name as team_name, g.granted_by, g.granted_at, g.revoked_by, g.revoked_at
                 from \"grant\" g join role r on r.id = g.role_id join \"user\" u on u.id = g.user_id
                 left join team t on t.id = r.team_id where g.id = ?
                 """, (rs, row) -> new Grant(rs.getLong("id"), rs.getLong("user_id"), rs.getString("username"),
                 rs.getLong("role_id"), rs.getString("role_name"), Role.fromRoleType(rs.getString("role_type")),
-                rs.getObject("team_id", Long.class), rs.getString("team_name"),
-                rs.getObject("granted_at", LocalDateTime.class), rs.getObject("revoked_at", LocalDateTime.class)), grantId);
+                rs.getObject("team_id", Long.class), rs.getString("team_name"), rs.getLong("granted_by"),
+                rs.getObject("granted_at", LocalDateTime.class), rs.getObject("revoked_by", Long.class),
+                rs.getObject("revoked_at", LocalDateTime.class)), grantId);
     }
 }

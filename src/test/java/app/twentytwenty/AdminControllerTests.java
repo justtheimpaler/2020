@@ -125,7 +125,7 @@ class AdminControllerTests {
     void administratorsCanReadAndChangeNamedRoleAccess() throws Exception {
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
         when(jdbc.queryForList(anyString(), eq(Long.class), eq(31L))).thenReturn(List.of(204L));
-        when(jdbc.update(contains("insert into access(role_id"), eq(31L), eq(204L))).thenReturn(1);
+        when(jdbc.update(contains("insert into access(role_id"), eq("root"), eq(31L), eq(204L))).thenReturn(1);
         mvc.perform(get("/api/admin/roles/31/queries").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(content().json("[204]"));
         for (int i = 0; i < 2; i++) {
@@ -134,8 +134,9 @@ class AdminControllerTests {
             mvc.perform(delete("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                     .andExpect(status().isNoContent());
         }
-        verify(jdbc, times(2)).update(contains("insert into access(role_id, team_id, role_type, query_id)"), eq(31L), eq(204L));
-        verify(jdbc, times(2)).update("delete from access where role_id = ? and query_id = ?", 31L, 204L);
+        verify(jdbc, times(2)).update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at)"),
+                eq("root"), eq(31L), eq(204L));
+        verify(jdbc, times(2)).update(contains("update access set removed_by"), eq("root"), eq(31L), eq(204L));
     }
 
     @Test
@@ -145,7 +146,8 @@ class AdminControllerTests {
                 eq(Boolean.class), eq(31L), eq(204L))).thenReturn(false);
         mvc.perform(put("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("The role must belong to the query's team"));
-        verify(jdbc).update(contains("insert into access(role_id, team_id, role_type, query_id)"), eq(31L), eq(204L));
+        verify(jdbc).update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at)"),
+                eq("root"), eq(31L), eq(204L));
     }
 
     @Test
@@ -312,8 +314,8 @@ class AdminControllerTests {
         verify(jdbc).queryForObject(insertedSql.capture(), eq(Long.class), insertedArgs.capture());
         verify(jdbc).update(argThat(sql -> sql.startsWith("update \"query\"") && !sql.contains("allow_")), updatedArgs.capture());
         assertFalse(insertedSql.getValue().contains("allow_"));
-        assertEquals(15, insertedArgs.getValue().length);
-        assertEquals(16, updatedArgs.getValue().length);
+        assertEquals(16, insertedArgs.getValue().length);
+        assertEquals(17, updatedArgs.getValue().length);
         assertEquals(false, insertedArgs.getValue()[5]);
         assertEquals(false, updatedArgs.getValue()[5]);
     }
@@ -527,7 +529,7 @@ class AdminControllerTests {
         mvc.perform(delete("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isNoContent());
         verify(jdbc, never()).update(startsWith("insert into access"), any(Object[].class));
-        verify(jdbc).update("delete from access where role_id = ? and query_id = ?", 31L, 204L);
+        verify(jdbc).update(contains("update access set removed_by"), eq("root"), eq(31L), eq(204L));
     }
 
     @Test
@@ -549,11 +551,11 @@ class AdminControllerTests {
         var ordered = inOrder(jdbc);
         ordered.verify(jdbc).queryForList(contains("for update of q, d"), eq(Boolean.class), eq(204L));
         ordered.verify(jdbc).queryForObject(contains("access where query_id"), eq(Boolean.class), eq(204L));
-        ordered.verify(jdbc).update("update \"query\" set enabled = ? where id = ?", false, 204L);
+        ordered.verify(jdbc).update(contains("update \"query\" set enabled = ?"), eq(false), eq("root"), eq(204L));
         mvc.perform(put("/api/admin/queries/204/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
                 .andExpect(status().isNoContent());
-        verify(jdbc).update("update \"query\" set enabled = ? where id = ?", true, 204L);
+        verify(jdbc).update(contains("update \"query\" set enabled = ?"), eq(true), eq("root"), eq(204L));
     }
 
     @Test
@@ -790,7 +792,7 @@ class AdminControllerTests {
 
     private Object roleRow(RowMapper mapper, boolean enabled) throws Exception {
         var rs = mock(ResultSet.class);
-        when(rs.getString("role_type")).thenReturn("QUERY_USER");
+        when(rs.getString("role_type")).thenReturn("QUERY USER");
         when(rs.getObject("team_id", Long.class)).thenReturn(3L);
         when(rs.getBoolean("enabled")).thenReturn(enabled);
         return mapper.mapRow(rs, 0);

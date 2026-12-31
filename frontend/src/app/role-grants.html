@@ -1,6 +1,6 @@
 <section class="role-grant-management-section" aria-labelledby="role-grants-title">
   <h2 id="role-grants-title">Roles</h2>
-  <p class="muted">{{ maintainerMode() ? 'Assign or revoke named roles only for teams you maintain. Global administrator roles remain administrator-only.' : 'Assign named role definitions to the account selected in the Accounts section. A role determines access and may be global or team-scoped. Every grant and revocation remains in the audit history.' }}</p>
+  <p class="muted">{{ maintainerMode() ? 'Manage team-local maintainer and query-user roles. Entering a username creates the account if needed; account existence and credentials are not shown or managed here.' : 'Assign named role definitions to the account selected in the Accounts section. Every grant and revocation remains in the audit history.' }}</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) { <ul>@for (entry of validationErrors(); track entry[0]) { <li><strong>{{ entry[0] }}:</strong> {{ entry[1] }}</li> }</ul> }
@@ -16,15 +16,28 @@
       <option value="">--- Select a team member ---</option>
       @for (user of users(); track user.id) { <option [value]="user.id">{{ user.username }} · {{ user.enabled ? 'Enabled' : 'Disabled' }}</option> }
     </select>
-    <form class="team-user-lookup" (ngSubmit)="findUser()">
-      <label for="team-user-lookup">Add an existing account to this team's role assignments</label>
-      <div class="admin-fields"><input id="team-user-lookup" [value]="usernameLookup()" (input)="usernameLookup.set($any($event.target).value)" autocomplete="off" minlength="6" maxlength="100"></div>
-      <button type="submit" [disabled]="busy() || !loaded()">Find exact username</button>
+    <label for="team-user-lookup">Username to assign (6–100 characters)</label>
+    <div class="admin-fields"><input id="team-user-lookup" [value]="usernameLookup()" (input)="usernameLookup.set($any($event.target).value)" autocomplete="off" minlength="6" maxlength="100"></div>
+    <form class="team-role-creation" (ngSubmit)="createRole()">
+      <label for="team-role-name">Add a team role definition</label>
+      <div class="admin-fields">
+        <input id="team-role-name" [value]="newRoleName()" (input)="newRoleName.set($any($event.target).value)" maxlength="100" required>
+        <select aria-label="Team role type" [value]="newRoleType()" (change)="newRoleType.set($any($event.target).value)">
+          <option value="TEAM MAINTAINER">TEAM MAINTAINER</option><option value="QUERY USER">QUERY USER</option>
+        </select>
+      </div>
+      <button type="submit" [disabled]="busy() || !loaded()">Create team role</button>
     </form>
+    <h3>Team role definitions</h3>
+    <ul class="team-role-list">@for (role of roles(); track role.id) {
+      <li>{{ role.name }} ({{ role.role }}) — {{ role.enabled ? 'Enabled' : 'Disabled' }}
+        <button type="button" (click)="toggleRole(role)" [disabled]="busy()">{{ role.enabled ? 'Disable' : 'Enable' }}</button>
+      </li>
+    }</ul>
   }
 
   <form [formGroup]="form" (ngSubmit)="grantRole()">
-    <fieldset [disabled]="busy() || !loaded() || !activeUser()">
+    <fieldset [disabled]="busy() || !loaded() || (!activeUser() && (!maintainerMode() || !usernameLookup().trim()))">
       <legend>Assign a role</legend>
       <div class="admin-fields">
         <div><label for="grant-role">Named role *</label>
@@ -39,7 +52,7 @@
       @if (activeUser(); as user) {
         <p class="field-hint" role="status">Assigning roles to <strong>{{ user.username }}</strong>{{ user.enabled ? '' : ' (disabled)' }}. A user may hold multiple named roles. Granting or revoking a role invalidates their existing sessions.</p>
       } @else {
-        <p class="field-hint" role="status">{{ maintainerMode() ? 'Select a team member or find an existing account.' : 'Select an account in the Accounts section to assign roles.' }}</p>
+        <p class="field-hint" role="status">{{ maintainerMode() ? 'Enter a username or select a team member. Accounts are provisioned with the required default password; it cannot be set here.' : 'Select an account in the Accounts section to assign roles.' }}</p>
       }
       <button type="submit" class="primary" [disabled]="form.invalid">Assign role</button>
     </fieldset>
@@ -47,15 +60,16 @@
 
   <h2>Role grant history</h2>
   <div class="table-scroll"><table>
-    <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Team</th><th scope="col">Status</th><th scope="col">Granted (UTC)</th><th scope="col">Revoked (UTC)</th><th scope="col">Action</th></tr></thead>
+    <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Team</th><th scope="col">Status</th><th scope="col">Granted By</th><th scope="col">Granted (UTC)</th><th scope="col">Revoked By</th><th scope="col">Revoked (UTC)</th><th scope="col">Action</th></tr></thead>
     <tbody>
       @for (grant of visibleGrants(); track grant.id) {
         <tr><td>{{ grant.username }} <span class="muted">#{{ grant.userId }}</span></td><td>{{ grant.roleName }} <span class="muted">({{ grant.role }})</span></td>
           <td>{{ grant.teamName ?? 'Global' }}</td><td>{{ effectiveStatus(grant) }}</td>
-          <td>{{ grant.grantedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }}</td>
+          <td>#{{ grant.grantedBy }}</td><td>{{ grant.grantedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }}</td>
+          <td>{{ grant.revokedBy === null ? '—' : '#' + grant.revokedBy }}</td>
           <td>{{ grant.revokedAt ? (grant.revokedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td>
           <td>@if (!grant.revokedAt) { <button type="button" (click)="revoke(grant)" [disabled]="busy()">Revoke</button> } @else { Revoked }</td></tr>
-      } @empty { <tr><td colspan="7">{{ activeUser() ? 'No role grants have been recorded for this account.' : 'No role grants have been recorded.' }}</td></tr> }
+      } @empty { <tr><td colspan="9">{{ activeUser() ? 'No role grants have been recorded for this account.' : 'No role grants have been recorded.' }}</td></tr> }
     </tbody>
   </table></div>
 </section>

@@ -14,7 +14,7 @@ describe('Administration', () => {
   }));
   const catalog: AdminCatalog = {
     users: [{ id: 7, username: 'alice', enabled: true, admin: false }],
-    roles: [{ id: 9, name: 'Sales Viewer', role: 'QUERY_USER', teamId: 2, teamName: 'Sales', enabled: true }],
+    roles: [{ id: 9, name: 'Sales Viewer', role: 'QUERY USER', teamId: 2, teamName: 'Sales', enabled: true }],
     databases: [{ id: 2, title: 'Sales', enabled: true }],
     queries: [{ id: 204, databaseId: 2, databaseTitle: 'Sales', title: 'Sales totals', enabled: true, colorId: palette[0].id }],
     queryColors: palette

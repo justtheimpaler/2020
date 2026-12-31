@@ -3,18 +3,6 @@
   <span class="tagline">Interactive Query Library</span>
   @if (appBadge().trim()) { <span class="header-badge">{{ appBadge().trim() }}</span> }
   @if (user(); as currentUser) {
-    @if (scopedMaintainer() && (activeTeam() || maintainedTeams().length > 1)) {
-      <div class="active-team-banner" aria-label="Active team">
-        @if (activeTeam(); as team) { <span>Team: <strong>{{ team.name }}</strong></span> }
-        @if (maintainedTeams().length > 1) {
-          <label for="active-team-select">Switch team</label>
-          <select id="active-team-select" [value]="activeTeam()?.id ?? ''" [disabled]="busy()" (change)="chooseTeam(+$any($event.target).value)">
-            @if (!activeTeam()) { <option value="">--- Choose a team ---</option> }
-            @for (team of maintainedTeams(); track team.id) { <option [value]="team.id">{{ team.name }}</option> }
-          </select>
-        }
-      </div>
-    }
     <div class="account"><span>{{ currentUser.username }}</span><button class="secondary" (click)="logout()" [disabled]="busy()">Sign out</button></div>
   }
 </header>
@@ -39,12 +27,45 @@
       </form>
     </section>
   } @else {
+    @if (canManage()) {
+      <nav class="admin-navigation" aria-label="Application sections">
+        @if (!needsTeamSelection()) {
+          <button type="button" [class.primary]="screen() === 'library'" [attr.aria-current]="screen() === 'library' ? 'page' : null" (click)="navigate('library')" [disabled]="busy()">Query Library</button>
+          <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Role access</button>
+          <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
+          @if (user()?.admin) {
+            <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users &amp; Roles</button>
+            <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
+            <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
+            <button type="button" [class.primary]="screen() === 'teams'" [attr.aria-current]="screen() === 'teams' ? 'page' : null" (click)="navigate('teams')" [disabled]="busy()">Teams</button>
+            <button type="button" [class.primary]="screen() === 'jdbc-drivers'" [attr.aria-current]="screen() === 'jdbc-drivers' ? 'page' : null" (click)="navigate('jdbc-drivers')" [disabled]="busy()">JDBC Drivers</button>
+          } @else {
+            <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users &amp; Roles</button>
+            <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
+            <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
+          }
+        }
+        @if (scopedMaintainer() && maintainedTeams().length) {
+          <div class="active-team-banner" aria-label="Active team">
+            @if (maintainedTeams().length > 1) {
+              <label for="active-team-select">Team:</label>
+              <select id="active-team-select" [value]="activeTeam()?.id ?? ''" [disabled]="busy()" (change)="chooseTeam(+$any($event.target).value)">
+                @if (!activeTeam()) { <option value="">--- Choose a team ---</option> }
+                @for (team of maintainedTeams(); track team.id) { <option [value]="team.id">{{ team.name }}</option> }
+              </select>
+            } @else if (activeTeam(); as team) {
+              <span>Team: <strong>{{ team.name }}</strong></span>
+            }
+          </div>
+        }
+      </nav>
+    }
     @if (needsTeamSelection()) {
       @if (maintainedTeams().length) {
         <section class="team-selection-prompt" aria-labelledby="team-selection-title">
           <p class="eyebrow">TEAM CONTEXT REQUIRED</p>
           <h1 id="team-selection-title">Choose a team to continue</h1>
-          <p class="muted">The application will show and manage one assigned team at a time. Use the team selector in the header.</p>
+          <p class="muted">The application will show and manage one assigned team at a time. Use the Team selector in the navigation bar.</p>
         </section>
       } @else {
         <section class="team-selection-prompt" aria-labelledby="team-selection-title">
@@ -54,24 +75,6 @@
         </section>
       }
     } @else {
-    @if (canManage()) {
-      <nav class="admin-navigation" aria-label="Application sections">
-        <button type="button" [class.primary]="screen() === 'library'" [attr.aria-current]="screen() === 'library' ? 'page' : null" (click)="navigate('library')" [disabled]="busy()">Query Library</button>
-        <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Role access</button>
-        <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
-        @if (user()?.admin) {
-          <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users &amp; Roles</button>
-          <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
-          <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
-          <button type="button" [class.primary]="screen() === 'teams'" [attr.aria-current]="screen() === 'teams' ? 'page' : null" (click)="navigate('teams')" [disabled]="busy()">Teams</button>
-          <button type="button" [class.primary]="screen() === 'jdbc-drivers'" [attr.aria-current]="screen() === 'jdbc-drivers' ? 'page' : null" (click)="navigate('jdbc-drivers')" [disabled]="busy()">JDBC Drivers</button>
-        } @else {
-          <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users &amp; Roles</button>
-          <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
-          <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
-        }
-      </nav>
-    }
     @if (user()?.admin && screen() === 'users') {
       <section class="admin-panel user-roles-panel" aria-labelledby="users-roles-title">
         <h1 id="users-roles-title">Manage Users &amp; Roles</h1>

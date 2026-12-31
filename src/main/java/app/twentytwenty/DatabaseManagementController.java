@@ -77,11 +77,12 @@ public class DatabaseManagementController {
         access.requireTeam(principal, admin, teamId);
         // New registrations are deliberately disabled. No driver is loaded until enabled.
         Long id = jdbc.queryForObject("""
-                insert into "database"(team_id, title, url, username, password, jdbc_driver_id, enabled)
-                values (?, ?, ?, ?, ?, ?, false) returning id
+                insert into "database"(team_id, title, url, username, password, jdbc_driver_id,
+                  created_by, created_at, enabled)
+                values (?, ?, ?, ?, ?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp, false) returning id
                 """, Long.class, teamId, scopedDefinition.title().trim(), scopedDefinition.url().trim(),
                 scopedDefinition.username().trim(), scopedDefinition.password() == null ? "" : scopedDefinition.password(),
-                driver.id());
+                driver.id(), principal.getName());
         if (id == null) throw new IllegalStateException("Database ID was not returned");
         return response(id, scopedDefinition, teamId, driver.id(), false);
     }
@@ -103,9 +104,10 @@ public class DatabaseManagementController {
         if (existing.enabled()) prepare(new SecondaryDatabases.Definition(existing.connection().databaseId(),
                 definition.url().trim(), definition.username().trim(), password, driver.driverLocation(), driver.driverClass()));
         jdbc.update("""
-                update "database" set team_id = ?, title = ?, url = ?, username = ?, password = ?, jdbc_driver_id = ? where id = ?
+                update "database" set team_id = ?, title = ?, url = ?, username = ?, password = ?, jdbc_driver_id = ?,
+                  modified_by = (select id from "user" where username = ? and enabled), modified_at = current_timestamp where id = ?
                 """, definition.teamId(), definition.title().trim(), definition.url().trim(), definition.username().trim(), password,
-                driver.id(), databaseId);
+                driver.id(), principal.getName(), databaseId);
         invalidateAfterCommit(existing.connection().databaseId());
         return response(databaseId, definition, definition.teamId(), driver.id(), existing.enabled());
     }
@@ -128,7 +130,8 @@ public class DatabaseManagementController {
             prepare(connection);
             checkConnection(connection);
         }
-        jdbc.update("update \"database\" set enabled = ? where id = ?", status.enabled(), databaseId);
+        jdbc.update("update \"database\" set enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+                status.enabled(), principal.getName(), databaseId);
         // Preserve saved-query flags, schedules, and all user/maintainer assignments.
         invalidateAfterCommit(existing.connection().databaseId());
     }

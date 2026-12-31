@@ -77,6 +77,7 @@ public class QueryController {
 
     private Long selectedTeam(Principal principal, Authentication authentication) {
         if (authentication.getAuthorities().stream().anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"))) return null;
+        if (authentication.getAuthorities().stream().anyMatch(authority -> authority.getAuthority().equals("ROLE_QUERY USER"))) return null;
         if (authentication.getAuthorities().stream().anyMatch(authority -> authority.getAuthority().equals("ROLE_MAINTAINER")))
             return access.activeTeamId(principal, false);
         return null;

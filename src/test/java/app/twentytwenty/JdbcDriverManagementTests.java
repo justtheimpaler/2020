@@ -52,7 +52,7 @@ class JdbcDriverManagementTests {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(4))
                 .andExpect(jsonPath("$.enabled").value(false));
         verify(jdbc).queryForObject(startsWith("insert into jdbc_driver"), eq(Long.class),
-                eq("PostgreSQL"), eq("postgres/postgresql.jar"), eq("org.postgresql.Driver"));
+                eq("PostgreSQL"), eq("postgres/postgresql.jar"), eq("org.postgresql.Driver"), eq("root"));
 
         var row = mock(ResultSet.class);
         when(row.getLong("id")).thenReturn(4L);
@@ -66,7 +66,7 @@ class JdbcDriverManagementTests {
         mvc.perform(put("/api/admin/jdbc-drivers/4/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}"))
                 .andExpect(status().isNoContent());
-        verify(jdbc).update("update jdbc_driver set enabled = ? where id = ?", true, 4L);
+        verify(jdbc).update(contains("set enabled = ?"), eq(true), eq("root"), eq(4L));
     }
 
     @Test

@@ -115,15 +115,15 @@ class DatabaseManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.teamId").value(3));
         verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), anyString(), anyString(),
-                anyString(), anyString(), eq(4L));
+                anyString(), anyString(), eq(4L), eq("boss"));
         verify(jdbc).update(startsWith("update \"database\" set team_id"), eq(3L), anyString(), anyString(), anyString(),
-                anyString(), eq(4L), eq(7L));
+                anyString(), eq(4L), eq("boss"), eq(7L));
 
         mvc.perform(post("/api/admin/databases").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"teamId\":3", "\"teamId\":99")))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").value(3));
         verify(jdbc, times(2)).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), anyString(), anyString(),
-                anyString(), anyString(), eq(4L));
+                anyString(), anyString(), eq(4L), eq("boss"));
         mvc.perform(put("/api/admin/databases/7").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"teamId\":3", "\"teamId\":99")))
                 .andExpect(status().isForbidden());
@@ -165,7 +165,7 @@ class DatabaseManagementTests {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.password").doesNotExist());
         verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), eq("Reports"),
-                eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq("private secret"), eq(4L));
+                eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq("private secret"), eq(4L), eq("root"));
         verifyNoInteractions(databases);
     }
 
@@ -187,7 +187,7 @@ class DatabaseManagementTests {
             mvc.perform(put("/api/admin/databases/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":" + enabled + "}"))
                     .andExpect(status().isNoContent());
-            verify(jdbc).update("update \"database\" set enabled = ? where id = ?", enabled, 7L);
+            verify(jdbc).update(contains("set enabled = ?"), eq(enabled), eq("root"), eq(7L));
         }
         verify(databases, times(1)).prepare(any());
         verify(databases, times(1)).checkConnection(any());
@@ -216,7 +216,7 @@ class DatabaseManagementTests {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.url").value(
                         "Unable to connect using the saved database details. Check the URL, credentials, and network access. "
                         + "Database error: Access denied for user 'user1'@'192.168.56.1'"));
-        verify(jdbc, never()).update("update \"database\" set enabled = ? where id = ?", true, 7L);
+        verify(jdbc, never()).update(contains("set enabled = ?"), eq(true), eq("root"), eq(7L));
         verify(databases, never()).invalidate(anyLong());
     }
 
@@ -229,7 +229,7 @@ class DatabaseManagementTests {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.password").doesNotExist());
             verify(jdbc).update(startsWith("update \"database\" set team_id"), eq(3L), eq("Reports"),
                     eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq(password.equals("null") ? "existing secret" : ""),
-                    eq(4L), eq(7L));
+                    eq(4L), eq("root"), eq(7L));
         }
         verify(databases, never()).prepare(any());
     }

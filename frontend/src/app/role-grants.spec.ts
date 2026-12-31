@@ -8,7 +8,7 @@ describe('Role grant management', () => {
   let page: RoleGrants;
   let http: HttpTestingController;
   const active: RoleGrant = { id: 8, userId: 7, username: 'alice1', roleId: 31, roleName: 'Sales Maintainer', role: 'TEAM MAINTAINER', teamId: 3,
-    teamName: 'Sales Team', grantedAt: '2026-12-01T10:00:00', revokedAt: null };
+    teamName: 'Sales Team', grantedBy: 1, grantedAt: '2026-12-01T10:00:00', revokedBy: null, revokedAt: null };
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({ imports: [RoleGrants], providers: [provideHttpClient(), provideHttpClientTesting()] }).compileComponents();
@@ -29,6 +29,8 @@ describe('Role grant management', () => {
     expect(fixture.nativeElement.querySelector('#grant-user')).toBeNull();
     expect(fixture.nativeElement.querySelector('#grant-role').options[0].textContent.trim()).toBe('--- Select a role ---');
     expect(fixture.nativeElement.textContent).toContain('Sales Team');
+    expect(fixture.nativeElement.textContent).toContain('Granted By');
+    expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('#1');
     expect(page.effectiveStatus(active)).toBe('Active');
   });
 
@@ -76,33 +78,49 @@ describe('Role grant management', () => {
     const revoking = page.revoke(active);
     const request = http.expectOne('/api/admin/grants/8');
     expect(request.request.method).toBe('DELETE');
-    request.flush({ ...active, revokedAt: '2026-12-02T10:00:00' });
+    request.flush({ ...active, revokedBy: 1, revokedAt: '2026-12-02T10:00:00' });
     await revoking;
     expect(page.grants()[0].revokedAt).not.toBeNull();
     expect(page.message()).toContain('Role revoked');
   });
 
-  it('lets maintainers select an existing account and assign an available team role', async () => {
+  it('lets maintainers assign a username without checking whether the account exists first', async () => {
     fixture.componentRef.setInput('maintainerMode', true);
     const loading = page.load();
     http.expectOne('/api/admin/grants').flush({
       users: [],
-      roles: [{ id: 31, name: 'Sales Viewer', role: 'QUERY_USER', teamId: 3, teamName: 'Sales Team', enabled: true }],
+      roles: [{ id: 31, name: 'Sales Viewer', role: 'QUERY USER', teamId: 3, teamName: 'Sales Team', enabled: true }],
       grants: []
     });
     await loading;
     page.usernameLookup.set('bob123');
-    const finding = page.findUser();
-    http.expectOne(request => request.url === '/api/admin/grants/users' && request.params.get('username') === 'bob123')
-      .flush([{ id: 9, username: 'bob123', enabled: true }]);
-    await finding;
     page.form.setValue({ roleId: 31 });
     const assigning = page.grantRole();
     const request = http.expectOne('/api/admin/grants');
-    expect(request.request.body).toEqual({ userId: 9, roleId: 31 });
-    request.flush({ ...active, id: 12, userId: 9, username: 'bob123', roleId: 31, roleName: 'Sales Viewer', role: 'QUERY_USER' });
+    expect(request.request.body).toEqual({ username: 'bob123', roleId: 31 });
+    request.flush({ ...active, id: 12, userId: 9, username: 'bob123', roleId: 31, roleName: 'Sales Viewer', role: 'QUERY USER' });
     await assigning;
     expect(page.selectedMember()?.username).toBe('bob123');
     expect(page.message()).toContain('Role granted');
+  });
+
+  it('creates team role definitions and toggles their enabled state', async () => {
+    fixture.componentRef.setInput('maintainerMode', true);
+    const loading = page.load();
+    http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
+    await loading;
+    page.newRoleName.set('Sales Viewer');
+    const creating = page.createRole();
+    const createRequest = http.expectOne('/api/admin/grants/roles');
+    expect(createRequest.request.body).toEqual({ name: 'Sales Viewer', role: 'QUERY USER' });
+    createRequest.flush({ id: 41, name: 'Sales Viewer', role: 'QUERY USER', teamId: 3, teamName: 'Sales', enabled: true });
+    await creating;
+    const toggling = page.toggleRole(page.roles()[0]);
+    const updateRequest = http.expectOne('/api/admin/grants/roles/41');
+    expect(updateRequest.request.method).toBe('PUT');
+    expect(updateRequest.request.body).toEqual({ name: 'Sales Viewer', enabled: false });
+    updateRequest.flush({ id: 41, name: 'Sales Viewer', role: 'QUERY USER', teamId: 3, teamName: 'Sales', enabled: false });
+    await toggling;
+    expect(page.roles()[0].enabled).toBe(false);
   });
 });

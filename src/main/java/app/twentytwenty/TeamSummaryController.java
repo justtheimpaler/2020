@@ -69,7 +69,7 @@ public class TeamSummaryController {
                 from "grant" g
                 join role r on r.id = g.role_id
                 join "user" u on u.id = g.user_id
-                where r.team_id = ? and r.role_type in ('TEAM MAINTAINER', 'QUERY_USER') and g.revoked_at is null
+                where r.team_id = ? and r.role_type in ('TEAM MAINTAINER', 'QUERY USER') and g.revoked_at is null
                 group by u.id, u.username, u.enabled
                 order by u.username, u.id
                 """, (rs, row) -> new UserSummary(rs.getLong("id"), rs.getString("username"), rs.getBoolean("enabled"),

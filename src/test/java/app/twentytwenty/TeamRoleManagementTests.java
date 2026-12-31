@@ -37,7 +37,7 @@ class TeamRoleManagementTests {
     void teamManagementRemainsAdministratorOnlyWhileUnassignedUsersAreDenied() throws Exception {
         mvc.perform(get("/api/admin/teams")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/teams").with(user("maintainer").roles("MAINTAINER"))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/admin/grants").with(user("query-user").roles("QUERY_USER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/grants").with(user("query-user").roles("QUERY USER"))).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/grants").with(user("maintainer").roles("MAINTAINER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":7,\"roleId\":31}"))
                 .andExpect(status().isForbidden());
@@ -47,7 +47,7 @@ class TeamRoleManagementTests {
     @Test
     void queryEndpointsRequireAnActiveApplicationRole() throws Exception {
         mvc.perform(get("/api/queries").with(user("plain-user").roles("USER"))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/queries").with(user("query-user").roles("QUERY_USER"))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/queries").with(user("query-user").roles("QUERY USER"))).andExpect(status().isNotFound());
         mvc.perform(get("/api/queries").with(user("maintainer").roles("MAINTAINER"))).andExpect(status().isNotFound());
         mvc.perform(get("/api/queries").with(user("admin").roles("ADMIN"))).andExpect(status().isNotFound());
     }
@@ -88,7 +88,7 @@ class TeamRoleManagementTests {
                 .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "TEAM MAINTAINER", 3L)));
         when(jdbc.queryForObject(contains("from \"grant\" where user_id = ? and role_id"),
                 eq(Boolean.class), eq(7L), eq(31L))).thenReturn(false);
-        when(jdbc.queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L))).thenReturn(11L);
+        when(jdbc.queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L), eq("root"))).thenReturn(11L);
         when(jdbc.queryForObject(contains("from \"grant\" g join role r"), any(RowMapper.class), eq(11L)))
                 .thenAnswer(invocation -> grantRow(invocation.getArgument(1), 11L, 7L, "alice1", 31L, "Sales Maintainer", "TEAM MAINTAINER", 3L));
         mvc.perform(post("/api/admin/grants").with(user("root").roles("ADMIN")).with(csrf())
@@ -110,7 +110,7 @@ class TeamRoleManagementTests {
     void preventsDuplicateGrantAndRecordsRevocationWithoutDeletingHistory() throws Exception {
         when(jdbc.queryForList(contains("where id = ? for update"), eq(Long.class), eq(7L))).thenReturn(List.of(7L));
         when(jdbc.query(contains("where r.id = ? and r.enabled"), any(RowMapper.class), eq(31L)))
-                .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "QUERY_USER", 3L)));
+                .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "QUERY USER", 3L)));
         when(jdbc.queryForObject(contains("from \"grant\" where user_id = ? and role_id"),
                 eq(Boolean.class), eq(7L), eq(31L))).thenReturn(true);
         mvc.perform(post("/api/admin/grants").with(user("root").roles("ADMIN")).with(csrf())
@@ -119,16 +119,16 @@ class TeamRoleManagementTests {
         verify(jdbc, never()).queryForObject(contains("insert into \"grant\""), eq(Long.class), any(Object[].class));
 
         when(jdbc.query(contains("where g.id = ? for update"), any(RowMapper.class), eq(12L)))
-                .thenAnswer(invocation -> List.of(grantRow(invocation.getArgument(1), 12L, 7L, "alice1", 31L, "Sales Viewer", "QUERY_USER", 3L)));
+                .thenAnswer(invocation -> List.of(grantRow(invocation.getArgument(1), 12L, 7L, "alice1", 31L, "Sales Viewer", "QUERY USER", 3L)));
         when(jdbc.query(contains("where g.id = ?\n"), any(RowMapper.class), eq(12L)))
-                .thenAnswer(invocation -> List.of(grantRow(invocation.getArgument(1), 12L, 7L, "alice1", 31L, "Sales Viewer", "QUERY_USER", 3L, true)));
+                .thenAnswer(invocation -> List.of(grantRow(invocation.getArgument(1), 12L, 7L, "alice1", 31L, "Sales Viewer", "QUERY USER", 3L, true)));
         when(jdbc.queryForObject(contains("where g.id = ?"), any(RowMapper.class), eq(12L)))
-                .thenAnswer(invocation -> grantRow(invocation.getArgument(1), 12L, 7L, "alice1", 31L, "Sales Viewer", "QUERY_USER", 3L, true));
+                .thenAnswer(invocation -> grantRow(invocation.getArgument(1), 12L, 7L, "alice1", 31L, "Sales Viewer", "QUERY USER", 3L, true));
         mvc.perform(delete("/api/admin/grants/12").with(user("root").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.revokedAt").isNotEmpty());
         var ordered = inOrder(jdbc);
-        ordered.verify(jdbc).update(contains("set revoked_at = current_timestamp"), eq(12L));
-        verify(jdbc).update(contains("set revoked_at = current_timestamp"), eq(12L));
+        ordered.verify(jdbc).update(contains("set revoked_by ="), eq("root"), eq(12L));
+        verify(jdbc).update(contains("set revoked_by ="), eq("root"), eq(12L));
         verify(jdbc).update("update \"user\" set security_version = security_version + 1 where id = ?", 7L);
         verify(jdbc, never()).update(startsWith("delete from \"grant\""), any(Object[].class));
     }
@@ -138,31 +138,66 @@ class TeamRoleManagementTests {
         when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
+        when(jdbc.query(contains("lower(username) = lower(?)"), any(RowMapper.class), eq("alice1"))).thenReturn(List.of());
+        when(jdbc.query(contains("on conflict (username)"), any(RowMapper.class), eq("alice1"), anyString(), eq("boss")))
+                .thenReturn(List.of(7L));
         when(jdbc.queryForList(contains("where id = ? for update"), eq(Long.class), eq(7L))).thenReturn(List.of(7L));
         when(jdbc.query(contains("where r.id = ? and r.enabled"), any(RowMapper.class), eq(31L)))
-                .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "QUERY_USER", 3L)));
+                .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "QUERY USER", 3L)));
         when(jdbc.queryForObject(contains("from \"grant\" where user_id = ? and role_id"),
                 eq(Boolean.class), eq(7L), eq(31L))).thenReturn(false);
-        when(jdbc.queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L))).thenReturn(11L);
+        when(jdbc.queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L), eq("boss"))).thenReturn(11L);
         when(jdbc.queryForObject(contains("where g.id = ?"), any(RowMapper.class), eq(11L)))
                 .thenAnswer(invocation -> grantRow(invocation.getArgument(1), 11L, 7L, "alice1", 31L,
-                        "Sales Viewer", "QUERY_USER", 3L));
+                        "Sales Viewer", "QUERY USER", 3L));
         mvc.perform(post("/api/admin/grants").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":7,\"roleId\":31}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"alice1\",\"roleId\":31}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").value(3));
 
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(4L))).thenReturn(false);
         when(jdbc.query(contains("where r.id = ? and r.enabled"), any(RowMapper.class), eq(32L)))
-                .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "QUERY_USER", 4L)));
+                .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "QUERY USER", 4L)));
         mvc.perform(post("/api/admin/grants").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":7,\"roleId\":32}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"alice1\",\"roleId\":32}"))
                 .andExpect(status().isForbidden());
         when(jdbc.query(contains("where r.id = ? and r.enabled"), any(RowMapper.class), eq(33L)))
                 .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "ADMIN", null)));
         mvc.perform(post("/api/admin/grants").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":7,\"roleId\":33}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"alice1\",\"roleId\":33}"))
                 .andExpect(status().isForbidden());
-        verify(jdbc, times(1)).queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L));
+        verify(jdbc, times(1)).queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L), eq("boss"));
+    }
+
+    @Test
+    void maintainersCanCreateAndDisableOnlyRolesInTheirActiveTeam() throws Exception {
+        when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
+        when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
+        when(jdbc.queryForObject(contains("from team where id = ? and enabled"), eq(Boolean.class), eq(3L))).thenReturn(true);
+        when(jdbc.queryForObject(contains("insert into role"), eq(Long.class), eq("Sales Viewer"), eq(3L),
+                eq("QUERY USER"), eq("boss"))).thenReturn(31L);
+        when(jdbc.queryForObject(contains("from role r left join team t on"), any(RowMapper.class), eq(31L)))
+                .thenAnswer(invocation -> roleOptionRow(invocation.getArgument(1), 31L, "QUERY USER", 3L, "Sales Viewer", true));
+        mvc.perform(post("/api/admin/grants/roles").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Sales Viewer\",\"role\":\"QUERY USER\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").value(3))
+                .andExpect(jsonPath("$.role").value("QUERY USER"));
+
+        when(jdbc.query(contains("from role r left join team t on"), any(RowMapper.class), eq(31L)))
+                .thenAnswer(invocation -> List.of(lockedRoleRow(invocation.getArgument(1), "QUERY USER", 3L, "Sales Viewer", true)));
+        when(jdbc.queryForObject(contains("from role r left join team t on"), any(RowMapper.class), eq(31L)))
+                .thenAnswer(invocation -> roleOptionRow(invocation.getArgument(1), 31L, "QUERY USER", 3L, "Sales Viewer", false));
+        mvc.perform(put("/api/admin/grants/roles/31").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Sales Viewer\",\"enabled\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+        verify(jdbc).update(contains("update role set name = ?, enabled = ?"), eq("Sales Viewer"), eq(false), eq("boss"), eq(31L));
+
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(4L))).thenReturn(false);
+        mvc.perform(post("/api/admin/grants/roles").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Other Viewer\",\"role\":\"QUERY USER\",\"teamId\":4}"))
+                .andExpect(status().isForbidden());
+        verify(jdbc, never()).queryForObject(contains("insert into role"), eq(Long.class), eq("Other Viewer"), eq(3L),
+                eq("QUERY USER"), eq("boss"));
     }
 
     @Test
@@ -171,7 +206,7 @@ class TeamRoleManagementTests {
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
         when(jdbc.query(contains("where g.id = ? for update"), any(RowMapper.class), eq(12L)))
                 .thenAnswer(invocation -> List.of(grantRow(invocation.getArgument(1), 12L, 7L, "alice1", 31L,
-                        "Other Viewer", "QUERY_USER", 4L)));
+                        "Other Viewer", "QUERY USER", 4L)));
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(4L))).thenReturn(false);
         mvc.perform(delete("/api/admin/grants/12").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf()))
                 .andExpect(status().isForbidden());
@@ -197,6 +232,26 @@ class TeamRoleManagementTests {
         return mapper.mapRow(rs, 0);
     }
 
+    private Object roleOptionRow(RowMapper mapper, long id, String role, Long teamId, String name, boolean enabled) throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getLong("id")).thenReturn(id);
+        when(rs.getString("name")).thenReturn(name);
+        when(rs.getString("role_type")).thenReturn(role);
+        when(rs.getObject("team_id", Long.class)).thenReturn(teamId);
+        when(rs.getString("team_name")).thenReturn(teamId == null ? null : "Sales Team");
+        when(rs.getBoolean("enabled")).thenReturn(enabled);
+        return mapper.mapRow(rs, 0);
+    }
+
+    private Object lockedRoleRow(RowMapper mapper, String role, Long teamId, String name, boolean enabled) throws Exception {
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.getString("role_type")).thenReturn(role);
+        when(rs.getObject("team_id", Long.class)).thenReturn(teamId);
+        when(rs.getString("name")).thenReturn(name);
+        when(rs.getBoolean("enabled")).thenReturn(enabled);
+        return mapper.mapRow(rs, 0);
+    }
+
     private Object grantRow(RowMapper mapper, long id, long userId, String username, long roleId, String roleName,
                             String role, Long teamId) throws Exception {
         return grantRow(mapper, id, userId, username, roleId, roleName, role, teamId, false);
@@ -213,7 +268,9 @@ class TeamRoleManagementTests {
         when(rs.getString("role_type")).thenReturn(role);
         when(rs.getObject("team_id", Long.class)).thenReturn(teamId);
         when(rs.getString("team_name")).thenReturn(teamId == null ? null : "Sales Team");
+        when(rs.getLong("granted_by")).thenReturn(1L);
         when(rs.getObject("granted_at", LocalDateTime.class)).thenReturn(LocalDateTime.parse("2026-12-01T10:00:00"));
+        when(rs.getObject("revoked_by", Long.class)).thenReturn(revoked ? 1L : null);
         when(rs.getObject("revoked_at", LocalDateTime.class)).thenReturn(revoked ? LocalDateTime.parse("2026-12-02T10:00:00") : null);
         return mapper.mapRow(rs, 0);
     }

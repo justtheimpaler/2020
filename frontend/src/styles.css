@@ -17,9 +17,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .brand span { color: #729bff; }
 .tagline { font-size: .8125rem; }
 .header-badge { max-width: min(12rem, 35vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid #c2410c; border-radius: 999px; padding: .12rem .5rem; color: #fff; background: #c2410c; font-size: .7rem; font-weight: 700; }
-.active-team-banner { display: flex; align-items: center; gap: .45rem; color: #fff; font-size: .75rem; }
+.active-team-banner { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; margin-left: auto; padding: .3rem .5rem; color: #fff; background: #263958; border: 1px solid #52698f; border-radius: 6px; font-size: .75rem; }
 .active-team-banner label { margin: 0; color: #d4ddf0; white-space: nowrap; }
-.active-team-banner select { width: auto; min-width: 9rem; min-height: 32px; padding: .3rem .45rem; font-size: .75rem; }
+.active-team-banner select { width: auto; min-width: 9rem; min-height: 32px; padding: .3rem .45rem; color: #fff; background: #17243f; border-color: #8196ba; font-size: .75rem; }
 .team-selection-prompt { max-width: 42rem; margin: 3rem auto; padding: 1.5rem; background: #fff; border: 1px solid var(--border); border-radius: 8px; text-align: center; }
 .account { margin-left: auto; display: flex; gap: .65rem; align-items: center; font-size: .875rem; }
 .account button { color: #d4ddf0; border-color: #8196ba; }
@@ -119,7 +119,7 @@ th, td { padding: .4rem .6rem; border-bottom: 1px solid var(--border); white-spa
 .schedule-summary { font-size: .875rem; font-weight: 400; line-height: 1.4; color: #1e40af; background: #eff6ff; border: 1px solid #93c5fd; border-left: 3px solid #2563eb; border-radius: 5px; padding: .45rem .65rem; overflow-wrap: anywhere; }
 .schedule-summary strong { font-size: inherit; }
 .field-error { display: block; color: #a63030; margin-top: .2rem; }
-.admin-navigation { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.admin-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; width: 100%; margin-bottom: 1rem; }
 .admin-panel { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; }
 .user-management-section + .role-grant-management-section { border-top: 1px solid #d5dbea; margin-top: 1.5rem; padding-top: 1.25rem; }
 .team-summary-heading, .team-summary-subheading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
@@ -156,4 +156,4 @@ th, td { padding: .4rem .6rem; border-bottom: 1px solid var(--border); white-spa
 .clone-query-button { margin-left: .5rem; }
 .admin-panel .ng-invalid.ng-touched { border-color: #cf4646; }
 @media (max-width: 960px) { .query-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .query-grid { grid-template-columns: 1fr; } main { padding: .75rem; } .topbar { padding: .4rem .75rem; gap: .5rem; flex-wrap: wrap; } .tagline, .page-heading .muted { display: none; } .active-team-banner { order: 3; flex: 1 1 100%; } .active-team-banner select { flex: 1; min-width: 0; } .query-search { display: block; } .query-search label, .preview-row-search label { margin-bottom: .25rem; } .preview-row-search { display: block; } .library-toolbar { align-items: flex-end; gap: .5rem; } button, .actions button, input { min-height: 44px; } .reset-search { flex-basis: 44px; } .login-panel { padding: 1.25rem; } }
+@media (max-width: 600px) { .query-grid { grid-template-columns: 1fr; } main { padding: .75rem; } .topbar { padding: .4rem .75rem; gap: .5rem; flex-wrap: wrap; } .tagline, .page-heading .muted { display: none; } .active-team-banner { flex: 1 1 100%; } .active-team-banner select { flex: 1; min-width: 0; } .query-search { display: block; } .query-search label, .preview-row-search label { margin-bottom: .25rem; } .preview-row-search { display: block; } .library-toolbar { align-items: flex-end; gap: .5rem; } button, .actions button, input { min-height: 44px; } .reset-search { flex-basis: 44px; } .login-panel { padding: 1.25rem; } }

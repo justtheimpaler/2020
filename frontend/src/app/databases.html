@@ -46,9 +46,7 @@
       <label for="database-password">{{ selected() ? 'Password (leave empty to keep the current password)' : 'Password' }}</label>
       <input id="database-password" type="password" formControlName="password" maxlength="4096" autocomplete="new-password">
       @if (selected()) { <label class="checkbox-label"><input type="checkbox" formControlName="clearPassword">Clear the saved password (passwordless connection)</label> }
-      @if (maintainerMode()) {
-        <p class="field-hint" id="database-team">Owning team: <strong>{{ activeTeam()?.name ?? 'No active team' }}</strong>. New databases will be assigned here automatically.</p>
-      } @else {
+      @if (!maintainerMode()) {
         <label for="database-team">Owning team *</label>
         <select id="database-team" formControlName="teamId" required>
           <option [ngValue]="null">--- Select a team ---</option>
@@ -77,7 +75,7 @@
       @if (loaded() && form.controls.jdbcDriverId.hasError('unavailable')) {
         <p class="notice error" role="alert">The saved JDBC driver is unavailable or disabled. Select an enabled driver.</p>
       }
-      <p class="field-hint" id="database-driver-hint">Only enabled JDBC drivers can be assigned. Driver JAR path and class are configured on the JDBC Drivers page; JAR files must be trusted and installed by the operator under lib.</p>
+      <p class="field-hint" id="database-driver-hint">JDBC drivers are configured by admin users.</p>
       <button type="submit" class="primary" [disabled]="form.controls.teamId.invalid || form.controls.jdbcDriverId.invalid">{{ selected() ? 'Save database' : 'Add database' }}</button>
     </fieldset>
   </form>

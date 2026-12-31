@@ -13,7 +13,7 @@ export interface QueryColor { id: number; rbg: string }
 
 export interface AdminCatalog {
   users: { id: number; username: string; enabled: boolean; admin: boolean; maintainer?: boolean }[];
-  roles: { id: number; name: string; role: 'QUERY_USER'; teamId: number; teamName: string; enabled: boolean }[];
+  roles: { id: number; name: string; role: 'QUERY USER'; teamId: number; teamName: string; enabled: boolean }[];
   databases: { id: number; title: string; enabled: boolean }[];
   queries: { id: number; databaseId: number; databaseTitle: string; title: string; enabled: boolean; colorId?: number | null }[];
   queryColors?: QueryColor[];

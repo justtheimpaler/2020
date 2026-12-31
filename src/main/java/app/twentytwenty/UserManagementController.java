@@ -23,7 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/admin/users")
 public class UserManagementController {
     public enum Role {
-        ADMIN("ADMIN"), TEAM_MAINTAINER("TEAM MAINTAINER"), QUERY_USER("QUERY_USER");
+        ADMIN("ADMIN"), TEAM_MAINTAINER("TEAM MAINTAINER"), QUERY_USER("QUERY USER");
 
         private final String roleType;
 
@@ -102,8 +102,9 @@ public class UserManagementController {
         String passwordHash = encoder.encode(password);
 
         Long id = jdbc.queryForObject("""
-                insert into "user"(username, password_hash) values (?, ?) returning id
-                """, Long.class, definition.username().trim(), passwordHash);
+                insert into "user"(username, password_hash, created_by, created_at, enabled)
+                values (?, ?, (select id from "user" where username = ? and enabled), current_timestamp, true) returning id
+                """, Long.class, definition.username().trim(), passwordHash, principal.getName());
         if (id == null) throw new IllegalStateException("User ID was not returned");
         return account(id);
     }
@@ -115,10 +116,11 @@ public class UserManagementController {
         var target = lockUser(userId);
         validate(definition, false);
         jdbc.update("""
-                update "user" set username = ? where id = ?
-                """, definition.username().trim(), userId);
-        if (definition.password() != null && !definition.password().isEmpty())
-            jdbc.update("update \"user\" set password_hash = ? where id = ?", encoder.encode(definition.password()), userId);
+                update "user" set username = ?, password_hash = coalesce(?, password_hash),
+                  modified_by = (select id from "user" where username = ? and enabled),
+                  modified_at = current_timestamp where id = ?
+                """, definition.username().trim(), definition.password() == null || definition.password().isEmpty()
+                        ? null : encoder.encode(definition.password()), principal.getName(), userId);
         return account(userId);
     }
 
@@ -134,7 +136,8 @@ public class UserManagementController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot disable your own account");
         // The database trigger records real transitions only, in this same transaction.
         if (target.enabled() != status.enabled())
-            jdbc.update("update \"user\" set enabled = ? where id = ?", status.enabled(), userId);
+            jdbc.update("update \"user\" set enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+                    status.enabled(), principal.getName(), userId);
     }
 
     @GetMapping("/{userId}/history")

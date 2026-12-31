@@ -4,13 +4,13 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 
-export type GrantRole = 'ADMIN' | 'TEAM MAINTAINER' | 'QUERY_USER';
+export type GrantRole = 'ADMIN' | 'TEAM MAINTAINER' | 'QUERY USER';
 export interface GrantUser { id: number; username: string; enabled: boolean }
 export interface GrantRoleDefinition { id: number; name: string; role: GrantRole; teamId: number | null; teamName: string | null; enabled: boolean }
 export interface RoleGrant {
   id: number; userId: number; username: string; roleId: number; roleName: string; role: GrantRole;
   teamId: number | null; teamName: string | null;
-  grantedAt: string; revokedAt: string | null;
+  grantedBy: number; grantedAt: string; revokedBy: number | null; revokedAt: string | null;
 }
 interface GrantCatalog { users: GrantUser[]; roles: GrantRoleDefinition[]; grants: RoleGrant[] }
 
@@ -23,6 +23,8 @@ export class RoleGrants implements OnInit {
   readonly selectedMember = signal<GrantUser | null>(null);
   readonly activeUser = computed(() => this.maintainerMode() ? this.selectedMember() : this.selectedUser());
   readonly usernameLookup = signal('');
+  readonly newRoleName = signal('');
+  readonly newRoleType = signal<'TEAM MAINTAINER' | 'QUERY USER'>('QUERY USER');
   readonly users = signal<GrantUser[]>([]);
   readonly roles = signal<GrantRoleDefinition[]>([]);
   readonly grants = signal<RoleGrant[]>([]);
@@ -55,39 +57,55 @@ export class RoleGrants implements OnInit {
     if (this.busy() || !this.loaded()) return;
     this.clearMessages(); this.form.markAllAsTouched();
     const user = this.activeUser();
+    const username = this.usernameLookup().trim() || user?.username || '';
     const { roleId } = this.form.getRawValue();
-    if (!user || !roleId) {
+    if ((!this.maintainerMode() && !user) || (this.maintainerMode() && !/^[A-Za-z0-9][A-Za-z0-9._@-]{5,99}$/.test(username)) || !roleId) {
       this.error.set('Select a user and named role.'); return;
     }
     this.busy.set(true);
     try {
       const saved = await firstValueFrom(this.http.post<RoleGrant>('/api/admin/grants', {
-        userId: user.id, roleId
+        ...(this.maintainerMode() ? { username } : { userId: user!.id }), roleId
       }));
       this.grants.update(items => [saved, ...items]);
+      if (this.maintainerMode()) {
+        const selected = { id: saved.userId, username: saved.username, enabled: true };
+        this.users.update(items => [...items.filter(item => item.id !== selected.id), selected]
+          .sort((left, right) => left.username.localeCompare(right.username)));
+        this.selectedMember.set(selected);
+        this.usernameLookup.set('');
+      }
       this.form.reset({ roleId: null });
       this.message.set('Role granted. The user must sign in again for the change to take effect.');
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }
 
-  async findUser(): Promise<void> {
+  async createRole(): Promise<void> {
     if (this.busy() || !this.loaded()) return;
-    const username = this.usernameLookup().trim();
-    if (!/^[A-Za-z0-9][A-Za-z0-9._@-]{5,99}$/.test(username)) {
-      this.error.set('Enter an exact username (6–100 characters).'); return;
-    }
+    const name = this.newRoleName().trim();
+    if (!name || name.length > 100) { this.error.set('Enter a role name of at most 100 characters.'); return; }
     this.busy.set(true); this.clearMessages();
     try {
-      const matches = await firstValueFrom(this.http.get<GrantUser[]>('/api/admin/grants/users', { params: { username } }));
-      if (!matches.length) {
-        this.error.set('No account was found. Ask an administrator to create the account first.'); return;
-      }
-      const user = matches[0];
-      this.users.update(items => [...items.filter(item => item.id !== user.id), user]
-        .sort((left, right) => left.username.localeCompare(right.username)));
-      this.selectedMember.set(user);
-      this.message.set(`Selected ${user.username}. Choose a role for one of your teams.`);
+      const role = await firstValueFrom(this.http.post<GrantRoleDefinition>('/api/admin/grants/roles', {
+        name, role: this.newRoleType()
+      }));
+      this.roles.update(items => [...items, role].sort((a, b) => a.name.localeCompare(b.name)));
+      this.newRoleName.set('');
+      this.message.set('Team role created.');
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  async toggleRole(role: GrantRoleDefinition): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true); this.clearMessages();
+    try {
+      const saved = await firstValueFrom(this.http.put<GrantRoleDefinition>(`/api/admin/grants/roles/${role.id}`, {
+        name: role.name, enabled: !role.enabled
+      }));
+      this.roles.update(items => items.map(item => item.id === saved.id ? saved : item));
+      this.message.set(saved.enabled ? 'Team role enabled.' : 'Team role disabled.');
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }

@@ -26,7 +26,7 @@ class TeamSummaryTests {
     @Test
     void requiresAnAuthenticatedMaintainerOrAdministrator() throws Exception {
         mvc.perform(get("/api/maintainer/summary")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/maintainer/summary").with(user("viewer").roles("QUERY_USER")))
+        mvc.perform(get("/api/maintainer/summary").with(user("viewer").roles("QUERY USER")))
                 .andExpect(status().isForbidden());
         verify(jdbc).queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("viewer"));
         verify(jdbc).queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("viewer"));
@@ -79,7 +79,7 @@ class TeamSummaryTests {
                 .thenReturn(List.of());
         when(jdbc.query(contains("string_agg(distinct r.role_type"), any(RowMapper.class), eq(3L)))
                 .thenReturn(List.of(new TeamSummaryController.UserSummary(7, "alice", true, "TEAM MAINTAINER"),
-                        new TeamSummaryController.UserSummary(8, "bob", false, "QUERY_USER")));
+                        new TeamSummaryController.UserSummary(8, "bob", false, "QUERY USER")));
         when(jdbc.query(contains("public.query_execution_log"), any(RowMapper.class), eq(3L))).thenReturn(List.of());
 
         when(jdbc.queryForObject(contains("t.id = ?"), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
@@ -88,7 +88,7 @@ class TeamSummaryTests {
                 .andExpect(jsonPath("$[0].users[0].username").value("alice"))
                 .andExpect(jsonPath("$[0].users[0].roles").value("TEAM MAINTAINER"))
                 .andExpect(jsonPath("$[0].users[1].username").value("bob"))
-                .andExpect(jsonPath("$[0].users[1].roles").value("QUERY_USER"))
+                .andExpect(jsonPath("$[0].users[1].roles").value("QUERY USER"))
                 .andExpect(jsonPath("$[0].users[1].enabled").value(false));
         verify(jdbc).query(contains("string_agg(distinct r.role_type"), any(RowMapper.class), eq(3L));
     }

@@ -121,7 +121,7 @@ describe('Database management', () => {
     expect(page.teams().map(team => team.id)).toEqual([3]);
     expect(fixture.nativeElement.querySelector('#database-url')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Manage connections only for the active team');
-    expect(fixture.nativeElement.textContent).toContain('Owning team: Analytics');
+    expect(fixture.nativeElement.textContent).not.toContain('Owning team: Analytics');
     expect(fixture.nativeElement.querySelector('select#database-team')).toBeNull();
 
     page.form.patchValue({ title: 'Reports', url: database.url, username: 'reader', jdbcDriverId: 4 });
