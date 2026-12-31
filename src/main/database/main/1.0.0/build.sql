@@ -205,12 +205,26 @@ create table access (
   query_id bigint not null,
   foreign key (role_id, team_id, role_type) references role (id, team_id, role_type),
   foreign key (query_id, team_id) references "query" (id, team_id),
-  unique (role_id, query_id),
   added_by bigint not null references "user" (id),
   added_at timestamp not null,
   removed_by bigint references "user" (id) check ((removed_by is null) = (removed_at is null)),
   removed_at timestamp check (removed_at >= added_at)
 );
+
+create unique index access_active_role_query_idx on access (role_id, query_id) where removed_at is null;
+
+create function prevent_access_history_update() returns trigger language plpgsql as $$
+begin
+  if old.removed_at is not null then
+    raise exception 'Removed query access history is immutable';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger access_history_immutable
+before update on access
+for each row execute function prevent_access_history_update();
 
 create index access_query_idx on access (query_id);
 

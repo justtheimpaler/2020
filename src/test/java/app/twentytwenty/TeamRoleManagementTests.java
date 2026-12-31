@@ -196,8 +196,13 @@ class TeamRoleManagementTests {
         mvc.perform(post("/api/admin/grants/roles").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Other Viewer\",\"role\":\"QUERY USER\",\"teamId\":4}"))
                 .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/grants/roles").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Extra Maintainer\",\"role\":\"TEAM MAINTAINER\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("Maintainers can create only QUERY USER roles"));
         verify(jdbc, never()).queryForObject(contains("insert into role"), eq(Long.class), eq("Other Viewer"), eq(3L),
                 eq("QUERY USER"), eq("boss"));
+        verify(jdbc, never()).queryForObject(contains("insert into role"), eq(Long.class), eq("Extra Maintainer"), eq(3L),
+                eq("TEAM MAINTAINER"), eq("boss"));
     }
 
     @Test

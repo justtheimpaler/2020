@@ -211,21 +211,6 @@ Database diagram:
                                                            | |
                                                    parameter query_execution_log
 
-
-                               property
-
-  user_status_history ---> user <--- team_maintainer_grant   jdbc-driver
-                            ^                         |           ^
-                            |                         v           |
-                          grant ---------> role ---> team <--- database
-                                            ^                     ^
-                                            |                     |
-                                         access* -------------> query <--- color
-                                                                 ^ ^
-                                                                 | |
-                                                         parameter query_execution_log
-      
-
 ```
 \* Only a QUERY USER role_grant can be referenced by an access entry.
 
@@ -281,15 +266,21 @@ The tables user, jddc_driver, database, role, grant, access, and query were modi
 
 Rename the page "Users & Roles" as "Users". After the list of team users, consider a dropdown with the option "--- New User ---" and the list of existing users. When new user is selected ask for the username and then add a section to grant roles for him. When an existing user is selected just include the section to grant roles to him. Below that section show the list of roles for the user, with their details and the ability to revoke the role.
 
-There can be only one Team Maintainer role per team. The database was modified by adding a unique index to ensure this rule.
+There can be only one Team Maintainer role per team. The database was modified by adding a unique index to ensure this rule. Rename the page "Roles & Access" as "Roles" with main title "Roles". This page should create, enable, and disable roles. For each role it should allow to add and remove query access.
 
-Rename the page "Roles & Access" as "Roles" with main title "Roles". This page should create, enable, and disable roles. For each role it should allow to add and remove query access 
+In the Roles page add a separation between the input box for the role name and the button "Create Role". This button is not working properly; when I click on it doesn't add the role.
 
+In the Roles page the "Role Type" dropdown should only appear for admin users. Team Maintainers can only create Query User roles.
 
+In the Roles page the Team Maintainer role should be listed in the role definitions table only for admin users. In this table, add the columns created_by (as the username), created_at, modified_by (as the username), modified_at, and status. Remove the team column. A role can be given access to a query only when it doesn't have it already; this access can later be removed. Behind the scenes, once the access is removed the access data row in the database cannot be updated anymore; if the access needs to be added again, this will be done using a new database row. In the query access section show only one row per query; in it remove the status column and include the columns added_by (as the username) and added_at columns; also, in this table, add a button that will show the history (as a modal window) of when the query was added and removed for the role.
 
+In the Roles page remove the legend "Role type: QUERY USER" at the right of the role name to be created. I cannot readd a query to a role once it has been removed from it. Behind the scenes, to add the query again to the role, that should be done using a brand new database row in the access table.
 
+Swap the position of the buttons Roles an Queries. Change the title of the Databases page to "Manage Team Databases"; in this page change "Title" to "Name". Change the title of the Roles page to "Manage Team Roles".
 
+Change the title of the Databases page to "Manage Team's Databases". Change the title of the Roles page to "Manage Team's Roles".
 
+Change the title of the Queries page to "Manage Team's Queries". 
 
 
 

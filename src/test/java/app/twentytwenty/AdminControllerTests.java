@@ -124,19 +124,33 @@ class AdminControllerTests {
     @Test
     void administratorsCanReadAndChangeNamedRoleAccess() throws Exception {
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
-        when(jdbc.queryForList(anyString(), eq(Long.class), eq(31L))).thenReturn(List.of(204L));
+        when(jdbc.query(contains("from access a join \"user\" added"), any(RowMapper.class), eq(31L)))
+                .thenAnswer(invocation -> List.of(accessRow(invocation.getArgument(1), 204L, "alice", "2026-12-01 10:00:00")));
         when(jdbc.update(contains("insert into access(role_id"), eq("root"), eq(31L), eq(204L))).thenReturn(1);
         mvc.perform(get("/api/admin/roles/31/queries").with(user("root").roles("ADMIN")))
-                .andExpect(status().isOk()).andExpect(content().json("[204]"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].queryId").value(204))
+                .andExpect(jsonPath("$[0].addedBy").value("alice"));
         for (int i = 0; i < 2; i++) {
             mvc.perform(put("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                     .andExpect(status().isNoContent());
             mvc.perform(delete("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                     .andExpect(status().isNoContent());
         }
-        verify(jdbc, times(2)).update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at)"),
+        verify(jdbc, times(2)).update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at, removed_by, removed_at)"),
                 eq("root"), eq(31L), eq(204L));
         verify(jdbc, times(2)).update(contains("update access set removed_by"), eq("root"), eq(31L), eq(204L));
+    }
+
+    @Test
+    void exposesAllRoleQueryAccessHistoryWithActorUsernames() throws Exception {
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
+        when(jdbc.query(contains("from access a join \"user\" added"), any(RowMapper.class), eq(31L), eq(204L)))
+                .thenAnswer(invocation -> List.of(accessHistoryRow(invocation.getArgument(1))));
+        mvc.perform(get("/api/admin/roles/31/queries/204/history").with(user("root").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(9))
+                .andExpect(jsonPath("$[0].queryId").value(204))
+                .andExpect(jsonPath("$[0].addedBy").value("alice"))
+                .andExpect(jsonPath("$[0].removedBy").value("root"));
     }
 
     @Test
@@ -146,7 +160,7 @@ class AdminControllerTests {
                 eq(Boolean.class), eq(31L), eq(204L))).thenReturn(false);
         mvc.perform(put("/api/admin/roles/31/queries/204").with(user("root").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("The role must belong to the query's team"));
-        verify(jdbc).update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at)"),
+        verify(jdbc).update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at, removed_by, removed_at)"),
                 eq("root"), eq(31L), eq(204L));
     }
 
@@ -795,6 +809,25 @@ class AdminControllerTests {
         when(rs.getString("role_type")).thenReturn("QUERY USER");
         when(rs.getObject("team_id", Long.class)).thenReturn(3L);
         when(rs.getBoolean("enabled")).thenReturn(enabled);
+        return mapper.mapRow(rs, 0);
+    }
+
+    private Object accessRow(RowMapper mapper, long queryId, String addedBy, String addedAt) throws Exception {
+        var rs = mock(ResultSet.class);
+        when(rs.getLong("query_id")).thenReturn(queryId);
+        when(rs.getString("added_by")).thenReturn(addedBy);
+        when(rs.getObject("added_at", java.time.LocalDateTime.class)).thenReturn(java.time.LocalDateTime.parse(addedAt.replace(' ', 'T')));
+        return mapper.mapRow(rs, 0);
+    }
+
+    private Object accessHistoryRow(RowMapper mapper) throws Exception {
+        var rs = mock(ResultSet.class);
+        when(rs.getLong("id")).thenReturn(9L);
+        when(rs.getLong("query_id")).thenReturn(204L);
+        when(rs.getString("added_by")).thenReturn("alice");
+        when(rs.getObject("added_at", java.time.LocalDateTime.class)).thenReturn(java.time.LocalDateTime.parse("2026-12-01T10:00:00"));
+        when(rs.getString("removed_by")).thenReturn("root");
+        when(rs.getObject("removed_at", java.time.LocalDateTime.class)).thenReturn(java.time.LocalDateTime.parse("2026-12-02T10:00:00"));
         return mapper.mapRow(rs, 0);
     }
 }

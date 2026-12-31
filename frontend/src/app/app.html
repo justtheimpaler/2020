@@ -31,8 +31,8 @@
       <nav class="admin-navigation" aria-label="Application sections">
         @if (!needsTeamSelection()) {
           <button type="button" [class.primary]="screen() === 'library'" [attr.aria-current]="screen() === 'library' ? 'page' : null" (click)="navigate('library')" [disabled]="busy()">Query Library</button>
-          <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Role access</button>
           <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
+          <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Roles</button>
           @if (user()?.admin) {
             <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
             <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
@@ -99,8 +99,14 @@
       <app-jdbc-drivers (sessionExpired)="adminSessionExpired()" />
     } @else if (user()?.admin && screen() === 'teams') {
       <app-teams (sessionExpired)="adminSessionExpired()" />
-    } @else if (canManage() && (screen() === 'access' || screen() === 'create')) {
-      <app-admin [mode]="screen() === 'access' ? 'access' : 'create'" (catalogChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
+    } @else if (canManage() && screen() === 'access') {
+      <section class="admin-panel user-roles-panel" aria-labelledby="role-grants-title">
+        <app-role-grants [roleManagementMode]="true" [maintainerMode]="scopedMaintainer()" [activeTeamId]="activeTeam()?.id ?? null"
+          (roleDefinitionsChanged)="queryAccess.load()" (sessionExpired)="adminSessionExpired()" />
+        <app-admin #queryAccess mode="access" (catalogChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
+      </section>
+    } @else if (canManage() && screen() === 'create') {
+      <app-admin [mode]="'create'" (catalogChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
     } @else {
     <div class="page-heading"><h1>Query Library</h1><span class="muted"></span></div>
     <div class="library-toolbar">

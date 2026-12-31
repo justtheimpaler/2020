@@ -74,6 +74,9 @@ public class AdminController {
     }
     public record QueryDetails(long id, boolean enabled, long assignedRoles, NewQuery definition) {}
     public record QueryStatus(boolean enabled) {}
+    public record QueryAccess(long queryId, String addedBy, java.time.LocalDateTime addedAt) {}
+    public record QueryAccessHistory(long id, long queryId, String addedBy, java.time.LocalDateTime addedAt,
+                                     String removedBy, java.time.LocalDateTime removedAt) {}
 
     public AdminController(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -137,15 +140,22 @@ public class AdminController {
     }
 
     @GetMapping("/roles/{roleId}/queries")
-    public List<Long> assignments(Principal principal, @PathVariable long roleId) {
+    public List<QueryAccess> assignments(Principal principal, @PathVariable long roleId) {
         boolean admin = access.requireManagement(principal);
         var target = role(roleId);
         if (target.role() != RoleGrantController.Role.QUERY_USER)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only query user roles can have query access");
-        if (admin) return jdbc.queryForList("select query_id from access where role_id = ? and removed_at is null order by query_id", Long.class, roleId);
+        if (admin) return jdbc.query("""
+                select a.query_id, added.username as added_by, a.added_at
+                from access a join "user" added on added.id = a.added_by
+                where a.role_id = ? and a.removed_at is null order by a.query_id
+                """, (rs, row) -> new QueryAccess(rs.getLong("query_id"), rs.getString("added_by"),
+                rs.getObject("added_at", java.time.LocalDateTime.class)), roleId);
         access.requireTeam(principal, false, target.teamId());
-        return jdbc.queryForList("""
-                  select a.query_id from access a join "query" q on q.id = a.query_id and q.team_id = a.team_id
+        return jdbc.query("""
+                  select a.query_id, added.username as added_by, a.added_at
+                  from access a join "user" added on added.id = a.added_by
+                  join "query" q on q.id = a.query_id and q.team_id = a.team_id
                 where a.role_id = ? and a.removed_at is null and exists (
                   select 1 from "query" scoped_query join "database" d
                     on d.id = scoped_query.database_id and d.team_id = scoped_query.team_id
@@ -155,7 +165,29 @@ public class AdminController {
                     and r.role_type = 'TEAM MAINTAINER' and r.enabled and g.revoked_at is null and t.enabled
                     and d.team_id = r.team_id)
                 order by a.query_id
-                """, Long.class, roleId, principal.getName());
+                """, (rs, row) -> new QueryAccess(rs.getLong("query_id"), rs.getString("added_by"),
+                rs.getObject("added_at", java.time.LocalDateTime.class)), roleId, principal.getName());
+    }
+
+    @GetMapping("/roles/{roleId}/queries/{queryId}/history")
+    @Transactional(readOnly = true)
+    public List<QueryAccessHistory> assignmentHistory(Principal principal, @PathVariable long roleId,
+                                                      @PathVariable long queryId) {
+        boolean admin = access.requireManagement(principal);
+        var target = role(roleId);
+        if (target.role() != RoleGrantController.Role.QUERY_USER)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only query user roles can have query access");
+        if (!admin) access.requireTeam(principal, false, target.teamId());
+        requireQuery(queryId);
+        access.requireQuery(principal, admin, queryId);
+        return jdbc.query("""
+                select a.id, a.query_id, added.username as added_by, a.added_at, removed.username as removed_by, a.removed_at
+                from access a join "user" added on added.id = a.added_by
+                left join "user" removed on removed.id = a.removed_by
+                where a.role_id = ? and a.query_id = ? order by a.added_at, a.id
+                """, (rs, row) -> new QueryAccessHistory(rs.getLong("id"), rs.getLong("query_id"), rs.getString("added_by"),
+                rs.getObject("added_at", java.time.LocalDateTime.class), rs.getString("removed_by"),
+                rs.getObject("removed_at", java.time.LocalDateTime.class)), roleId, queryId);
     }
 
     @PutMapping("/roles/{roleId}/queries/{queryId}")
@@ -172,21 +204,14 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Disabled queries or databases cannot be assigned to users");
         access.requireQuery(principal, admin, queryId);
         int inserted = jdbc.update("""
-                insert into access(role_id, team_id, role_type, query_id, added_by, added_at)
+                insert into access(role_id, team_id, role_type, query_id, added_by, added_at, removed_by, removed_at)
                 select r.id, r.team_id, r.role_type, q.id,
-                  (select id from "user" where username = ? and enabled), current_timestamp
+                  (select id from "user" where username = ? and enabled), current_timestamp, null, null
                 from role r join "query" q on q.team_id = r.team_id
                 join team t on t.id = r.team_id
                 where r.id = ? and q.id = ? and r.role_type = 'QUERY USER' and r.enabled and t.enabled
-                  and not exists (select 1 from access a where a.role_id = r.id and a.query_id = q.id)
+                  and not exists (select 1 from access a where a.role_id = r.id and a.query_id = q.id and a.removed_at is null)
                 """, principal.getName(), roleId, queryId);
-        if (inserted == 0) {
-            jdbc.update("""
-                    update access set added_by = (select id from "user" where username = ? and enabled),
-                      added_at = current_timestamp, removed_by = null, removed_at = null
-                    where role_id = ? and query_id = ? and removed_at is not null
-                    """, principal.getName(), roleId, queryId);
-        }
         if (inserted == 0 && !Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from access a where a.role_id = ? and a.query_id = ? and a.removed_at is null)
                 """, Boolean.class, roleId, queryId)))

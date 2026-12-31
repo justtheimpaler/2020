@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators, type ValidatorFn } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,6 +11,10 @@ import { ParameterInput } from './parameter-input';
 import { ColorSelect } from './color-select';
 
 export interface QueryColor { id: number; rbg: string }
+export interface RoleQueryAccess { queryId: number; addedBy: string; addedAt: string }
+export interface RoleQueryAccessHistory extends RoleQueryAccess {
+  id: number; removedBy: string | null; removedAt: string | null;
+}
 
 export interface AdminCatalog {
   users: { id: number; username: string; enabled: boolean; admin: boolean; maintainer?: boolean }[];
@@ -64,7 +69,7 @@ function parameterForm() {
   });
 }
 
-@Component({ selector: 'app-admin', imports: [ReactiveFormsModule, ScheduleEditor, ParameterInput, ColorSelect], templateUrl: './admin.html' })
+@Component({ selector: 'app-admin', imports: [ReactiveFormsModule, ScheduleEditor, ParameterInput, ColorSelect, DatePipe], templateUrl: './admin.html' })
 export class Admin implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -87,7 +92,11 @@ export class Admin implements OnInit {
   private previewDefinition: QueryDetails['definition'] | null = null;
   readonly validationErrors = signal<[string, string][]>([]);
   readonly selectedRole = signal<number | null>(null);
+  readonly selectedRoleEnabled = computed(() => this.catalog().roles.find(role => role.id === this.selectedRole())?.enabled ?? false);
   readonly assigned = signal<number[]>([]);
+  readonly accessRows = signal<RoleQueryAccess[]>([]);
+  readonly accessHistory = signal<RoleQueryAccessHistory[] | null>(null);
+  readonly accessHistoryTitle = signal('');
   readonly assignmentsLoaded = signal(false);
   readonly editingQuery = signal<QueryDetails | null>(null);
   readonly missingSavedSchedule = computed(() => {
@@ -162,11 +171,15 @@ export class Admin implements OnInit {
     this.selectedRole.set(id || null);
     this.assignmentsLoaded.set(false);
     this.assigned.set([]);
+    this.accessRows.set([]);
+    this.accessHistory.set(null);
     this.clearMessages();
     if (!id) return;
     this.busy.set(true);
     try {
-      this.assigned.set(await firstValueFrom(this.http.get<number[]>(`/api/admin/roles/${id}/queries`)));
+      const rows = await firstValueFrom(this.http.get<RoleQueryAccess[]>(`/api/admin/roles/${id}/queries`));
+      this.accessRows.set(rows);
+      this.assigned.set(rows.map(row => row.queryId));
       this.assignmentsLoaded.set(true);
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
@@ -176,7 +189,7 @@ export class Admin implements OnInit {
     const roleId = this.selectedRole();
     const grant = checkbox.checked;
     const query = this.catalog().queries.find(query => query.id === queryId);
-    if (!roleId || this.busy() || !this.assignmentsLoaded() || (grant && !query?.enabled)) {
+    if (!roleId || this.busy() || !this.assignmentsLoaded() || (grant && (!query?.enabled || !this.selectedRoleEnabled()))) {
       checkbox.checked = this.assigned().includes(queryId);
       return;
     }
@@ -185,7 +198,9 @@ export class Admin implements OnInit {
     try {
       const url = `/api/admin/roles/${roleId}/queries/${queryId}`;
       await firstValueFrom(grant ? this.http.put<void>(url, null) : this.http.delete<void>(url));
-      this.assigned.update(ids => grant ? [...new Set([...ids, queryId])] : ids.filter(id => id !== queryId));
+      const rows = await firstValueFrom(this.http.get<RoleQueryAccess[]>(`/api/admin/roles/${roleId}/queries`));
+      this.accessRows.set(rows);
+      this.assigned.set(rows.map(row => row.queryId));
       this.message.set(grant ? 'Query assigned.' : 'Query access removed.');
       this.catalogChanged.emit();
     } catch (error) { this.showError(error); }
@@ -193,6 +208,27 @@ export class Admin implements OnInit {
       checkbox.checked = this.assigned().includes(queryId);
       this.busy.set(false);
     }
+  }
+
+  async showAccessHistory(queryId: number): Promise<void> {
+    const roleId = this.selectedRole();
+    if (!roleId || this.busy()) return;
+    const query = this.catalog().queries.find(item => item.id === queryId);
+    this.accessHistoryTitle.set(`${query?.databaseTitle ?? 'Database'} / ${query?.title ?? 'Query'} history`);
+    this.accessHistory.set(null);
+    this.clearMessages();
+    this.busy.set(true);
+    try {
+      this.accessHistory.set(await firstValueFrom(this.http.get<RoleQueryAccessHistory[]>(
+        `/api/admin/roles/${roleId}/queries/${queryId}/history`)));
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
+  }
+
+  closeAccessHistory(): void { this.accessHistory.set(null); }
+
+  activeAccess(queryId: number): RoleQueryAccess | undefined {
+    return this.accessRows().find(row => row.queryId === queryId);
   }
 
   addParameter(): void {

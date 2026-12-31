@@ -40,7 +40,8 @@ public class RoleGrantController {
                         Long revokedBy, LocalDateTime revokedAt) {}
     public record GrantCatalog(List<UserOption> users, List<RoleOption> roles, List<Grant> grants) {}
     public record UserOption(long id, String username, boolean enabled) {}
-    public record RoleOption(long id, String name, Role role, Long teamId, String teamName, boolean enabled) {}
+    public record RoleOption(long id, String name, Role role, Long teamId, String teamName, boolean enabled,
+                             String createdBy, LocalDateTime createdAt, String modifiedBy, LocalDateTime modifiedAt) {}
 
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
@@ -78,8 +79,10 @@ public class RoleGrantController {
                 admin, principal.getName(), activeTeamId);
         var roles = jdbc.query("""
                 select r.id, r.name, r.role_type, r.team_id, t.name as team_name,
-                       r.enabled and coalesce(t.enabled, true) as enabled
+                       r.enabled and coalesce(t.enabled, true) as enabled, creator.username as created_by,
+                       r.created_at, modifier.username as modified_by, r.modified_at
                 from role r left join team t on t.id = r.team_id
+                join "user" creator on creator.id = r.created_by left join "user" modifier on modifier.id = r.modified_by
                 where ? or (r.role_type <> 'ADMIN' and exists (
                   select 1 from "user" u join "grant" g on g.user_id = u.id
                   join role mr on mr.id = g.role_id join team mt on mt.id = mr.team_id
@@ -88,7 +91,9 @@ public class RoleGrantController {
                 order by r.name, r.id
                 """, (rs, row) -> new RoleOption(rs.getLong("id"), rs.getString("name"),
                 Role.fromRoleType(rs.getString("role_type")), rs.getObject("team_id", Long.class),
-                rs.getString("team_name"), rs.getBoolean("enabled")), admin, principal.getName(), activeTeamId);
+                rs.getString("team_name"), rs.getBoolean("enabled"), rs.getString("created_by"),
+                rs.getObject("created_at", LocalDateTime.class), rs.getString("modified_by"),
+                rs.getObject("modified_at", LocalDateTime.class)), admin, principal.getName(), activeTeamId);
         var grants = jdbc.query("""
                 select g.id, g.user_id, u.username, r.id as role_id, r.name as role_name, r.role_type,
                        r.team_id, t.name as team_name, g.granted_by, g.granted_at, g.revoked_by, g.revoked_at
@@ -119,6 +124,8 @@ public class RoleGrantController {
         String name = definition.name() == null ? "" : definition.name().trim();
         if (name.isEmpty() || name.length() > 100)
             throw new ParameterValidator.InvalidParameters(Map.of("name", "Enter a role name of at most 100 characters"));
+        if (!admin && definition.role() != Role.QUERY_USER)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Maintainers can create only QUERY USER roles");
         Long activeTeamId = admin ? null : access.activeTeamId(principal, false);
         if (!admin && definition.teamId() != null && !definition.teamId().equals(activeTeamId))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Maintainers can manage roles only in the selected team");
@@ -300,11 +307,16 @@ public class RoleGrantController {
     private RoleOption roleOption(long roleId) {
         return jdbc.queryForObject("""
                 select r.id, r.name, r.role_type, r.team_id, t.name as team_name,
-                       r.enabled and coalesce(t.enabled, true) as enabled
-                from role r left join team t on t.id = r.team_id where r.id = ?
+                       r.enabled and coalesce(t.enabled, true) as enabled, creator.username as created_by,
+                       r.created_at, modifier.username as modified_by, r.modified_at
+                from role r left join team t on t.id = r.team_id
+                join "user" creator on creator.id = r.created_by left join "user" modifier on modifier.id = r.modified_by
+                where r.id = ?
                 """, (rs, row) -> new RoleOption(rs.getLong("id"), rs.getString("name"),
                 Role.fromRoleType(rs.getString("role_type")), rs.getObject("team_id", Long.class),
-                rs.getString("team_name"), rs.getBoolean("enabled")), roleId);
+                rs.getString("team_name"), rs.getBoolean("enabled"), rs.getString("created_by"),
+                rs.getObject("created_at", LocalDateTime.class), rs.getString("modified_by"),
+                rs.getObject("modified_at", LocalDateTime.class)), roleId);
     }
 
     private void lockUser(long userId) {

@@ -21,3 +21,4 @@ drop table color;
 
 drop function track_user_security();
 drop function track_user_status();
+drop function if exists prevent_access_history_update();

@@ -1,5 +1,5 @@
 <section class="admin-panel" aria-labelledby="databases-title">
-  <h1 id="databases-title">Manage Databases</h1>
+  <h1 id="databases-title">Manage Team's Databases</h1>
   <p class="muted">{{ maintainerMode() ? 'Manage connections only for the active team shown in the top banner. New databases are automatically assigned to that team. JDBC driver definitions remain administrator-managed. Disabling a database blocks its interactive and scheduled queries without removing queries or assignments.' : 'Manage database connections for all teams. Disabling a database blocks all its interactive and scheduled queries without removing queries or assignments.' }}</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
@@ -36,7 +36,7 @@
     <fieldset [disabled]="busy() || !loaded()">
       <legend>{{ selected() ? 'Edit database' : 'New database (disabled on creation)' }}</legend>
       <div class="admin-fields">
-        <div><label for="database-title">Title *</label><input id="database-title" formControlName="title" required maxlength="100"></div>
+        <div><label for="database-title">Name *</label><input id="database-title" formControlName="title" required maxlength="100"></div>
       </div>
       <label for="database-url">JDBC URL *</label>
       <input id="database-url" formControlName="url" required maxlength="4000" autocomplete="off" placeholder="jdbc:postgresql://host:5432/database">

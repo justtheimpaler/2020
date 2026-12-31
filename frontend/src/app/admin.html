@@ -12,13 +12,13 @@
   @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading administration data</button> }
 
   @if (mode() === 'access') {
-    <h1 id="access-title">Role query access</h1>
-    <p class="muted">Choose a named query-user role, then check or uncheck queries to save each access change immediately. Maintainers see only roles and queries in their assigned databases. Only enabled queries can be added.</p>
+    <h2 id="access-title">Query access</h2>
+    <p class="muted">Select a query-user role, then check or uncheck queries to add or remove its access immediately. Maintainers see only roles and queries in their assigned team. Only enabled queries can be added.</p>
     <label for="access-role">Named query role</label>
     <select #roleSelect id="access-role" [value]="selectedRole() ?? ''" [disabled]="busy() || !loaded()" (change)="selectRole(+roleSelect.value)">
       <option value="">--- Select a role ---</option>
       @for (role of catalog().roles; track role.id) {
-        <option [value]="role.id" [disabled]="!role.enabled">{{ role.name }} · {{ role.teamName }}{{ role.enabled ? '' : ' (disabled)' }}</option>
+        <option [value]="role.id">{{ role.name }} · {{ role.teamName }}{{ role.enabled ? '' : ' (disabled)' }}</option>
       }
     </select>
     @if (selectedRole() && !assignmentsLoaded() && !busy()) {
@@ -27,22 +27,43 @@
     @if (assignmentsLoaded()) {
       <div class="table-scroll access-table">
         <table>
-          <thead><tr><th scope="col">Access</th><th scope="col">Database</th><th scope="col">Query</th><th scope="col">Status</th></tr></thead>
+          <thead><tr><th scope="col">Access</th><th scope="col">Database</th><th scope="col">Query</th><th scope="col">Added By</th><th scope="col">Added At (UTC)</th><th scope="col">History</th></tr></thead>
           <tbody>
             @for (query of catalog().queries; track query.id) {
               <tr>
                 <td><input #grant type="checkbox" [attr.aria-label]="'Assign ' + query.databaseTitle + ' / ' + query.title"
-                  [checked]="assigned().includes(query.id)" [disabled]="busy() || (!query.enabled && !assigned().includes(query.id))" (change)="toggleAssignment(query.id, grant)"></td>
+                  [checked]="assigned().includes(query.id)" [disabled]="busy() || ((!query.enabled || !selectedRoleEnabled()) && !assigned().includes(query.id))" (change)="toggleAssignment(query.id, grant)"></td>
                 <td>{{ query.databaseTitle }}</td><td>{{ query.title }} <span class="muted">#{{ query.id }}</span></td>
-                <td>{{ query.enabled ? 'Enabled' : 'Disabled' }}</td>
+                <td>{{ activeAccess(query.id)?.addedBy ?? '—' }}</td>
+                <td>{{ activeAccess(query.id)?.addedAt ? (activeAccess(query.id)!.addedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td>
+                <td><button type="button" (click)="showAccessHistory(query.id)" [disabled]="busy()">View history</button></td>
               </tr>
-            } @empty { <tr><td colspan="4">No queries have been created yet.</td></tr> }
+            } @empty { <tr><td colspan="6">No queries have been created yet.</td></tr> }
           </tbody>
         </table>
       </div>
     }
+    @if (accessHistory(); as history) {
+      <div class="modal-backdrop" (click)="$event.target === $event.currentTarget && closeAccessHistory()">
+        <section class="parameter-panel" role="dialog" aria-modal="true" aria-labelledby="access-history-title" tabindex="-1">
+          <h2 id="access-history-title">{{ accessHistoryTitle() }}</h2>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">Added By</th><th scope="col">Added At (UTC)</th><th scope="col">Removed By</th><th scope="col">Removed At (UTC)</th></tr></thead>
+              <tbody>
+                @for (event of history; track event.id) {
+                  <tr><td>{{ event.addedBy }}</td><td>{{ event.addedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }}</td>
+                    <td>{{ event.removedBy ?? '—' }}</td><td>{{ event.removedAt ? (event.removedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td></tr>
+                } @empty { <tr><td colspan="4">No access history exists for this query and role.</td></tr> }
+              </tbody>
+            </table>
+          </div>
+          <div class="dialog-actions"><button type="button" class="secondary" (click)="closeAccessHistory()">Close</button></div>
+        </section>
+      </div>
+    }
   } @else {
-    <h1 id="create-title">Define Queries</h1>
+    <h1 id="create-title">Manage Team's Queries</h1>
     <p class="muted">Trusted administrators and maintainers can author SQL. Maintainers can manage queries only in databases assigned by an administrator. Queries execute through the existing read-only report connection. Creation does not assign access automatically.</p>
     <label for="edit-query">Create or edit a query</label>
     <select #querySelect id="edit-query" [value]="editingQuery()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectQuery(+querySelect.value); querySelect.value = (editingQuery()?.id ?? '').toString()">

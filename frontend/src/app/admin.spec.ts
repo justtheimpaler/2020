@@ -240,7 +240,7 @@ describe('Administration', () => {
 
   async function selectRole(ids: number[] = []): Promise<HTMLInputElement> {
     const loading = admin.selectRole(9);
-    http.expectOne('/api/admin/roles/9/queries').flush(ids);
+    http.expectOne('/api/admin/roles/9/queries').flush(ids.map(queryId => ({ queryId, addedBy: 'alice', addedAt: '2026-12-01T10:00:00' })));
     await loading;
     fixture.detectChanges();
     return fixture.nativeElement.querySelector('.access-table input[type="checkbox"]');
@@ -465,7 +465,7 @@ describe('Administration', () => {
 
   it('loads existing SQL and parameter definitions into the editing form and resets for new queries', async () => {
     await editQuery();
-    expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe('Define Queries');
+    expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe("Manage Team's Queries");
     expect(admin.form.controls.sql.value).toBe('select :vip');
     expect(admin.parameters.at(0).controls.type.value).toBe('BOOLEAN');
     expect(fixture.nativeElement.querySelector('[formGroupName="actions"]')).toBeNull();
@@ -1062,10 +1062,34 @@ describe('Administration', () => {
     const saving = admin.toggleAssignment(204, checkbox);
     const request = http.expectOne('/api/admin/roles/9/queries/204');
     request.flush(null);
+    await Promise.resolve();
+    http.expectOne('/api/admin/roles/9/queries').flush([]);
     await saving;
     fixture.detectChanges();
     expect(admin.assigned()).toEqual([]);
     expect(checkbox.disabled).toBe(true);
+  });
+
+  it('lets a disabled role remove existing query access but prevents adding access', async () => {
+    admin.catalog.update(value => ({ ...value, roles: value.roles.map(role => ({ ...role, enabled: false })) }));
+    const roleOption = fixture.nativeElement.querySelector('#access-role option[value="9"]') as HTMLOptionElement;
+    expect(roleOption.disabled).toBe(false);
+    const checkbox = await selectRole([204]);
+    expect(checkbox.disabled).toBe(false);
+    checkbox.checked = false;
+    const removing = admin.toggleAssignment(204, checkbox);
+    const request = http.expectOne('/api/admin/roles/9/queries/204');
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null);
+    await Promise.resolve();
+    http.expectOne('/api/admin/roles/9/queries').flush([]);
+    await removing;
+    expect(admin.assigned()).toEqual([]);
+
+    checkbox.checked = true;
+    await admin.toggleAssignment(204, checkbox);
+    expect(checkbox.checked).toBe(false);
+    http.expectNone('/api/admin/roles/9/queries/204');
   });
 
   it('loads all query choices and displays access for the selected role', async () => {
@@ -1075,6 +1099,25 @@ describe('Administration', () => {
     expect(fixture.nativeElement.querySelector('#access-role').value).toBe('9');
     expect((fixture.nativeElement.querySelector('#access-role') as HTMLSelectElement).options[0].textContent?.trim())
       .toBe('--- Select a role ---');
+  });
+
+  it('shows added-by metadata and opens the complete assignment history modal', async () => {
+    await selectRole([204]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('alice');
+    expect(fixture.nativeElement.textContent).not.toContain('Status');
+    const loading = admin.showAccessHistory(204);
+    http.expectOne('/api/admin/roles/9/queries/204/history').flush([
+      { id: 1, queryId: 204, addedBy: 'alice', addedAt: '2026-12-01T10:00:00', removedBy: 'root', removedAt: '2026-12-02T10:00:00' },
+      { id: 2, queryId: 204, addedBy: 'root', addedAt: '2026-12-03T10:00:00', removedBy: null, removedAt: null }
+    ]);
+    await loading;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]').textContent).toContain('2026-12-02');
+    admin.closeAccessHistory();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('assigns and removes only the changed role query access and reports successful changes', async () => {
@@ -1087,6 +1130,8 @@ describe('Administration', () => {
     const put = http.expectOne('/api/admin/roles/9/queries/204');
     expect(put.request.method).toBe('PUT');
     put.flush(null);
+    await Promise.resolve();
+    http.expectOne('/api/admin/roles/9/queries').flush([{ queryId: 204, addedBy: 'alice', addedAt: '2026-12-01T10:00:00' }]);
     await granting;
     expect(admin.assigned()).toEqual([204]);
     checkbox.checked = false;
@@ -1094,9 +1139,25 @@ describe('Administration', () => {
     const request = http.expectOne('/api/admin/roles/9/queries/204');
     expect(request.request.method).toBe('DELETE');
     request.flush(null);
+    await Promise.resolve();
+    http.expectOne('/api/admin/roles/9/queries').flush([]);
     await removing;
     expect(admin.assigned()).toEqual([]);
     expect(changes).toBe(2);
+
+    checkbox.checked = true;
+    const regranting = admin.toggleAssignment(204, checkbox);
+    const regrant = http.expectOne('/api/admin/roles/9/queries/204');
+    expect(regrant.request.method).toBe('PUT');
+    regrant.flush(null);
+    await Promise.resolve();
+    http.expectOne('/api/admin/roles/9/queries').flush([
+      { queryId: 204, addedBy: 'alice', addedAt: '2026-12-03T10:00:00' }
+    ]);
+    await regranting;
+    expect(admin.assigned()).toEqual([204]);
+    expect(admin.activeAccess(204)?.addedAt).toBe('2026-12-03T10:00:00');
+    expect(changes).toBe(3);
   });
 
   it('restores a checkbox when the server rejects a role-access change', async () => {

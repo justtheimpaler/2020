@@ -34,6 +34,26 @@ describe('Role grant management', () => {
     expect(page.effectiveStatus(active)).toBe('Active');
   });
 
+  it('shows role audit fields and hides Team Maintainer definitions from maintainers', () => {
+    fixture.componentRef.setInput('roleManagementMode', true);
+    fixture.componentRef.setInput('maintainerMode', true);
+    page.roles.set([
+      { id: 31, name: 'Sales Maintainer', role: 'TEAM MAINTAINER', teamId: 3, teamName: 'Sales Team', enabled: true,
+        createdBy: 'root', createdAt: '2026-12-01T10:00:00', modifiedBy: 'root', modifiedAt: '2026-12-02T10:00:00' },
+      { id: 32, name: 'Sales Viewer', role: 'QUERY USER', teamId: 3, teamName: 'Sales Team', enabled: true,
+        createdBy: 'alice1', createdAt: '2026-12-01T10:00:00', modifiedBy: null, modifiedAt: null }
+    ]);
+    fixture.detectChanges();
+    const table = fixture.nativeElement.querySelector('.table-scroll table');
+    expect(table.textContent).not.toContain('Sales Maintainer');
+    expect(table.textContent).toContain('Sales Viewer');
+    expect(table.textContent).toContain('alice1');
+    expect(table.querySelector('thead').textContent).not.toContain('Team');
+    fixture.componentRef.setInput('maintainerMode', false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.table-scroll table').textContent).toContain('Sales Maintainer');
+  });
+
   it('filters grant history by the shared selected account', () => {
     page.grants.set([active, { ...active, id: 9, userId: 8, username: 'bob123' }]);
     fixture.componentRef.setInput('selectedUser', { id: 7, username: 'alice1', enabled: true });
@@ -128,13 +148,20 @@ describe('Role grant management', () => {
 
   it('creates team role definitions and toggles their enabled state', async () => {
     fixture.componentRef.setInput('maintainerMode', true);
+    fixture.componentRef.setInput('roleManagementMode', true);
+    fixture.componentRef.setInput('activeTeamId', 3);
     const loading = page.load();
     http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
     await loading;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe("Manage Team's Roles");
+    expect(fixture.nativeElement.querySelector('#managed-role-type')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Role type: QUERY USER');
     page.newRoleName.set('Sales Viewer');
+    page.newRoleType.set('TEAM MAINTAINER');
     const creating = page.createRole();
     const createRequest = http.expectOne('/api/admin/grants/roles');
-    expect(createRequest.request.body).toEqual({ name: 'Sales Viewer', role: 'QUERY USER' });
+    expect(createRequest.request.body).toEqual({ name: 'Sales Viewer', role: 'QUERY USER', teamId: 3 });
     createRequest.flush({ id: 41, name: 'Sales Viewer', role: 'QUERY USER', teamId: 3, teamName: 'Sales', enabled: true });
     await creating;
     const toggling = page.toggleRole(page.roles()[0]);
@@ -144,5 +171,48 @@ describe('Role grant management', () => {
     updateRequest.flush({ id: 41, name: 'Sales Viewer', role: 'QUERY USER', teamId: 3, teamName: 'Sales', enabled: false });
     await toggling;
     expect(page.roles()[0].enabled).toBe(false);
+  });
+
+  it('prevents creating a second enabled Team Maintainer role for one team', async () => {
+    fixture.componentRef.setInput('roleManagementMode', true);
+    const loading = page.load();
+    http.expectOne('/api/admin/grants').flush({
+      users: [], roles: [{ id: 31, name: 'Sales Maintainer', role: 'TEAM MAINTAINER', teamId: 3, teamName: 'Sales Team', enabled: true }], grants: []
+    });
+    http.expectOne('/api/admin/teams').flush([{ id: 3, name: 'Sales Team', enabled: true }]);
+    await loading;
+    expect(page.selectedTeamId()).toBe(3);
+    page.newRoleName.set('Another Maintainer');
+    page.newRoleType.set('TEAM MAINTAINER');
+    await page.createRole();
+    http.expectNone('/api/admin/grants/roles');
+    expect(page.error()).toContain('already has an enabled Team Maintainer role');
+    expect(page.hasEnabledMaintainer(3)).toBe(true);
+    const disabledRole = { id: 32, name: 'Old Maintainer', role: 'TEAM MAINTAINER' as const, teamId: 3, teamName: 'Sales Team', enabled: false };
+    page.roles.update(roles => [...roles, disabledRole]);
+    await page.toggleRole(disabledRole);
+    http.expectNone('/api/admin/grants/roles/32');
+    expect(page.error()).toContain('already has an enabled Team Maintainer role');
+  });
+
+  it('loads team options and creates a role for the selected team in admin role-management mode', async () => {
+    fixture.componentRef.setInput('roleManagementMode', true);
+    const loading = page.load();
+    http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
+    http.expectOne('/api/admin/teams').flush([{ id: 3, name: 'Sales', enabled: true }]);
+    await loading;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#managed-role-type')).not.toBeNull();
+    expect(page.selectedTeamId()).toBe(3);
+    page.newRoleName.set('Sales Viewer');
+    fixture.detectChanges();
+    const createButton: HTMLButtonElement = fixture.nativeElement.querySelector('.role-create-actions button');
+    expect(createButton.disabled).toBe(false);
+    createButton.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    const request = http.expectOne('/api/admin/grants/roles');
+    expect(request.request.body).toEqual({ name: 'Sales Viewer', role: 'QUERY USER', teamId: 3 });
+    request.flush({ id: 41, name: 'Sales Viewer', role: 'QUERY USER', teamId: 3, teamName: 'Sales', enabled: true });
+    await fixture.whenStable();
+    expect(page.roles()[0].name).toBe('Sales Viewer');
   });
 });
