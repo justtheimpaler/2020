@@ -10,7 +10,11 @@ describe('Database management', () => {
   let page: Databases;
   let http: HttpTestingController;
   const database: ManagedDatabase = { id: 7, title: 'Reports',
-    url: 'jdbc:postgresql://localhost/reports', username: 'reader', teamId: 3, jdbcDriverId: 4, enabled: false };
+    url: 'jdbc:postgresql://localhost/reports', username: 'reader', teamId: 3, jdbcDriverId: 4, enabled: false,
+    foregroundColorId: 39, backgroundColorId: 5, accentColorId: 2 };
+  const colors = [
+    { id: 2, rbg: '#e53935' }, { id: 5, rbg: '#ffb300' }, { id: 39, rbg: '#455a64' }
+  ];
   const teams = [{ id: 3, name: 'Analytics', enabled: true }];
   const drivers = [
     { id: 4, databaseEngine: 'PostgreSQL', driverLocation: 'postgresql-42.7.15.jar', driverClass: 'org.postgresql.Driver', enabled: true },
@@ -25,6 +29,7 @@ describe('Database management', () => {
     fixture.detectChanges();
     http.expectOne('/api/admin/databases').flush([database]);
     http.expectOne('/api/admin/databases/drivers').flush(drivers);
+    http.expectOne('/api/admin/databases/colors').flush(colors);
     http.expectOne('/api/admin/teams').flush(teams);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -45,17 +50,32 @@ describe('Database management', () => {
     expect(page.form.controls.jdbcDriverId.value).toBeNull();
   });
 
+  it('renders the three database theme colors side by side directly below the name', () => {
+    const title = fixture.nativeElement.querySelector('#database-title') as HTMLInputElement;
+    const colorSelectors = Array.from(fixture.nativeElement.querySelectorAll('.database-color-fields app-color-select')) as HTMLElement[];
+    expect(colorSelectors.map(selector => selector.querySelector('button')?.id)).toEqual([
+      'database-foreground-color', 'database-background-color', 'database-accent-color'
+    ]);
+    const colorRow = fixture.nativeElement.querySelector('.database-color-fields') as HTMLElement;
+    expect(colorRow.previousElementSibling).toBe(title.parentElement?.parentElement);
+    expect(colorSelectors).toHaveLength(3);
+    expect(page.form.getRawValue()).toMatchObject({ foregroundColorId: 2, backgroundColorId: 2, accentColorId: 2 });
+  });
+
   it('saves a selected driver ID when creating and editing a database', async () => {
     page.form.patchValue({ title: database.title, url: database.url,
-      username: database.username, teamId: 3, jdbcDriverId: 5 });
+      username: database.username, teamId: 3, jdbcDriverId: 5, foregroundColorId: 39, backgroundColorId: 5, accentColorId: 2 });
     const creating = page.save();
     const createRequest = http.expectOne('/api/admin/databases');
     expect(createRequest.request.body).toEqual({ title: 'Reports',
+      foregroundColorId: 39, backgroundColorId: 5, accentColorId: 2,
       url: database.url, username: 'reader', password: '', teamId: 3, jdbcDriverId: 5 });
     createRequest.flush({ ...database, jdbcDriverId: 5 });
     await creating;
 
     page.selectDatabase(7);
+    expect(page.form.getRawValue()).toMatchObject({ foregroundColorId: database.foregroundColorId,
+      backgroundColorId: database.backgroundColorId, accentColorId: database.accentColorId });
     page.form.controls.jdbcDriverId.setValue(5);
     const updating = page.save();
     const updateRequest = http.expectOne('/api/admin/databases/7');
@@ -69,6 +89,7 @@ describe('Database management', () => {
     page.cloneDatabase();
     expect(page.selected()).toBeNull();
     expect(page.form.getRawValue()).toEqual({ title: 'Reports (copy)', url: database.url,
+      foregroundColorId: database.foregroundColorId, backgroundColorId: database.backgroundColorId, accentColorId: database.accentColorId,
       username: database.username, password: '', clearPassword: false, teamId: 3, jdbcDriverId: database.jdbcDriverId });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#database-title').value).toBe('Reports (copy)');
@@ -116,6 +137,7 @@ describe('Database management', () => {
     const loading = page.load();
     http.expectOne('/api/admin/databases').flush([database]);
     http.expectOne('/api/admin/databases/drivers').flush(drivers);
+    http.expectOne('/api/admin/databases/colors').flush(colors);
     http.expectOne('/api/maintainer/summary').flush([{ id: 3, name: 'Analytics', enabled: true, databases: [], users: [], queries: [] }]);
     await loading;
     fixture.detectChanges();
@@ -125,10 +147,12 @@ describe('Database management', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Owning team: Analytics');
     expect(fixture.nativeElement.querySelector('select#database-team')).toBeNull();
 
-    page.form.patchValue({ title: 'Reports', url: database.url, username: 'reader', jdbcDriverId: 4 });
+    page.form.patchValue({ title: 'Reports', url: database.url, username: 'reader', jdbcDriverId: 4,
+      foregroundColorId: 39, backgroundColorId: 5, accentColorId: 2 });
     const saving = page.save();
     const request = http.expectOne('/api/admin/databases');
     expect(request.request.body).toEqual({ title: 'Reports', url: database.url,
+      foregroundColorId: 39, backgroundColorId: 5, accentColorId: 2,
       username: 'reader', password: '', jdbcDriverId: 4 });
     request.flush(database);
     await saving;

@@ -11,11 +11,11 @@ import { FormControl } from '@angular/forms';
         [attr.aria-expanded]="expanded()" [attr.aria-controls]="id() + '-options'"
         [attr.aria-labelledby]="id() + '-label'" [attr.aria-describedby]="describedBy()"
         [attr.aria-activedescendant]="activeOptionId()"
+        [attr.aria-valuetext]="selectedColor()?.rbg ?? 'Select a color'"
         [attr.aria-invalid]="control().touched && control().invalid ? 'true' : null"
         (click)="toggle()" (keydown)="onKeydown($event)">
         @if (selectedColor(); as color) {
           <span class="query-color-swatch" [style.--query-color]="color.rbg" aria-hidden="true"></span>
-          <span>{{ color.rbg }}</span>
         } @else {
           <span>Select a color</span>
         }
@@ -26,11 +26,11 @@ import { FormControl } from '@angular/forms';
           [attr.aria-labelledby]="id() + '-label'" (mousedown)="$event.preventDefault()">
           @for (color of colors(); track color.id; let index = $index) {
             <li class="query-color-option" role="option" [id]="id() + '-option-' + color.id"
+              [attr.aria-label]="color.rbg"
               [attr.aria-selected]="control().value === color.id"
               [class.query-color-option--active]="activeIndex() === index"
               (mouseenter)="activeIndex.set(index)" (click)="choose(index)">
               <span class="query-color-swatch" [style.--query-color]="color.rbg" aria-hidden="true"></span>
-              <span>{{ color.rbg }}</span>
               @if (control().value === color.id) { <span class="query-color-check" aria-hidden="true">✓</span> }
             </li>
           }
@@ -96,10 +96,12 @@ export class ColorSelect {
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':
+      case 'ArrowLeft':
+      case 'ArrowRight':
         event.preventDefault();
         if (!wasExpanded) this.open();
         else this.activeIndex.update(index => Math.max(0, Math.min(this.colors().length - 1,
-          index + (event.key === 'ArrowDown' ? 1 : -1))));
+          index + (event.key === 'ArrowDown' ? 10 : event.key === 'ArrowUp' ? -10 : event.key === 'ArrowRight' ? 1 : -1))));
         break;
       case 'Home':
       case 'End':

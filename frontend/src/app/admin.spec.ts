@@ -54,7 +54,7 @@ describe('Administration', () => {
     return event;
   }
 
-  it('shows every color swatch beside its RGB value and suggests an unused database color', () => {
+  it('shows every color swatch without visible RGB details and suggests an unused database color', () => {
     fixture.componentRef.setInput('mode', 'create');
     admin.catalog.update(value => ({ ...value, queryColors: palette, queries: [
       { ...catalog.queries[0], colorId: palette[0].id },
@@ -66,11 +66,13 @@ describe('Administration', () => {
     const trigger = openColorDropdown();
     expect(trigger.labels?.[0].textContent).toContain('Query icon color');
     expect(trigger.getAttribute('role')).toBe('combobox');
-    expect(trigger.textContent).toContain(palette[2].rbg);
+    expect(trigger.textContent).not.toContain(palette[2].rbg);
+    expect(trigger.getAttribute('aria-valuetext')).toBe(palette[2].rbg);
     const options = Array.from(fixture.nativeElement.querySelectorAll('[role="option"]') as NodeListOf<HTMLElement>);
     expect(options).toHaveLength(palette.length);
     options.forEach((option, index) => {
-      expect(option.textContent).toContain(palette[index].rbg);
+      expect(option.textContent).not.toContain(palette[index].rbg);
+      expect(option.getAttribute('aria-label')).toBe(palette[index].rbg);
       expect(option.querySelector<HTMLElement>('.query-color-swatch')?.style.getPropertyValue('--query-color')).toBe(palette[index].rbg);
     });
     expect(options[2].getAttribute('aria-selected')).toBe('true');
@@ -83,7 +85,7 @@ describe('Administration', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
     expect(fixture.nativeElement.querySelector('.query-color-swatch').style.getPropertyValue('--query-color')).toBe(palette[0].rbg);
-    expect(fixture.nativeElement.querySelector('#query-color-hint').textContent).toContain(palette[0].rbg);
+    expect(fixture.nativeElement.querySelector('#query-color-hint').textContent).not.toContain(palette[0].rbg);
     admin.form.controls.databaseId.setValue(3);
     expect(admin.form.controls.colorId.value).toBe(palette[0].id);
   });
@@ -125,7 +127,8 @@ describe('Administration', () => {
     expect(admin.form.controls.colorId.value).toBe(palette[1].id);
     fixture.detectChanges();
     const trigger: HTMLButtonElement = fixture.nativeElement.querySelector('#query-color');
-    expect(trigger.textContent).toContain(palette[1].rbg);
+    expect(trigger.textContent).not.toContain(palette[1].rbg);
+    expect(trigger.getAttribute('aria-valuetext')).toBe(palette[1].rbg);
     expect(trigger.querySelector<HTMLElement>('.query-color-swatch')?.style.getPropertyValue('--query-color')).toBe(palette[1].rbg);
     admin.form.controls.databaseId.setValue(3);
     expect(admin.form.controls.colorId.value).toBe(palette[1].id);
@@ -162,12 +165,12 @@ describe('Administration', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     pressColorKey('Home');
     pressColorKey('ArrowDown');
-    expect(trigger.getAttribute('aria-activedescendant')).toBe(`query-color-option-${palette[1].id}`);
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(`query-color-option-${palette[10].id}`);
     pressColorKey('End');
     pressColorKey('ArrowUp');
-    expect(trigger.getAttribute('aria-activedescendant')).toBe(`query-color-option-${palette[38].id}`);
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(`query-color-option-${palette[29].id}`);
     expect(pressColorKey('Enter').defaultPrevented).toBe(true);
-    expect(admin.form.controls.colorId.value).toBe(palette[38].id);
+    expect(admin.form.controls.colorId.value).toBe(palette[29].id);
     expect(admin.form.controls.colorId.dirty).toBe(true);
     expect(admin.form.controls.colorId.touched).toBe(true);
     expect(trigger.getAttribute('aria-expanded')).toBe('false');

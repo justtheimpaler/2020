@@ -5,15 +5,19 @@ import { firstValueFrom, forkJoin } from 'rxjs';
 import type { ManagedJdbcDriver } from './jdbc-drivers';
 import type { TeamSummaryData } from './team-summary';
 import { TeamContext } from './team-context';
+import { ColorSelect } from './color-select';
 
 export interface ManagedDatabase {
   id: number; title: string; url: string; username: string; teamId: number;
   jdbcDriverId: number; enabled: boolean;
+  foregroundColorId: number; backgroundColorId: number; accentColorId: number;
 }
+
+interface ManagedColor { id: number; rbg: string }
 
 interface DatabaseTeam { id: number; name: string; enabled: boolean }
 
-@Component({ selector: 'app-databases', imports: [ReactiveFormsModule], templateUrl: './databases.html' })
+@Component({ selector: 'app-databases', imports: [ReactiveFormsModule, ColorSelect], templateUrl: './databases.html' })
 export class Databases implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly teamContext = inject(TeamContext);
@@ -23,6 +27,7 @@ export class Databases implements OnInit {
   readonly databasesChanged = output<void>();
   readonly databases = signal<ManagedDatabase[]>([]);
   readonly jdbcDrivers = signal<ManagedJdbcDriver[]>([]);
+  readonly colors = signal<ManagedColor[]>([]);
   readonly teams = signal<DatabaseTeam[]>([]);
   readonly selected = signal<ManagedDatabase | null>(null);
   readonly loaded = signal(false);
@@ -33,6 +38,12 @@ export class Databases implements OnInit {
   readonly validationErrors = signal<[string, string][]>([]);
   readonly form = new FormGroup({
     title: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] }),
+    foregroundColorId: new FormControl<number | null>(null, [Validators.required,
+      control => control.value == null || this.colors().some(color => color.id === control.value) ? null : { unavailable: true }]),
+    backgroundColorId: new FormControl<number | null>(null, [Validators.required,
+      control => control.value == null || this.colors().some(color => color.id === control.value) ? null : { unavailable: true }]),
+    accentColorId: new FormControl<number | null>(null, [Validators.required,
+      control => control.value == null || this.colors().some(color => color.id === control.value) ? null : { unavailable: true }]),
     url: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^jdbc:.+/), Validators.maxLength(4000)] }),
     username: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(200)] }),
     password: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(4096)] }),
@@ -51,15 +62,21 @@ export class Databases implements OnInit {
     this.loaded.set(false);
     this.clearMessages();
     try {
-      const { databases, drivers, teams } = await firstValueFrom(forkJoin({
+      const { databases, drivers, colors, teams } = await firstValueFrom(forkJoin({
         databases: this.http.get<ManagedDatabase[]>('/api/admin/databases'),
         drivers: this.http.get<ManagedJdbcDriver[]>('/api/admin/databases/drivers'),
+        colors: this.http.get<ManagedColor[]>('/api/admin/databases/colors'),
         teams: this.maintainerMode()
           ? this.http.get<TeamSummaryData[]>('/api/maintainer/summary')
           : this.http.get<DatabaseTeam[]>('/api/admin/teams')
       }));
       this.databases.set(databases);
       this.jdbcDrivers.set(drivers);
+      this.colors.set(colors);
+      for (const control of [this.form.controls.foregroundColorId, this.form.controls.backgroundColorId, this.form.controls.accentColorId]) {
+        control.updateValueAndValidity({ emitEvent: false });
+      }
+      if (!this.selected()) this.setDefaultColors();
       this.teams.set(teams.map(team => ({ id: team.id, name: team.name, enabled: team.enabled })));
       if (this.maintainerMode() && this.activeTeam()) this.form.controls.teamId.setValue(this.activeTeam()!.id);
       this.form.controls.teamId.updateValueAndValidity();
@@ -82,7 +99,7 @@ export class Databases implements OnInit {
     if (!database || this.busy()) return;
     this.clearMessages();
     this.selected.set(null);
-    this.form.reset({ title: `${database.title.slice(0, 94)} (copy)`, url: database.url,
+    this.form.reset({ title: `${database.title.slice(0, 94)} (copy)`, ...this.databaseColors(database), url: database.url,
       username: database.username, password: '', clearPassword: false, teamId: database.teamId, jdbcDriverId: database.jdbcDriverId });
     this.message.set('Connection details copied. Enter a password if needed, then add the new database.');
   }
@@ -91,7 +108,7 @@ export class Databases implements OnInit {
     if (this.busy() || !this.loaded()) return;
     this.clearMessages();
     this.form.markAllAsTouched();
-    if (this.form.invalid) { this.error.set('Enter a title, JDBC URL, username, and select an enabled JDBC driver.'); return; }
+    if (this.form.invalid) { this.error.set('Enter a title, JDBC URL, username, select all three database colors, and select an enabled JDBC driver.'); return; }
     const editing = this.selected();
     const { clearPassword, teamId, ...fields } = this.form.getRawValue();
     const body = { ...fields, ...(!editing && this.maintainerMode() ? {} : { teamId }),
@@ -133,8 +150,24 @@ export class Databases implements OnInit {
 
   private resetForm(database: ManagedDatabase | null): void {
     this.form.reset({ title: database?.title ?? '',
+      ...this.databaseColors(database),
       url: database?.url ?? '', username: database?.username ?? '', password: '', clearPassword: false,
       teamId: database?.teamId ?? null, jdbcDriverId: database?.jdbcDriverId ?? null });
+  }
+
+  private databaseColors(database: ManagedDatabase | null) {
+    return {
+      foregroundColorId: database?.foregroundColorId ?? this.colors()[0]?.id ?? null,
+      backgroundColorId: database?.backgroundColorId ?? this.colors()[0]?.id ?? null,
+      accentColorId: database?.accentColorId ?? this.colors()[0]?.id ?? null
+    };
+  }
+
+  private setDefaultColors(): void {
+    const firstColorId = this.colors()[0]?.id ?? null;
+    for (const control of [this.form.controls.foregroundColorId, this.form.controls.backgroundColorId, this.form.controls.accentColorId]) {
+      if (!this.colors().some(color => color.id === control.value)) control.setValue(firstColorId);
+    }
   }
 
   private clearMessages(): void { this.error.set(''); this.message.set(''); this.validationErrors.set([]); }

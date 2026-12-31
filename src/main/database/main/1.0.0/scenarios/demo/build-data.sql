@@ -50,11 +50,11 @@ select u.id, u.enabled, 'MIGRATION' from "user" u;
 insert into jdbc_driver (id, database_engine, driver_location, driver_class, created_by, created_at, enabled) values
   (1, 'PostgreSQL', 'postgresql-42.7.15.jar', 'org.postgresql.Driver',       1, current_timestamp, true);
 
-insert into "database" (id, team_id, title, foregroung_color, background_color, accent_color, jdbc_driver_id, created_by, created_at, enabled) values
-  (1, 1, 'Accounting', '#30343b','#fff8f0','#f6b26b', 1, 1, current_timestamp, false),
-  (2, 2, 'Sales', '#172033','#f7f3ea','#168c83', 1, 1, current_timestamp, false),
-  (3, 3, 'Research & Development', '#30343b','#fff8f0','#86b2fb', 1, 1, current_timestamp, false),
-  (4, 3, 'Bakery', '#30343b','#cff8f0','#f90409', 1, 1, current_timestamp, false);
+insert into "database" (id, team_id, title, foregroung_color_id, background_color_id, accent_color_id, jdbc_driver_id, created_by, created_at, enabled) values
+  (1, 1, 'Accounting',             39,  5,  2, 1, 1, current_timestamp, false),
+  (2, 2, 'Sales',                  39,  7, 15, 1, 1, current_timestamp, false),
+  (3, 3, 'Research & Development', 39, 29, 12, 1, 1, current_timestamp, false),
+  (4, 3, 'Bakery',                 39,  6, 10, 1, 1, current_timestamp, false);
 
 insert into "query" (id, database_id, team_id, title, description, sql_text,
                        scheduled, email_to, email_subject, created_by, created_at, enabled) values

@@ -102,7 +102,7 @@
         @if (!queryColors().length) {
           <p id="query-color-error" class="field-error">No query colors are configured.</p>
         }
-        <p id="query-color-hint" class="field-hint">Selected: {{ selectedQueryColor() }}. New queries are offered an unused color in the selected database when available. Choose any color to override; reusing colors is allowed.</p>
+        <p id="query-color-hint" class="field-hint">New queries are offered an unused color in the selected database when available. Choose any color to override; reusing colors is allowed.</p>
         <label for="query-description">Description</label>
         <textarea id="query-description" formControlName="description" rows="2" maxlength="10000"></textarea>
         <label for="query-sql">SQL *</label>

@@ -1,5 +1,6 @@
 package app.twentytwenty;
 
+import app.twentytwenty.QueryModels.Color;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.security.Principal;
 import java.util.LinkedHashMap;
@@ -19,13 +20,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class DatabaseManagementController {
     public record Definition(String title, String url, String username,
                              @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String password,
-                             Long jdbcDriverId, Long teamId) {
+                             Long jdbcDriverId, Long teamId, Long foregroundColorId, Long backgroundColorId, Long accentColorId) {
         @Override public String toString() { return "DatabaseDefinition[" + title + "]"; }
     }
     public record Database(long id, String title, String url, String username, long teamId,
-                           long jdbcDriverId, boolean enabled) {}
+                           long jdbcDriverId, boolean enabled, long foregroundColorId, long backgroundColorId, long accentColorId) {}
     public record Status(Boolean enabled) {}
-    private record Locked(SecondaryDatabases.Definition connection, boolean enabled, long teamId, long jdbcDriverId, boolean driverEnabled) {}
+    private record Locked(SecondaryDatabases.Definition connection, boolean enabled, long teamId, long jdbcDriverId,
+                          boolean driverEnabled, long foregroundColorId, long backgroundColorId, long accentColorId) {}
 
     private final JdbcTemplate jdbc;
     private final SecondaryDatabases databases;
@@ -46,13 +48,22 @@ public class DatabaseManagementController {
                         rs.getString("driver_location"), rs.getString("driver_class"), true));
     }
 
+    @GetMapping("/colors")
+    public List<Color> colors(Principal principal) {
+        boolean admin = access.requireManagement(principal);
+        access.activeTeamId(principal, admin);
+        return jdbc.query("select id, rbg from color order by id",
+                (rs, row) -> new Color(rs.getLong("id"), rs.getString("rbg")));
+    }
+
     @GetMapping
     public List<Database> list(Principal principal) {
         boolean admin = access.requireManagement(principal);
         Long activeTeamId = access.activeTeamId(principal, admin);
         // Never select passwords for responses, including responses to administrators.
         return jdbc.query("""
-                select d.id, d.title, d.url, d.username, d.team_id, d.jdbc_driver_id, d.enabled
+                select d.id, d.title, d.url, d.username, d.team_id, d.jdbc_driver_id, d.enabled,
+                       d.foregroung_color_id, d.background_color_id, d.accent_color_id
                 from "database" d where ? or exists (
                   select 1 from "user" u join "grant" g on g.user_id = u.id
                   join role r on r.id = g.role_id join team t on t.id = r.team_id
@@ -62,7 +73,8 @@ public class DatabaseManagementController {
                 """,
                 (rs, row) -> new Database(rs.getLong("id"), rs.getString("title"),
                         rs.getString("url"), rs.getString("username"), rs.getLong("team_id"),
-                        rs.getLong("jdbc_driver_id"), rs.getBoolean("enabled")), admin, principal.getName(), activeTeamId);
+                        rs.getLong("jdbc_driver_id"), rs.getBoolean("enabled"), rs.getLong("foregroung_color_id"),
+                        rs.getLong("background_color_id"), rs.getLong("accent_color_id")), admin, principal.getName(), activeTeamId);
     }
 
     @PostMapping
@@ -72,17 +84,19 @@ public class DatabaseManagementController {
         boolean admin = beginChange(principal);
         Long teamId = admin ? definition.teamId() : access.activeTeamId(principal, false);
         var scopedDefinition = new Definition(definition.title(), definition.url(), definition.username(),
-                definition.password(), definition.jdbcDriverId(), teamId);
+                definition.password(), definition.jdbcDriverId(), teamId, definition.foregroundColorId(),
+                definition.backgroundColorId(), definition.accentColorId());
         var driver = validate(scopedDefinition);
         access.requireTeam(principal, admin, teamId);
         // New registrations are deliberately disabled. No driver is loaded until enabled.
         Long id = jdbc.queryForObject("""
                 insert into "database"(team_id, title, url, username, password, jdbc_driver_id,
+                  foregroung_color_id, background_color_id, accent_color_id,
                   created_by, created_at, enabled)
-                values (?, ?, ?, ?, ?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp, false) returning id
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp, false) returning id
                 """, Long.class, teamId, scopedDefinition.title().trim(), scopedDefinition.url().trim(),
                 scopedDefinition.username().trim(), scopedDefinition.password() == null ? "" : scopedDefinition.password(),
-                driver.id(), principal.getName());
+                driver.id(), scopedDefinition.foregroundColorId(), scopedDefinition.backgroundColorId(), scopedDefinition.accentColorId(), principal.getName());
         if (id == null) throw new IllegalStateException("Database ID was not returned");
         return response(id, scopedDefinition, teamId, driver.id(), false);
     }
@@ -93,7 +107,12 @@ public class DatabaseManagementController {
         boolean admin = beginChange(principal);
         var existing = lock(databaseId);
         access.requireDatabase(principal, admin, databaseId);
-        var driver = validate(definition);
+        var savedDefinition = new Definition(definition.title(), definition.url(), definition.username(), definition.password(),
+                definition.jdbcDriverId(), definition.teamId(),
+                definition.foregroundColorId() == null ? existing.foregroundColorId() : definition.foregroundColorId(),
+                definition.backgroundColorId() == null ? existing.backgroundColorId() : definition.backgroundColorId(),
+                definition.accentColorId() == null ? existing.accentColorId() : definition.accentColorId());
+        var driver = validate(savedDefinition);
         access.requireTeam(principal, admin, definition.teamId());
         if (definition.teamId() != existing.teamId() && Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from "query" where database_id = ?)
@@ -102,14 +121,15 @@ public class DatabaseManagementController {
                     "Move or remove the database's queries before changing its team");
         String password = definition.password() == null ? existing.connection().password() : definition.password();
         if (existing.enabled()) prepare(new SecondaryDatabases.Definition(existing.connection().databaseId(),
-                definition.url().trim(), definition.username().trim(), password, driver.driverLocation(), driver.driverClass()));
+                savedDefinition.url().trim(), savedDefinition.username().trim(), password, driver.driverLocation(), driver.driverClass()));
         jdbc.update("""
                 update "database" set team_id = ?, title = ?, url = ?, username = ?, password = ?, jdbc_driver_id = ?,
+                  foregroung_color_id = ?, background_color_id = ?, accent_color_id = ?,
                   modified_by = (select id from "user" where username = ? and enabled), modified_at = current_timestamp where id = ?
-                """, definition.teamId(), definition.title().trim(), definition.url().trim(), definition.username().trim(), password,
-                driver.id(), principal.getName(), databaseId);
+                """, savedDefinition.teamId(), savedDefinition.title().trim(), savedDefinition.url().trim(), savedDefinition.username().trim(), password,
+                driver.id(), savedDefinition.foregroundColorId(), savedDefinition.backgroundColorId(), savedDefinition.accentColorId(), principal.getName(), databaseId);
         invalidateAfterCommit(existing.connection().databaseId());
-        return response(databaseId, definition, definition.teamId(), driver.id(), existing.enabled());
+        return response(databaseId, savedDefinition, savedDefinition.teamId(), driver.id(), existing.enabled());
     }
 
     @PutMapping("/{databaseId}/enabled")
@@ -124,7 +144,8 @@ public class DatabaseManagementController {
         if (status.enabled()) {
             var connection = existing.connection();
             validate(new Definition("Database", connection.url(), connection.username(),
-                    connection.password(), existing.jdbcDriverId(), existing.teamId()));
+                    connection.password(), existing.jdbcDriverId(), existing.teamId(), existing.foregroundColorId(),
+                    existing.backgroundColorId(), existing.accentColorId()));
             if (!existing.driverEnabled())
                 throw new ParameterValidator.InvalidParameters(Map.of("jdbcDriverId", "Select an enabled JDBC driver"));
             prepare(connection);
@@ -152,12 +173,13 @@ public class DatabaseManagementController {
     private Locked lock(long id) {
         var matches = jdbc.query("""
                 select d.id, d.url, d.username, d.password, d.enabled, d.team_id, d.jdbc_driver_id, j.enabled as driver_enabled,
-                       j.driver_location, j.driver_class
+                       j.driver_location, j.driver_class, d.foregroung_color_id, d.background_color_id, d.accent_color_id
                 from "database" d join jdbc_driver j on j.id = d.jdbc_driver_id where d.id = ? for update of d, j
                 """, (rs, row) -> new Locked(new SecondaryDatabases.Definition(rs.getLong("id"),
                 rs.getString("url"), rs.getString("username"), rs.getString("password"),
                 rs.getString("driver_location"), rs.getString("driver_class")), rs.getBoolean("enabled"), rs.getLong("team_id"),
-                rs.getLong("jdbc_driver_id"), rs.getBoolean("driver_enabled")), id);
+                rs.getLong("jdbc_driver_id"), rs.getBoolean("driver_enabled"), rs.getLong("foregroung_color_id"),
+                rs.getLong("background_color_id"), rs.getLong("accent_color_id")), id);
         if (matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Database not found");
         return matches.getFirst();
     }
@@ -188,7 +210,8 @@ public class DatabaseManagementController {
 
     private Database response(long id, Definition definition, long teamId, long jdbcDriverId, boolean enabled) {
         return new Database(id, definition.title().trim(), definition.url().trim(),
-                definition.username().trim(), teamId, jdbcDriverId, enabled);
+                definition.username().trim(), teamId, jdbcDriverId, enabled, definition.foregroundColorId(),
+                definition.backgroundColorId(), definition.accentColorId());
     }
 
     private JdbcDriverManagementController.JdbcDriver validate(Definition definition) {
@@ -196,6 +219,9 @@ public class DatabaseManagementController {
         if (definition == null) throw new ParameterValidator.InvalidParameters(Map.of("database", "Database details are required"));
         text(errors, "title", definition.title(), 100);
         text(errors, "username", definition.username(), 200);
+        color(errors, "foregroundColorId", definition.foregroundColorId());
+        color(errors, "backgroundColorId", definition.backgroundColorId());
+        color(errors, "accentColorId", definition.accentColorId());
         if (definition.url() == null || !definition.url().trim().startsWith("jdbc:") || definition.url().length() > 4000
                 || definition.url().contains("\n") || definition.url().contains("\r"))
             errors.put("url", "Enter a JDBC URL (at most 4000 characters)");
@@ -219,6 +245,12 @@ public class DatabaseManagementController {
     private void text(Map<String, String> errors, String field, String value, int maximum) {
         if (value == null || value.isBlank() || value.length() > maximum)
             errors.put(field, "Enter a value of at most " + maximum + " characters");
+    }
+
+    private void color(Map<String, String> errors, String field, Long colorId) {
+        if (colorId == null || colorId <= 0 || !Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists(select 1 from color where id = ?)", Boolean.class, colorId)))
+            errors.put(field, "Select a configured color");
     }
 
     @ExceptionHandler(ResponseStatusException.class)

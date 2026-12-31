@@ -17,10 +17,13 @@ public class CatalogRepository {
     private final JdbcTemplate jdbc;
     private static final String BASE_SELECT = """
             select q.*, c.rbg as query_color, d.title as database_title,
-                   d.foregroung_color as database_foreground_color,
-                   d.background_color as database_background_color, d.accent_color as database_accent_color
+                   database_foreground.rbg as database_foreground_color,
+                   database_background.rbg as database_background_color, database_accent.rbg as database_accent_color
             from "query" q join "database" d on d.id = q.database_id and d.team_id = q.team_id
             join color c on c.id = q.color_id
+            join color database_foreground on database_foreground.id = d.foregroung_color_id
+            join color database_background on database_background.id = d.background_color_id
+            join color database_accent on database_accent.id = d.accent_color_id
             """;
     private static final String SELECT = BASE_SELECT + """
             join access a on a.query_id = q.id and a.team_id = q.team_id and a.removed_at is null

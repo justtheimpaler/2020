@@ -148,10 +148,6 @@ export class Admin implements OnInit {
     this.form.controls.colorId.setValue(suggested?.id ?? null, { emitEvent: false });
   }
 
-  selectedQueryColor(): string {
-    return this.queryColors().find(color => color.id === this.form.controls.colorId.value)?.rbg ?? 'None';
-  }
-
   ngOnInit(): void { void this.load(); }
 
   async load(): Promise<void> {

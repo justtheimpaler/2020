@@ -40,7 +40,8 @@ class DatabaseManagementTests {
     private ResultSet driverRow;
     private static final String DEFINITION = """
             {"title":"Reports","url":"jdbc:postgresql://localhost/reports",
-             "username":"reader","password":"private secret","jdbcDriverId":4,"teamId":3}
+             "username":"reader","password":"private secret","jdbcDriverId":4,"teamId":3,
+             "foregroundColorId":39,"backgroundColorId":5,"accentColorId":2}
             """;
 
     @BeforeEach
@@ -51,6 +52,9 @@ class DatabaseManagementTests {
         driverRow = mock(ResultSet.class);
         when(row.getLong("id")).thenReturn(7L);
         when(row.getString("title")).thenReturn("Reports");
+        when(row.getLong("foregroung_color_id")).thenReturn(39L);
+        when(row.getLong("background_color_id")).thenReturn(5L);
+        when(row.getLong("accent_color_id")).thenReturn(2L);
         when(row.getString("url")).thenReturn("jdbc:postgresql://localhost/reports");
         when(row.getString("username")).thenReturn("reader");
         when(row.getLong("team_id")).thenReturn(3L);
@@ -76,11 +80,13 @@ class DatabaseManagementTests {
     void managementRequiresAnAdminOrAssignedMaintainerAndWritesRequireCsrf() throws Exception {
         mvc.perform(get("/api/admin/databases")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/databases/drivers")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/databases/colors")).andExpect(status().isUnauthorized());
         for (String role : List.of("USER", "MAINTAINER", "ADMIN")) {
             // Even a stale ADMIN authority must pass the live catalog role check.
             var other = user("not-an-admin").roles(role);
             mvc.perform(get("/api/admin/databases").with(other)).andExpect(status().isForbidden());
             mvc.perform(get("/api/admin/databases/drivers").with(other)).andExpect(status().isForbidden());
+            mvc.perform(get("/api/admin/databases/colors").with(other)).andExpect(status().isForbidden());
             mvc.perform(post("/api/admin/databases").with(other).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(DEFINITION)).andExpect(status().isForbidden());
             mvc.perform(put("/api/admin/databases/7").with(other).with(csrf())
@@ -115,15 +121,15 @@ class DatabaseManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.teamId").value(3));
         verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), anyString(), anyString(),
-                anyString(), anyString(), eq(4L), eq("boss"));
+                anyString(), anyString(), eq(4L), eq(39L), eq(5L), eq(2L), eq("boss"));
         verify(jdbc).update(startsWith("update \"database\" set team_id"), eq(3L), anyString(), anyString(), anyString(),
-                anyString(), eq(4L), eq("boss"), eq(7L));
+                anyString(), eq(4L), eq(39L), eq(5L), eq(2L), eq("boss"), eq(7L));
 
         mvc.perform(post("/api/admin/databases").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"teamId\":3", "\"teamId\":99")))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").value(3));
         verify(jdbc, times(2)).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), anyString(), anyString(),
-                anyString(), anyString(), eq(4L), eq("boss"));
+                anyString(), anyString(), eq(4L), eq(39L), eq(5L), eq(2L), eq("boss"));
         mvc.perform(put("/api/admin/databases/7").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"teamId\":3", "\"teamId\":99")))
                 .andExpect(status().isForbidden());
@@ -152,6 +158,18 @@ class DatabaseManagementTests {
     }
 
     @Test
+    void administratorsCanListConfiguredDatabaseColors() throws Exception {
+        var color = mock(ResultSet.class);
+        when(color.getLong("id")).thenReturn(39L);
+        when(color.getString("rbg")).thenReturn("#455a64");
+        when(jdbc.query(eq("select id, rbg from color order by id"), any(RowMapper.class)))
+                .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(color, 0)));
+        mvc.perform(get("/api/admin/databases/colors").with(user("root").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(39))
+                .andExpect(jsonPath("$[0].rbg").value("#455a64"));
+    }
+
+    @Test
     void driverListingCanBeEmpty() throws Exception {
         when(jdbc.query(contains("from jdbc_driver where enabled"), any(RowMapper.class))).thenReturn(List.of());
         mvc.perform(get("/api/admin/databases/drivers").with(user("root").roles("ADMIN")))
@@ -163,9 +181,13 @@ class DatabaseManagementTests {
         mvc.perform(post("/api/admin/databases").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(7))
-                .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.password").doesNotExist());
+                .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.foregroundColorId").value(39))
+                .andExpect(jsonPath("$.backgroundColorId").value(5))
+                .andExpect(jsonPath("$.accentColorId").value(2));
         verify(jdbc).queryForObject(startsWith("insert into \"database\""), eq(Long.class), eq(3L), eq("Reports"),
-                eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq("private secret"), eq(4L), eq("root"));
+                eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq("private secret"), eq(4L),
+                eq(39L), eq(5L), eq(2L), eq("root"));
         verifyNoInteractions(databases);
     }
 
@@ -177,6 +199,9 @@ class DatabaseManagementTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("Reports"))
                 .andExpect(jsonPath("$[0].teamId").value(3))
                 .andExpect(jsonPath("$[0].jdbcDriverId").value(4))
+                .andExpect(jsonPath("$[0].foregroundColorId").value(39))
+                .andExpect(jsonPath("$[0].backgroundColorId").value(5))
+                .andExpect(jsonPath("$[0].accentColorId").value(2))
                 .andExpect(jsonPath("$[0].password").doesNotExist());
         verify(row, never()).getString("password");
     }
@@ -229,7 +254,7 @@ class DatabaseManagementTests {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.password").doesNotExist());
             verify(jdbc).update(startsWith("update \"database\" set team_id"), eq(3L), eq("Reports"),
                     eq("jdbc:postgresql://localhost/reports"), eq("reader"), eq(password.equals("null") ? "existing secret" : ""),
-                    eq(4L), eq("root"), eq(7L));
+                    eq(4L), eq(39L), eq(5L), eq(2L), eq("root"), eq(7L));
         }
         verify(databases, never()).prepare(any());
     }
@@ -240,6 +265,9 @@ class DatabaseManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.url").isNotEmpty())
                 .andExpect(jsonPath("$.errors.jdbcDriverId").isNotEmpty());
+        mvc.perform(post("/api/admin/databases").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(DEFINITION.replace("\"foregroundColorId\":39", "\"foregroundColorId\":-1")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.foregroundColorId").isNotEmpty());
         mvc.perform(put("/api/admin/databases/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());

@@ -38,6 +38,15 @@
       <div class="admin-fields">
         <div><label for="database-title">Name *</label><input id="database-title" formControlName="title" required maxlength="100"></div>
       </div>
+      <div class="database-color-fields">
+        <div><label id="database-foreground-color-label" for="database-foreground-color">Foreground color *</label>
+          <app-color-select [id]="'database-foreground-color'" [colors]="colors()" [control]="form.controls.foregroundColorId" [disabled]="busy() || !loaded()" /></div>
+        <div><label id="database-background-color-label" for="database-background-color">Background color *</label>
+          <app-color-select [id]="'database-background-color'" [colors]="colors()" [control]="form.controls.backgroundColorId" [disabled]="busy() || !loaded()" /></div>
+        <div><label id="database-accent-color-label" for="database-accent-color">Accent color *</label>
+          <app-color-select [id]="'database-accent-color'" [colors]="colors()" [control]="form.controls.accentColorId" [disabled]="busy() || !loaded()" /></div>
+      </div>
+      @if (loaded() && !colors().length) { <p class="notice error" role="alert">No database colors are configured.</p> }
       <label for="database-url">JDBC URL *</label>
       <input id="database-url" formControlName="url" required maxlength="4000" autocomplete="off" placeholder="jdbc:postgresql://host:5432/database">
       <p class="field-hint">Use a read-only database account. Keep passwords in the password field, not in the URL.</p>

@@ -254,6 +254,7 @@ describe('20/20', () => {
     expect(databaseList.request.headers.get('X-Active-Team')).toBe('3');
     databaseList.flush([{ id: 8, title: 'Reports', url: 'jdbc:postgresql://db/reports', username: 'reader', teamId: 3, jdbcDriverId: 4, enabled: true }]);
     http.expectOne('/api/admin/databases/drivers').flush([{ id: 4, databaseEngine: 'PostgreSQL', driverLocation: 'postgresql.jar', driverClass: 'org.postgresql.Driver', enabled: true }]);
+    http.expectOne('/api/admin/databases/colors').flush([{ id: 39, rbg: '#455a64' }]);
     http.expectOne('/api/maintainer/summary').flush([{
       id: 3, name: 'Analytics', enabled: true, databases: [{ id: 8, title: 'Reports', enabled: true }], users: [], queries: []
     }]);
