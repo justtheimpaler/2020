@@ -118,14 +118,14 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(8);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .map(button => button.textContent?.trim())).toEqual([
-        'Query Library', 'Role access', 'Queries', 'Users & Roles', 'Databases', 'Team summary', 'Teams', 'JDBC Drivers'
+        'Query Library', 'Role access', 'Queries', 'Users', 'Databases', 'Team summary', 'Teams', 'JDBC Drivers'
       ]);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Queries')).toBe(true);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Teams')).toBe(true);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
-      .some(button => button.textContent?.trim() === 'Users & Roles')).toBe(true);
+      .some(button => button.textContent?.trim() === 'Users')).toBe(true);
     await app.navigate('access');
     fixture.detectChanges();
     http.expectOne('/api/admin/catalog').flush({ users: [], roles: [], databases: [], queries: [] });
@@ -148,7 +148,7 @@ describe('20/20', () => {
     http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#users-roles-title').textContent).toBe('Manage Users & Roles');
+    expect(fixture.nativeElement.querySelector('#users-roles-title').textContent).toBe('Users');
     expect(fixture.nativeElement.querySelector('#users-title').textContent).toBe('Accounts');
     expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Roles');
   });
@@ -216,7 +216,7 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelector('#active-team-select').value).toBe('3');
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .map(button => button.textContent?.trim())).toEqual([
-        'Query Library', 'Role access', 'Queries', 'Users & Roles', 'Databases', 'Team summary'
+        'Query Library', 'Role access', 'Queries', 'Users', 'Databases', 'Team summary'
       ]);
     await app.navigate('users');
     fixture.detectChanges();
@@ -236,8 +236,8 @@ describe('20/20', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(app.screen()).toBe('users');
-    expect(fixture.nativeElement.querySelector('#team-users-roles-title').textContent).toBe('Manage Team Users & Roles');
-    expect(fixture.nativeElement.textContent).toContain('Team member');
+    expect(fixture.nativeElement.querySelector('#team-users-roles-title').textContent).toBe('Users');
+    expect(fixture.nativeElement.textContent).toContain('User--- New User ---');
     expect(fixture.nativeElement.textContent).toContain('Analytics viewer');
     expect(fixture.nativeElement.querySelector('app-users')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-role-grants')).not.toBeNull();
@@ -315,7 +315,7 @@ describe('20/20', () => {
     http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#users-roles-title').textContent).toBe('Manage Users & Roles');
+    expect(fixture.nativeElement.querySelector('#users-roles-title').textContent).toBe('Users');
     expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Roles');
   });
 

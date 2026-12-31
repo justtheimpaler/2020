@@ -211,6 +211,21 @@ Database diagram:
                                                            | |
                                                    parameter query_execution_log
 
+
+                               property
+
+  user_status_history ---> user <--- team_maintainer_grant   jdbc-driver
+                            ^                         |           ^
+                            |                         v           |
+                          grant ---------> role ---> team <--- database
+                                            ^                     ^
+                                            |                     |
+                                         access* -------------> query <--- color
+                                                                 ^ ^
+                                                                 | |
+                                                         parameter query_execution_log
+      
+
 ```
 \* Only a QUERY USER role_grant can be referenced by an access entry.
 
@@ -257,7 +272,7 @@ Team:        created_by  created_at  modified_by  modified_at  enabled
 Database:    created_by  created_at  modified_by  modified_at  enabled
 Role:        created_by  created_at  modified_by  modified_at  enabled
 Grant:       granted_by  granted_at  revoked_by   revoked_at   --
-Access:      granted_by  granted_at  revoked_by   revoked_at   --
+Access:      added_by    added_at    removed_by   removed_at   --
 Query:       created_by  created_at  modified_by  modified_at  enabled
 ```
 
@@ -266,7 +281,9 @@ The tables user, jddc_driver, database, role, grant, access, and query were modi
 
 Rename the page "Users & Roles" as "Users". After the list of team users, consider a dropdown with the option "--- New User ---" and the list of existing users. When new user is selected ask for the username and then add a section to grant roles for him. When an existing user is selected just include the section to grant roles to him. Below that section show the list of roles for the user, with their details and the ability to revoke the role.
 
+There can be only one Team Maintainer role per team. The database was modified by adding a unique index to ensure this rule.
 
+Rename the page "Roles & Access" as "Roles" with main title "Roles". This page should create, enable, and disable roles. For each role it should allow to add and remove query access 
 
 
 

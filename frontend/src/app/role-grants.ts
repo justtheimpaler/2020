@@ -19,6 +19,7 @@ export class RoleGrants implements OnInit {
   private readonly http = inject(HttpClient);
   readonly maintainerMode = input(false);
   readonly sessionExpired = output<void>();
+  readonly grantsChanged = output<void>();
   readonly selectedUser = input<GrantUser | null>(null);
   readonly selectedMember = signal<GrantUser | null>(null);
   readonly activeUser = computed(() => this.maintainerMode() ? this.selectedMember() : this.selectedUser());
@@ -30,6 +31,7 @@ export class RoleGrants implements OnInit {
   readonly grants = signal<RoleGrant[]>([]);
   readonly visibleGrants = computed(() => {
     const userId = this.activeUser()?.id;
+    if (this.maintainerMode() && userId === undefined) return [];
     return userId === undefined ? this.grants() : this.grants().filter(grant => grant.userId === userId);
   });
   readonly loaded = signal(false);
@@ -77,6 +79,7 @@ export class RoleGrants implements OnInit {
       }
       this.form.reset({ roleId: null });
       this.message.set('Role granted. The user must sign in again for the change to take effect.');
+      this.grantsChanged.emit();
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }
@@ -112,6 +115,7 @@ export class RoleGrants implements OnInit {
 
   selectMember(id: number): void {
     this.selectedMember.set(this.users().find(user => user.id === id) ?? null);
+    this.usernameLookup.set('');
     this.clearMessages();
   }
 
@@ -122,6 +126,7 @@ export class RoleGrants implements OnInit {
       const revoked = await firstValueFrom(this.http.delete<RoleGrant>(`/api/admin/grants/${grant.id}`));
       this.grants.update(items => items.map(item => item.id === grant.id ? revoked : item));
       this.message.set('Role revoked. The user’s existing session has been invalidated.');
+      this.grantsChanged.emit();
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }

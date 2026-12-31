@@ -1,9 +1,9 @@
 <section class="admin-panel team-summary-panel" aria-labelledby="team-summary-title">
   <div class="team-summary-heading">
-    <div><p class="eyebrow">{{ databasesOnly() ? 'TEAM DATABASES' : usersAndRolesOnly() ? 'TEAM USERS & ROLES' : 'TEAM OVERVIEW' }}</p><h1 id="team-summary-title">{{ databasesOnly() ? 'Databases' : usersAndRolesOnly() ? 'Users & Roles' : 'Team summary' }}</h1></div>
+    <div><p class="eyebrow">{{ databasesOnly() ? 'TEAM DATABASES' : usersAndRolesOnly() ? 'TEAM USERS' : 'TEAM OVERVIEW' }}</p><h1 id="team-summary-title">{{ databasesOnly() ? 'Databases' : usersAndRolesOnly() ? 'Users' : 'Team summary' }}</h1></div>
     <button type="button" class="secondary" (click)="load()" [disabled]="busy()">Refresh</button>
   </div>
-  <p class="muted">{{ databasesOnly() ? 'Read-only database status for teams you maintain. Administrators manage connection settings and availability.' : usersAndRolesOnly() ? 'Read-only users and their assigned team roles for teams you maintain. Administrators manage accounts and role assignments.' : 'Databases, query access, and query activity for the teams you maintain.' }}</p>
+  <p class="muted">{{ databasesOnly() ? 'Read-only database status for teams you maintain. Administrators manage connection settings and availability.' : usersAndRolesOnly() ? 'Users who currently have roles in the selected team. Manage team role assignments below.' : 'Databases, query access, and query activity for the teams you maintain.' }}</p>
   @if (error()) { <div class="notice error" role="alert">{{ error() }} <button type="button" class="admin-retry" (click)="load()">Retry</button></div> }
   @if (busy()) { <p class="muted" role="status">Loading team summary…</p> }
   @if (loaded() && !teams().length) { <p class="empty" role="status">No teams are assigned to your maintainer role.</p> }

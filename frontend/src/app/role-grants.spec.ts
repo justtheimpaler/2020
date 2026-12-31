@@ -84,7 +84,7 @@ describe('Role grant management', () => {
     expect(page.message()).toContain('Role revoked');
   });
 
-  it('lets maintainers assign a username without checking whether the account exists first', async () => {
+  it('lets maintainers select New User and enter a username for role granting', async () => {
     fixture.componentRef.setInput('maintainerMode', true);
     const loading = page.load();
     http.expectOne('/api/admin/grants').flush({
@@ -93,6 +93,9 @@ describe('Role grant management', () => {
       grants: []
     });
     await loading;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#team-member').options[0].textContent.trim()).toBe('--- New User ---');
+    expect(fixture.nativeElement.querySelector('#team-user-lookup')).not.toBeNull();
     page.usernameLookup.set('bob123');
     page.form.setValue({ roleId: 31 });
     const assigning = page.grantRole();
@@ -102,6 +105,25 @@ describe('Role grant management', () => {
     await assigning;
     expect(page.selectedMember()?.username).toBe('bob123');
     expect(page.message()).toContain('Role granted');
+  });
+
+  it('shows only the selected existing user’s grants and hides the new username input', async () => {
+    fixture.componentRef.setInput('maintainerMode', true);
+    const loading = page.load();
+    const other: RoleGrant = { ...active, id: 9, userId: 8, username: 'other1' };
+    http.expectOne('/api/admin/grants').flush({
+      users: [{ id: 7, username: 'alice1', enabled: true }, { id: 8, username: 'other1', enabled: true }],
+      roles: [{ id: 31, name: 'Sales Maintainer', role: 'TEAM MAINTAINER', teamId: 3, teamName: 'Sales Team', enabled: true }],
+      grants: [active, other]
+    });
+    await loading;
+    page.selectMember(7);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#team-user-lookup')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('alice1');
+    expect(fixture.nativeElement.querySelector('tbody').textContent).not.toContain('other1');
+    expect(fixture.nativeElement.textContent).toContain('Revoke');
   });
 
   it('creates team role definitions and toggles their enabled state', async () => {

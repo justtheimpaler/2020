@@ -34,13 +34,13 @@
           <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Role access</button>
           <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
           @if (user()?.admin) {
-            <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users &amp; Roles</button>
+            <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
             <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
             <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
             <button type="button" [class.primary]="screen() === 'teams'" [attr.aria-current]="screen() === 'teams' ? 'page' : null" (click)="navigate('teams')" [disabled]="busy()">Teams</button>
             <button type="button" [class.primary]="screen() === 'jdbc-drivers'" [attr.aria-current]="screen() === 'jdbc-drivers' ? 'page' : null" (click)="navigate('jdbc-drivers')" [disabled]="busy()">JDBC Drivers</button>
           } @else {
-            <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users &amp; Roles</button>
+            <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
             <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
             <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
           }
@@ -77,17 +77,17 @@
     } @else {
     @if (user()?.admin && screen() === 'users') {
       <section class="admin-panel user-roles-panel" aria-labelledby="users-roles-title">
-        <h1 id="users-roles-title">Manage Users &amp; Roles</h1>
+        <h1 id="users-roles-title">Users</h1>
         <p class="muted">Manage accounts and assign or revoke application roles from one place.</p>
         <app-users #userManagement [currentUsername]="user()!.username" (usersChanged)="refresh(); roleGrantManagement.load()" (sessionExpired)="adminSessionExpired()" />
         <app-role-grants #roleGrantManagement [selectedUser]="userManagement.selected()" (sessionExpired)="adminSessionExpired()" />
       </section>
     } @else if (canManage() && screen() === 'users') {
       <section class="admin-panel user-roles-panel" aria-labelledby="team-users-roles-title">
-        <h1 id="team-users-roles-title">Manage Team Users &amp; Roles</h1>
-        <p class="muted">Manage team membership by assigning or revoking team-scoped roles. Account creation, credentials, and global administrator roles remain administrator-only.</p>
-        <app-team-summary [usersAndRolesOnly]="true" (sessionExpired)="adminSessionExpired()" />
-        <app-role-grants [maintainerMode]="true" (sessionExpired)="adminSessionExpired()" />
+        <h1 id="team-users-roles-title">Users</h1>
+        <p class="muted">Review team users, then select an existing user or enter a username to grant team-scoped roles. Account credentials and global administrator roles remain administrator-only.</p>
+        <app-team-summary #teamUserSummary [usersAndRolesOnly]="true" (sessionExpired)="adminSessionExpired()" />
+        <app-role-grants [maintainerMode]="true" (grantsChanged)="teamUserSummary.load()" (sessionExpired)="adminSessionExpired()" />
       </section>
     } @else if (canManage() && screen() === 'team-summary') {
       <app-team-summary (sessionExpired)="adminSessionExpired()" />
