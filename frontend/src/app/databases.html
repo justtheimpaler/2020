@@ -58,9 +58,10 @@
       @if (loaded() && !colors().length) { <p class="notice error" role="alert">No database colors are configured.</p> }
       <label for="database-url">JDBC URL *</label>
       <input id="database-url" formControlName="url" required maxlength="4000" autocomplete="off" placeholder="jdbc:postgresql://host:5432/database">
-      <p class="field-hint">Use a read-only database account. Keep passwords in the password field, not in the URL.</p>
+      <p class="field-hint">Keep passwords in the password field, not in the URL.</p>
       <label for="database-username">Database username *</label>
       <input id="database-username" formControlName="username" required maxlength="200" autocomplete="off">
+      <p class="field-hint"><strong>Note: always use a read-only database account.</strong></p>
       <label for="database-password">{{ selected() ? 'Password (leave empty to keep the current password)' : 'Password' }}</label>
       <input id="database-password" type="password" formControlName="password" maxlength="4096" autocomplete="new-password">
       @if (selected()) { <label class="checkbox-label"><input type="checkbox" formControlName="clearPassword">Clear the saved password (passwordless connection)</label> }

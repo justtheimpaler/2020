@@ -305,10 +305,17 @@
 
 @if (selected(); as selection) {
   @if (!result() && !selection.query.scheduled && selection.query.parameters.length > 0) {
-    <div class="modal-backdrop">
-      <section #parameterPanel class="parameter-panel" role="dialog" aria-modal="true" aria-labelledby="parameter-title" tabindex="-1" (keydown.escape)="cancel()">
-        <p class="eyebrow">{{ selection.action }} · QUERY PARAMETERS</p>
-        <h2 id="parameter-title">{{ selection.query.title }}</h2>
+    <div class="modal-backdrop" (click)="cancel()">
+      <section #parameterPanel class="parameter-panel query-parameter-panel" role="dialog" aria-modal="true" aria-labelledby="parameter-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown.escape)="cancel()">
+        <div class="parameter-panel-heading">
+          <div>
+            <p class="eyebrow">{{ selection.action }} · QUERY PARAMETERS</p>
+            <h2 id="parameter-title">{{ selection.query.title }}</h2>
+          </div>
+          <button type="button" class="secondary parameter-close-button" aria-label="Close parameters" title="Close parameters" (click)="cancel()" [disabled]="busy()">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
         <p class="muted">Enter the parameters below. Values will be validated before the query runs.</p>
         @if (error()) { <div class="notice error" role="alert">{{ error() }}</div> }
         <form [formGroup]="parameterForm" (ngSubmit)="run()">

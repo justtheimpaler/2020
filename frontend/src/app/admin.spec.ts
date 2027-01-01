@@ -13,6 +13,7 @@ describe('Administration', () => {
   const palette = Array.from({ length: 40 }, (_, index) => ({
     id: 101 + index * 3, rbg: '#' + (0x100000 + index).toString(16).toUpperCase(), vividColor: index < 3
   }));
+  const parameterTypeOptions = [...parameterTypes].reverse().map(type => ({ type, caption: `Caption ${type}` }));
   const catalog: AdminCatalog = {
     users: [{ id: 7, username: 'alice', enabled: true, admin: false }],
     roles: [
@@ -22,7 +23,8 @@ describe('Administration', () => {
     ],
     databases: [{ id: 2, title: 'Sales', enabled: true, teamId: 2 }],
     queries: [{ id: 204, databaseId: 2, databaseTitle: 'Sales', title: 'Sales totals', enabled: true, colorId: palette[0].id }],
-    queryColors: palette
+    queryColors: palette,
+    parameterTypes: parameterTypeOptions
   };
 
   beforeEach(async () => {
@@ -1338,12 +1340,8 @@ describe('Administration', () => {
   it('offers every parameter type and shows range and weekday SQL bindings', () => {
     prepareQuery();
     const options: NodeListOf<HTMLOptionElement> = fixture.nativeElement.querySelectorAll('#parameter-type-0 option');
-    expect(Array.from(options, option => option.value)).toEqual([
-      'STRING', 'STRING_SELECT_ONE_RADIO', 'STRING_SELECT_ONE_DROPDOWN', 'STRING_SELECT_MANY',
-      'NUMERIC', 'NUMERIC_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_MANY',
-      'BOOLEAN', 'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS', 'WEEKDAY', 'MONTH',
-      'TIME', 'TIME_RANGE', 'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'
-    ]);
+    expect(Array.from(options, option => option.value)).toEqual(parameterTypeOptions.map(option => option.type));
+    expect(Array.from(options, option => option.textContent?.trim())).toEqual(parameterTypeOptions.map(option => option.caption));
     admin.parameters.at(0).controls.type.setValue('DATE_TIME_RANGE');
     admin.parameters.at(0).controls.pattern.setValue('invalid regex [');
     admin.changeType(0);

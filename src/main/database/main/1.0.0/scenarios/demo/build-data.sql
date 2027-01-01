@@ -37,13 +37,14 @@ insert into role (id,  name,                      team_id, role_type,         cr
                  (216, 'Reporting User',          3,       'QUERY USER',      1,          current_timestamp, true);
 insert into "grant" (id,   user_id, role_id, granted_by, granted_at) values
                     (1010, 3,       211,     1,          current_timestamp),
+                    (1020, 3,       212,     1,          current_timestamp),
                     (1011, 5,       212,     1,          current_timestamp),
                     (1012, 4,       213,     1,          current_timestamp),
                     (1013, 6,       214,     1,          current_timestamp),
                     (1014, 7,       215,     1,          current_timestamp),
                     (1015, 8,       216,     1,          current_timestamp),
                     (1016, 9,       211,     1,          current_timestamp),
-                    (1017, 11,       213,     1,          current_timestamp),
+                    (1017, 11,      213,     1,          current_timestamp),
                     (1018, 10,      212,     1,          current_timestamp),
                     (1019, 12,      214,     1,          current_timestamp);
 
@@ -443,5 +444,65 @@ set email_to = 'anne.smith@company.com',
 where scheduled and email_to is null;
 
 
-  
+INSERT INTO query (id,team_id,database_id,color_id,title,description,sql_text,preview_limit,scheduled,cron_schedule,schedule_options,attachment_type,email_from,email_to,email_cc,email_subject,email_body,created_by,created_at,modified_by,modified_at,enabled) VALUES (217,1,1,3,'Test of Parameter Types','Test of parameters','select * from purchase
+where phase = :phase1 or phase = :phase2 or phase = :phase3 or phase in (:phases) or priority = :p1 or priority = :p2 or priority = :p3 or priority in (:ps)',
+   10000,false,null,null,'XLSX',null,null,null,null,null,3,{ts '2027-01-01 17:19:37.604627'},null,null,true);
+
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (22,217,false,1,'phase1','phase1','STRING',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (23,217,false,2,'phase2','phase2','STRING_SELECT_ONE_RADIO',true,null,null,null,null,'ACCEPTED,CANCELED,FULFILLED');
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (24,217,false,3,'phase3','phase3','STRING_SELECT_ONE_DROPDOWN',true,null,null,null,null,'ACCEPTED,REQUESTED,FULFILLED');
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (25,217,false,4,'phases','phases','STRING_SELECT_MANY',true,null,null,null,null,'ACCEPTED,REQUESTED,FULFILLED,CANCELED');
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (26,217,false,5,'p1','p1','NUMERIC',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (27,217,false,6,'p2','p2','NUMERIC_SELECT_ONE_RADIO',true,null,null,null,null,'1,2,5,10,20,50,100,200,500,1000');
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (28,217,false,7,'p3','p3','NUMERIC_SELECT_ONE_DROPDOWN',true,null,null,null,null,'1,2,5,10,20,50,100,200,500,1000');
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (29,217,false,8,'ps','ps','NUMERIC_SELECT_MANY',true,null,null,null,null,'1,2,5,10,20,50,100,200,500,1000');
+
+INSERT INTO access (id,role_id,team_id,role_type,query_id,added_by,added_at,removed_by,removed_at) VALUES (22,212,1,'QUERY USER',217,3,{ts '2027-01-01 17:28:01.547099'},null,null);
+
+INSERT INTO query (id,team_id,database_id,color_id,title,description,sql_text,preview_limit,scheduled,cron_schedule,schedule_options,attachment_type,email_from,email_to,email_cc,email_subject,email_body,created_by,created_at,modified_by,modified_at,enabled) VALUES (218,1,1,13,'Test Parameter Types #2','Test Parameter Types #2','select * from purchase
+where :currentyear
+   or requested_on = :date
+   or fulfilled_at::time = :time
+   or fulfilled_at < :ts
+   or extract(isodow from requested_on) = :dow
+   or extract(year from requested_on) = :year
+   or extract(month from requested_on) = :month
+   or requested_on = :ym',
+   10000,false,null,null,'XLSX',null,null,null,null,null,3,{ts '2027-01-01 17:37:07.257573'},null,null,true);
+   
+
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (30,218,false,1,'currentyear','Current Year?','BOOLEAN',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (31,218,false,2,'date','Date','DATE',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (32,218,false,3,'time','Time','TIME',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (33,218,false,4,'ts','Date and Time','DATETIME',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (34,218,false,5,'dow','Weekday','WEEKDAY',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (35,218,false,6,'year','Year','YEAR',true,null,null,1900,2100,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (36,218,false,7,'month','Month','MONTH',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (37,218,false,8,'ym','Year/Month','YEAR_MONTH',true,null,null,null,null,null);
+
+INSERT INTO access (id,role_id,team_id,role_type,query_id,added_by,added_at,removed_by,removed_at) VALUES (23,212,1,'QUERY USER',218,3,{ts '2027-01-01 17:37:07.257573'},null,null);
+
+INSERT INTO query (id,team_id,database_id,color_id,title,description,sql_text,preview_limit,scheduled,cron_schedule,schedule_options,attachment_type,email_from,email_to,email_cc,email_subject,email_body,created_by,created_at,modified_by,modified_at,enabled) VALUES (219,1,1,13,'Test Parameter Types #3','Test Parameter Types #2','select * from purchase
+where requested_on between :dr_from and :dr_to
+   or fulfilled_at::time between :tr_from and :tr_to
+   or fulfilled_at between :tsr_from and :tsr_to
+   or extract(isodow from requested_on) in (:dows)
+   or extract(year from requested_on) between :yr_from and :yr_to
+   or requested_on between :ymr_from and :ymr_to',
+   10000,false,null,null,'XLSX',null,null,null,null,null,3,{ts '2027-01-01 17:42:38.806943'},null,null,true);
+   
+
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (38,219,false,1,'dr','Date Range','DATE_RANGE',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (39,219,false,2,'tr','Time Range','TIME_RANGE',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (40,219,false,3,'tsr','Date and Time Range','DATE_TIME_RANGE',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (41,219,false,4,'dows','Weekdays','SET_OF_WEEKDAYS',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (42,219,false,5,'yr','Year Range','YEAR_RANGE',true,null,null,null,null,null);
+INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (43,219,false,6,'ymr','Year/Month Range','YEAR_MONTH_RANGE',true,null,null,null,null,null);
+
+INSERT INTO access (id,role_id,team_id,role_type,query_id,added_by,added_at,removed_by,removed_at) VALUES (24,212,1,'QUERY USER',219,3,{ts '2027-01-01 17:44:12.604124'},null,null);
+   
+
+select setval(pg_get_serial_sequence('query', 'id'), (select max(id) from query));                   
+select setval(pg_get_serial_sequence('parameter', 'id'), (select max(id) from parameter));                   
+select setval(pg_get_serial_sequence('access', 'id'), (select max(id) from access));                   
     

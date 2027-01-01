@@ -66,7 +66,7 @@
     }
   } @else {
     <h1 id="create-title">Manage Queries</h1>
-    <p class="muted">Team maintainers author SQL queries. Queries execute through the existing read-only report connection. Select one or more query-user roles to grant report access when creating or saving a query.</p>
+    <p class="muted">Team maintainers author SQL queries that are executed using the predefined read-only database connection. The queries can be added to existing roles.</p>
     <label for="edit-query">Create or edit a query</label>
     <select #querySelect id="edit-query" [value]="editingQuery()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectQuery(+querySelect.value); querySelect.value = (editingQuery()?.id ?? '').toString()">
       <option value="">--- New query ---</option>
@@ -195,7 +195,7 @@
                 <div><label [for]="'parameter-label-' + index">Label *</label><input [id]="'parameter-label-' + index" formControlName="label" required maxlength="200"></div>
                 <div><label [for]="'parameter-type-' + index">Type</label>
                   <select [id]="'parameter-type-' + index" formControlName="type" (change)="changeType(index)">
-                    @for (type of types; track type) { <option [value]="type">{{ type }}</option> }
+                    @for (type of types(); track type.type) { <option [value]="type.type">{{ type.caption }}</option> }
                   </select>
                 </div>
                 <label class="checkbox-label"><input type="checkbox" formControlName="required"> Required value (false is valid for BOOLEAN)</label>

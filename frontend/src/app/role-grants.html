@@ -1,7 +1,7 @@
 <section class="role-grant-management-section" aria-labelledby="role-grants-title">
   @if (roleManagementMode()) {
     <h1 id="role-grants-title">Manage Roles</h1>
-    <p class="muted">Create and enable or disable roles. Select a query-user role in Query access below to add or remove its query permissions. Each team can have only one enabled Team Maintainer role.</p>
+    <p class="muted">Create, enable, and disable roles. Add or remove queries from a role.</p>
   } @else {
     <h2 id="role-grants-title">Roles</h2>
     <p class="muted">{{ maintainerMode() ? 'Grant and revoke team-local maintainer and query-user roles for existing team users or a new username. Credentials remain administrator-managed.' : 'Assign named role definitions to the account selected in the Accounts section. Every grant and revocation remains in the audit history.' }}</p>

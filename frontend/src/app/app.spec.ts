@@ -1162,6 +1162,31 @@ describe('20/20', () => {
     expect(app.selected()?.query.id).toBe(query.id);
   });
 
+  it('closes the parameter dialog with its close button or an outside click only', () => {
+    showCatalog();
+    app.choose(query, 'preview');
+    fixture.detectChanges();
+
+    const backdrop: HTMLElement = fixture.nativeElement.querySelector('.modal-backdrop');
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.query-parameter-panel');
+    const close: HTMLButtonElement = panel.querySelector('[aria-label="Close parameters"]')!;
+    expect(close.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+
+    panel.click();
+    fixture.detectChanges();
+    expect(app.selected()).not.toBeNull();
+
+    close.click();
+    fixture.detectChanges();
+    expect(app.selected()).toBeNull();
+
+    app.choose(query, 'preview');
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.modal-backdrop') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(app.selected()).toBeNull();
+  });
+
   it('submits parameters as data and displays the returned preview', async () => {
     app.choose(query, 'preview');
     app.parameterForm.controls['amount'].setValue('12.5');

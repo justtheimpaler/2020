@@ -117,6 +117,10 @@ th { background: #eef2fa; position: sticky; top: 0; }
 th, td { padding: .4rem .6rem; border-bottom: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
 .modal-backdrop { position: fixed; inset: 0; background: #111c3680; display: flex; justify-content: center; align-items: center; padding: 1rem; z-index: 10; }
 .parameter-panel { background: #fff; border: 1px solid var(--border); border-radius: 9px; padding: 1.25rem; width: min(100%, 520px); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px #0004; }
+.query-parameter-panel { width: min(100%, 760px); }
+.parameter-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.parameter-panel-heading .eyebrow { margin-bottom: .5rem; }
+.parameter-close-button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 34px; width: 34px; min-height: 34px; padding: .3rem; }
 .parameter-panel h2 { margin-bottom: .65rem; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
 .field-hint { font-size: .75rem; color: #728099; padding-top: .3rem; overflow-wrap: anywhere; }

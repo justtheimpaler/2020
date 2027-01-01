@@ -54,6 +54,13 @@ describe('Database management', () => {
     expect(page.form.controls.jdbcDriverId.value).toBeNull();
   });
 
+  it('shows a bold read-only account warning beside the username field', () => {
+    const username: HTMLInputElement = fixture.nativeElement.querySelector('#database-username');
+    const hint = username.nextElementSibling as HTMLElement;
+    expect(hint.classList.contains('field-hint')).toBe(true);
+    expect(hint.querySelector('strong')?.textContent?.trim()).toBe('Note: always use a read-only database account.');
+  });
+
   it('renders the three database theme colors side by side directly below the name', () => {
     const title = fixture.nativeElement.querySelector('#database-title') as HTMLInputElement;
     const colorSelectors = Array.from(fixture.nativeElement.querySelectorAll('.database-color-fields app-color-select')) as HTMLElement[];

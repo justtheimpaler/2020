@@ -31,8 +31,9 @@ public class AdminController {
     public record ManagedRole(long id, String name, RoleGrantController.Role role, Long teamId, String teamName, boolean enabled) {}
     public record ManagedDatabase(long id, String title, boolean enabled, long teamId) {}
     public record ManagedQuery(long id, long databaseId, String databaseTitle, String title, boolean enabled, long colorId) {}
+    public record ParameterTypeOption(String type, String caption) {}
     public record Catalog(List<ManagedUser> users, List<ManagedRole> roles, List<ManagedDatabase> databases,
-                          List<ManagedQuery> queries, List<Color> queryColors) {}
+                          List<ManagedQuery> queries, List<Color> queryColors, List<ParameterTypeOption> parameterTypes) {}
     private record RoleTarget(RoleGrantController.Role role, Long teamId, boolean enabled) {}
     private record QueryRole(long id, boolean enabled) {}
     public record NewParameter(String name, String label, ParameterType type, boolean required,
@@ -144,7 +145,9 @@ public class AdminController {
                         """, (rs, row) -> new ManagedQuery(rs.getLong("id"), rs.getLong("database_id"),
                         rs.getString("database_title"), rs.getString("title"), rs.getBoolean("enabled"), rs.getLong("color_id")),
                         admin, principal.getName(), activeTeamId), jdbc.query("select id, rbg, vivid_color from color order by id",
-                        (rs, row) -> new Color(rs.getLong("id"), rs.getString("rbg"), rs.getBoolean("vivid_color"))));
+                        (rs, row) -> new Color(rs.getLong("id"), rs.getString("rbg"), rs.getBoolean("vivid_color"))),
+                jdbc.query("select type, caption from parameter_type order by ordering",
+                        (rs, row) -> new ParameterTypeOption(rs.getString("type"), rs.getString("caption"))));
     }
 
     @GetMapping("/roles/{roleId}/queries")

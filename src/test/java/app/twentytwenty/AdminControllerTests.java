@@ -416,6 +416,29 @@ class AdminControllerTests {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void exposesParameterTypeCaptionsInDatabaseOrdering() throws Exception {
+        var weekday = mock(ResultSet.class);
+        when(weekday.getString("type")).thenReturn("WEEKDAY");
+        when(weekday.getString("caption")).thenReturn("Weekday caption");
+        var month = mock(ResultSet.class);
+        when(month.getString("type")).thenReturn("MONTH");
+        when(month.getString("caption")).thenReturn("Month caption");
+        when(jdbc.query(eq("select type, caption from parameter_type order by ordering"), any(RowMapper.class)))
+                .thenAnswer(invocation -> {
+                    RowMapper<AdminController.ParameterTypeOption> mapper = invocation.getArgument(1);
+                    return List.of(mapper.mapRow(weekday, 0), mapper.mapRow(month, 1));
+                });
+
+        mvc.perform(get("/api/admin/catalog").with(user("root").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parameterTypes[0].type").value("WEEKDAY"))
+                .andExpect(jsonPath("$.parameterTypes[0].caption").value("Weekday caption"))
+                .andExpect(jsonPath("$.parameterTypes[1].type").value("MONTH"))
+                .andExpect(jsonPath("$.parameterTypes[1].caption").value("Month caption"));
+    }
+
+    @Test
     void omittedColorPreservesTheExistingReferenceWhenEditing() throws Exception {
         mvc.perform(put("/api/admin/queries/204").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(DEFINITION)).andExpect(status().isNoContent());

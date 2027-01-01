@@ -6,11 +6,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import type { Parameter, QueryCard, QueryResult } from './app';
 import { ScheduleEditor, cronDescription, scheduleFields, scheduleForm, scheduleValues } from './schedule';
-import { choiceValuesValidator, defaultYearMaximum, defaultYearMinimum, isChoice, isRange, parameterTypes, parameterValueValidator, supportsMaxLength, supportsPattern } from './parameters';
+import { choiceValuesValidator, defaultYearMaximum, defaultYearMinimum, isChoice, isRange, parameterValueValidator, supportsMaxLength, supportsPattern } from './parameters';
+import type { ParameterType } from './parameters';
 import { ParameterInput } from './parameter-input';
 import { ColorSelect } from './color-select';
 
 export interface QueryColor { id: number; rbg: string; vividColor: boolean }
+export interface ParameterTypeOption { type: ParameterType; caption: string }
 export interface RoleQueryAccess { queryId: number; addedBy: string; addedAt: string }
 export interface RoleQueryAccessHistory extends RoleQueryAccess {
   id: number; removedBy: string | null; removedAt: string | null;
@@ -22,6 +24,7 @@ export interface AdminCatalog {
   databases: { id: number; title: string; enabled: boolean; teamId: number }[];
   queries: { id: number; databaseId: number; databaseTitle: string; title: string; enabled: boolean; colorId?: number | null }[];
   queryColors?: QueryColor[];
+  parameterTypes: ParameterTypeOption[];
 }
 
 export interface QueryDetails {
@@ -78,7 +81,7 @@ export class Admin implements OnInit {
   readonly maintainerMode = input(false);
   readonly catalogChanged = output<void>();
   readonly sessionExpired = output<void>();
-  readonly catalog = signal<AdminCatalog>({ users: [], roles: [], databases: [], queries: [] });
+  readonly catalog = signal<AdminCatalog>({ users: [], roles: [], databases: [], queries: [], parameterTypes: [] });
   readonly soleMaintainerDatabase = computed(() => this.maintainerMode() && this.catalog().databases.length === 1
     ? this.catalog().databases[0] : null);
   readonly queryColors = computed(() => this.catalog().queryColors ?? []);
@@ -115,7 +118,7 @@ export class Admin implements OnInit {
   readonly legacyCron = signal('');
   readonly cronDescription = cronDescription;
   readonly scheduleForm = scheduleForm();
-  readonly types = parameterTypes;
+  readonly types = computed(() => this.catalog().parameterTypes);
   readonly isChoice = isChoice;
   readonly isRange = isRange;
   readonly supportsPattern = supportsPattern;
