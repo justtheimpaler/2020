@@ -118,7 +118,7 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(8);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .map(button => button.textContent?.trim())).toEqual([
-        'Query Library', 'Queries', 'Roles', 'Users', 'Databases', 'Team summary', 'Teams', 'JDBC Drivers'
+        'Query Library', 'Queries', 'Users', 'Roles', 'Databases', 'Team summary', 'Teams', 'JDBC Drivers'
       ]);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Queries')).toBe(true);
@@ -220,7 +220,7 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelector('#active-team-select').value).toBe('3');
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .map(button => button.textContent?.trim())).toEqual([
-        'Query Library', 'Queries', 'Roles', 'Users', 'Databases', 'Team summary'
+        'Query Library', 'Queries', 'Users', 'Roles', 'Databases', 'Team summary'
       ]);
     await app.navigate('users');
     fixture.detectChanges();

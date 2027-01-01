@@ -32,15 +32,14 @@
         @if (!needsTeamSelection()) {
           <button type="button" [class.primary]="screen() === 'library'" [attr.aria-current]="screen() === 'library' ? 'page' : null" (click)="navigate('library')" [disabled]="busy()">Query Library</button>
           <button type="button" [class.primary]="screen() === 'create'" [attr.aria-current]="screen() === 'create' ? 'page' : null" (click)="navigate('create')" [disabled]="busy()">Queries</button>
+          <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
           <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Roles</button>
           @if (user()?.admin) {
-            <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
             <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
             <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
             <button type="button" [class.primary]="screen() === 'teams'" [attr.aria-current]="screen() === 'teams' ? 'page' : null" (click)="navigate('teams')" [disabled]="busy()">Teams</button>
             <button type="button" [class.primary]="screen() === 'jdbc-drivers'" [attr.aria-current]="screen() === 'jdbc-drivers' ? 'page' : null" (click)="navigate('jdbc-drivers')" [disabled]="busy()">JDBC Drivers</button>
           } @else {
-            <button type="button" [class.primary]="screen() === 'users'" [attr.aria-current]="screen() === 'users' ? 'page' : null" (click)="navigate('users')" [disabled]="busy()">Users</button>
             <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
             <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
           }
