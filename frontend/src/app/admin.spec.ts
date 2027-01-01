@@ -4,13 +4,14 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { Admin, AdminCatalog, QueryDetails } from './admin';
 import { parameterTypes } from './parameters';
 import type { Parameter } from './app';
+import { vi } from 'vitest';
 
 describe('Administration', () => {
   let fixture: ComponentFixture<Admin>;
   let admin: Admin;
   let http: HttpTestingController;
   const palette = Array.from({ length: 40 }, (_, index) => ({
-    id: 101 + index * 3, rbg: '#' + (0x100000 + index).toString(16).toUpperCase()
+    id: 101 + index * 3, rbg: '#' + (0x100000 + index).toString(16).toUpperCase(), vividColor: index < 3
   }));
   const catalog: AdminCatalog = {
     users: [{ id: 7, username: 'alice', enabled: true, admin: false }],
@@ -36,7 +37,7 @@ describe('Administration', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => { vi.restoreAllMocks(); http.verify(); });
 
   it('defaults the query preview row limit to 10000', () => {
     expect(admin.form.controls.previewLimit.value).toBe(10000);
@@ -58,7 +59,8 @@ describe('Administration', () => {
     return event;
   }
 
-  it('shows every color swatch without visible RGB details and suggests an unused database color', () => {
+  it('shows every color swatch without RGB details and suggests a random vivid color', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
     fixture.componentRef.setInput('mode', 'create');
     admin.catalog.update(value => ({ ...value, queryColors: palette, queries: [
       { ...catalog.queries[0], colorId: palette[0].id },
@@ -90,17 +92,39 @@ describe('Administration', () => {
     expect(document.activeElement).toBe(trigger);
     expect(fixture.nativeElement.querySelector('.query-color-swatch').style.getPropertyValue('--query-color')).toBe(palette[0].rbg);
     expect(fixture.nativeElement.querySelector('#query-color-hint').textContent).not.toContain(palette[0].rbg);
+    expect(fixture.nativeElement.querySelector('#query-color-hint').textContent).toContain('preselected with a random vivid color');
     admin.form.controls.databaseId.setValue(3);
     expect(admin.form.controls.colorId.value).toBe(palette[0].id);
   });
 
-  it('uses the least-used color when every palette color is already used', () => {
+  it('describes maintainer query authoring without the incorrect database assignment claim', () => {
+    fixture.componentRef.setInput('mode', 'create');
+    fixture.detectChanges();
+    const description = fixture.nativeElement.querySelector('#create-title').nextElementSibling.textContent;
+    expect(description).toContain('team maintainers can author SQL');
+    expect(description).not.toContain('Maintainers can manage queries only in databases assigned by an administrator.');
+  });
+
+  it('preselects a random vivid color when opening a new query form', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    fixture.componentRef.setInput('mode', 'create');
+    const loading = admin.load();
+    http.expectOne('/api/admin/catalog').flush(catalog);
+    await loading;
+    fixture.detectChanges();
+
+    expect(admin.form.controls.colorId.value).toBe(palette[1].id);
+    expect(palette.filter(color => color.vividColor).map(color => color.id)).toContain(admin.form.controls.colorId.value);
+  });
+
+  it('offers a random vivid color even when it is already used in the database', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
     admin.catalog.update(value => ({ ...value, queryColors: palette, queries: [
       ...palette.map((color, index) => ({ ...catalog.queries[0], id: index + 1, colorId: color.id })),
       { ...catalog.queries[0], id: 100, colorId: palette[0].id }
     ] }));
     admin.form.controls.databaseId.setValue(2);
-    expect(admin.form.controls.colorId.value).toBe(palette[1].id);
+    expect(admin.form.controls.colorId.value).toBe(palette[2].id);
   });
 
   it('saves dropdown selections as numeric IDs and includes them in subsequent color suggestions', async () => {
@@ -118,7 +142,7 @@ describe('Administration', () => {
     await saving;
     expect(admin.catalog().queries.find(query => query.id === 305)?.colorId).toBe(palette[1].id);
     admin.form.controls.databaseId.setValue(2);
-    expect(admin.form.controls.colorId.value).toBe(palette[2].id);
+    expect(palette.slice(0, 3).map(color => color.id)).toContain(admin.form.controls.colorId.value);
   });
 
   it('loads and preserves a saved color while editing or changing its database', async () => {
@@ -568,7 +592,8 @@ describe('Administration', () => {
     fixture.detectChanges();
     expect(admin.form.controls.databaseId.value).toBe(2);
     expect(fixture.nativeElement.querySelector('#query-database')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Database: Sales');
+    expect(fixture.nativeElement.textContent).not.toContain('Database: Sales');
+    expect((fixture.nativeElement.querySelector('#edit-query') as HTMLSelectElement).options[1].textContent).not.toContain('Sales /');
 
     admin.form.patchValue({ title: 'Sole database report', sql: 'select 1' });
     const saving = admin.createQuery();
@@ -585,6 +610,7 @@ describe('Administration', () => {
     fixture.detectChanges();
     expect(admin.form.controls.databaseId.value).toBe(2);
     expect(fixture.nativeElement.querySelector('#query-database')).toBeNull();
+    expect((fixture.nativeElement.querySelector('#edit-query') as HTMLSelectElement).options[1].textContent).not.toContain('Sales /');
   });
 
   it('keeps database selection available to maintainers with multiple team databases', async () => {
@@ -598,6 +624,7 @@ describe('Administration', () => {
     fixture.detectChanges();
     expect(admin.form.controls.databaseId.value).toBeNull();
     expect(fixture.nativeElement.querySelector('#query-database')).not.toBeNull();
+    expect((fixture.nativeElement.querySelector('#edit-query') as HTMLSelectElement).options[1].textContent).toContain('Sales /');
   });
 
   it('preselects current roles and saves the edited selection', async () => {

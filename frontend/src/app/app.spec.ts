@@ -593,7 +593,8 @@ describe('20/20', () => {
     fixture.detectChanges();
     search('amount');
 
-    expect(fixture.nativeElement.querySelector('.empty[role="status"]').textContent).toContain('No queries have been assigned');
+    expect(fixture.nativeElement.querySelector('.empty[role="status"]').textContent.trim())
+      .toBe('No queries have been assigned to your account. Contact the team administrator.');
     expect(fixture.nativeElement.textContent).not.toContain('No queries match your search');
   });
 

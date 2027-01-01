@@ -66,12 +66,12 @@
     }
   } @else {
     <h1 id="create-title">Manage Queries</h1>
-    <p class="muted">Trusted administrators and maintainers can author SQL. Maintainers can manage queries only in databases assigned by an administrator. Queries execute through the existing read-only report connection. Select one or more query-user roles to grant report access when creating or saving a query.</p>
+    <p class="muted">Trusted administrators and team maintainers can author SQL for the databases they manage. Queries execute through the existing read-only report connection. Select one or more query-user roles to grant report access when creating or saving a query.</p>
     <label for="edit-query">Create or edit a query</label>
     <select #querySelect id="edit-query" [value]="editingQuery()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectQuery(+querySelect.value); querySelect.value = (editingQuery()?.id ?? '').toString()">
       <option value="">--- New query ---</option>
       @for (query of catalog().queries; track query.id) {
-        <option [value]="query.id">{{ query.databaseTitle }} / {{ query.title }} #{{ query.id }}{{ query.enabled ? '' : ' (disabled)' }}</option>
+        <option [value]="query.id">{{ soleMaintainerDatabase() ? '' : query.databaseTitle + ' / ' }}{{ query.title }} #{{ query.id }}{{ query.enabled ? '' : ' (disabled)' }}</option>
       }
     </select>
     @if (editingQuery(); as query) {
@@ -87,10 +87,8 @@
       <fieldset [disabled]="busy() || !loaded()">
         <legend>Query definition</legend>
         <div class="admin-fields">
-          <div>
-            @if (soleMaintainerDatabase(); as database) {
-              <p class="field-hint"><strong>Database:</strong> {{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}</p>
-            } @else {
+          @if (!soleMaintainerDatabase()) {
+            <div>
               <label for="query-database">Database *</label>
               <select id="query-database" formControlName="databaseId" required>
                 <option [ngValue]="null">--- Select a database ---</option>
@@ -98,8 +96,8 @@
                   <option [ngValue]="database.id" [disabled]="!database.enabled">{{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}</option>
                 }
               </select>
-            }
-          </div>
+            </div>
+          }
           <div><label for="new-query-title">Title *</label><input id="new-query-title" formControlName="title" required maxlength="200"></div>
         </div>
         <label id="query-color-label" for="query-color">Query icon color *</label>
@@ -108,7 +106,7 @@
         @if (!queryColors().length) {
           <p id="query-color-error" class="field-error">No query colors are configured.</p>
         }
-        <p id="query-color-hint" class="field-hint">New queries are offered an unused color in the selected database when available. Choose any color to override; reusing colors is allowed.</p>
+        <p id="query-color-hint" class="field-hint">New queries are preselected with a random vivid color. Choose any color to override; reusing colors is allowed.</p>
         <label for="query-description">Description</label>
         <textarea id="query-description" formControlName="description" rows="2" maxlength="10000"></textarea>
         <label for="query-sql">SQL *</label>

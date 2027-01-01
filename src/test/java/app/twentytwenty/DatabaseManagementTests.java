@@ -162,11 +162,15 @@ class DatabaseManagementTests {
         var color = mock(ResultSet.class);
         when(color.getLong("id")).thenReturn(39L);
         when(color.getString("rbg")).thenReturn("#455a64");
-        when(jdbc.query(eq("select id, rbg from color order by id"), any(RowMapper.class)))
+        when(color.getBoolean("light_color")).thenReturn(false);
+        when(color.getBoolean("vivid_color")).thenReturn(true);
+        when(jdbc.query(eq("select id, rbg, light_color, vivid_color from color order by id"), any(RowMapper.class)))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(color, 0)));
         mvc.perform(get("/api/admin/databases/colors").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(39))
-                .andExpect(jsonPath("$[0].rbg").value("#455a64"));
+                .andExpect(jsonPath("$[0].rbg").value("#455a64"))
+                .andExpect(jsonPath("$[0].lightColor").value(false))
+                .andExpect(jsonPath("$[0].vividColor").value(true));
     }
 
     @Test

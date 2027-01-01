@@ -1,6 +1,5 @@
 package app.twentytwenty;
 
-import app.twentytwenty.QueryModels.Color;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.security.Principal;
 import java.util.LinkedHashMap;
@@ -18,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/admin/databases")
 public class DatabaseManagementController {
+    public record DatabaseColor(long id, String rbg, boolean lightColor, boolean vividColor) {}
     public record Definition(String title, String url, String username,
                              @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String password,
                              Long jdbcDriverId, Long teamId, Long foregroundColorId, Long backgroundColorId, Long accentColorId) {
@@ -49,11 +49,12 @@ public class DatabaseManagementController {
     }
 
     @GetMapping("/colors")
-    public List<Color> colors(Principal principal) {
+    public List<DatabaseColor> colors(Principal principal) {
         boolean admin = access.requireManagement(principal);
         access.activeTeamId(principal, admin);
-        return jdbc.query("select id, rbg from color order by id",
-                (rs, row) -> new Color(rs.getLong("id"), rs.getString("rbg")));
+        return jdbc.query("select id, rbg, light_color, vivid_color from color order by id",
+                (rs, row) -> new DatabaseColor(rs.getLong("id"), rs.getString("rbg"),
+                        rs.getBoolean("light_color"), rs.getBoolean("vivid_color")));
     }
 
     @GetMapping

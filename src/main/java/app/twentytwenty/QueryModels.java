@@ -10,7 +10,9 @@ public final class QueryModels {
     public static final BigDecimal DEFAULT_YEAR_MINIMUM = BigDecimal.valueOf(1900);
     public static final BigDecimal DEFAULT_YEAR_MAXIMUM = BigDecimal.valueOf(2100);
 
-    public record Color(long id, String rbg) {}
+    public record Color(long id, String rbg, boolean vividColor) {
+        public Color(long id, String rbg) { this(id, rbg, false); }
+    }
 
     public enum ParameterType {
         STRING, NUMERIC, DATE, DATETIME, BOOLEAN, DATE_RANGE, DATE_TIME_RANGE,

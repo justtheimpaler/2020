@@ -143,8 +143,8 @@ public class AdminController {
                         order by d.title, q.title
                         """, (rs, row) -> new ManagedQuery(rs.getLong("id"), rs.getLong("database_id"),
                         rs.getString("database_title"), rs.getString("title"), rs.getBoolean("enabled"), rs.getLong("color_id")),
-                        admin, principal.getName(), activeTeamId), jdbc.query("select id, rbg from color order by id",
-                        (rs, row) -> new Color(rs.getLong("id"), rs.getString("rbg"))));
+                        admin, principal.getName(), activeTeamId), jdbc.query("select id, rbg, vivid_color from color order by id",
+                        (rs, row) -> new Color(rs.getLong("id"), rs.getString("rbg"), rs.getBoolean("vivid_color"))));
     }
 
     @GetMapping("/roles/{roleId}/queries")

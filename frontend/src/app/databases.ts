@@ -13,7 +13,7 @@ export interface ManagedDatabase {
   foregroundColorId: number; backgroundColorId: number; accentColorId: number;
 }
 
-interface ManagedColor { id: number; rbg: string }
+interface ManagedColor { id: number; rbg: string; lightColor: boolean; vividColor: boolean }
 
 interface DatabaseTeam { id: number; name: string; enabled: boolean }
 
@@ -156,10 +156,11 @@ export class Databases implements OnInit {
   }
 
   private databaseColors(database: ManagedDatabase | null) {
+    const defaults = database ? null : this.randomDefaultColors();
     return {
-      foregroundColorId: database?.foregroundColorId ?? this.colors()[0]?.id ?? null,
-      backgroundColorId: database?.backgroundColorId ?? this.colors()[0]?.id ?? null,
-      accentColorId: database?.accentColorId ?? this.colors()[0]?.id ?? null
+      foregroundColorId: database?.foregroundColorId ?? defaults?.foregroundColorId ?? null,
+      backgroundColorId: database?.backgroundColorId ?? defaults?.backgroundColorId ?? null,
+      accentColorId: database?.accentColorId ?? defaults?.accentColorId ?? null
     };
   }
 
@@ -168,10 +169,28 @@ export class Databases implements OnInit {
   }
 
   private setDefaultColors(): void {
-    const firstColorId = this.colors()[0]?.id ?? null;
-    for (const control of [this.form.controls.foregroundColorId, this.form.controls.backgroundColorId, this.form.controls.accentColorId]) {
-      if (!this.colors().some(color => color.id === control.value)) control.setValue(firstColorId);
+    const defaults = this.randomDefaultColors();
+    const fields = ['foregroundColorId', 'backgroundColorId', 'accentColorId'] as const;
+    for (const field of fields) {
+      const control = this.form.controls[field];
+      if (!this.colors().some(color => color.id === control.value)) control.setValue(defaults[field]);
     }
+  }
+
+  private randomDefaultColors() {
+    const vivid = this.colors().filter(color => color.vividColor);
+    const light = this.colors().filter(color => color.lightColor);
+    const foreground = this.randomColor(vivid);
+    const accent = this.randomColor(vivid.filter(color => color.id !== foreground?.id));
+    return {
+      foregroundColorId: foreground?.id ?? null,
+      backgroundColorId: this.randomColor(light)?.id ?? null,
+      accentColorId: accent?.id ?? null
+    };
+  }
+
+  private randomColor(colors: ManagedColor[]): ManagedColor | undefined {
+    return colors.length ? colors[Math.floor(Math.random() * colors.length)] : undefined;
   }
 
   private clearMessages(): void { this.error.set(''); this.message.set(''); this.validationErrors.set([]); }

@@ -402,7 +402,8 @@ class AdminControllerTests {
         when(row.getLong("id")).thenReturn(77L);
         when(row.getLong("color_id")).thenReturn(82L);
         when(row.getString("rbg")).thenReturn("#AaBB00");
-        when(jdbc.query(eq("select id, rbg from color order by id"), any(RowMapper.class)))
+        when(row.getBoolean("vivid_color")).thenReturn(true);
+        when(jdbc.query(eq("select id, rbg, vivid_color from color order by id"), any(RowMapper.class)))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         when(jdbc.query(contains("q.color_id"), any(RowMapper.class), eq(true), eq("root"), isNull()))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
@@ -410,6 +411,7 @@ class AdminControllerTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.queryColors.length()").value(1))
                 .andExpect(jsonPath("$.queryColors[0].id").value(77))
                 .andExpect(jsonPath("$.queryColors[0].rbg").value("#AaBB00"))
+                .andExpect(jsonPath("$.queryColors[0].vividColor").value(true))
                 .andExpect(jsonPath("$.queries[0].colorId").value(82));
     }
 

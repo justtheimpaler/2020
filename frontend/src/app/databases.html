@@ -1,6 +1,6 @@
 <section class="admin-panel" aria-labelledby="databases-title">
   <h1 id="databases-title">Manage Databases</h1>
-  <p class="muted">{{ maintainerMode() ? 'Manage connections only for the active team shown in the top banner. New databases are automatically assigned to that team. JDBC driver definitions remain administrator-managed. Disabling a database blocks its interactive and scheduled queries without removing queries or assignments.' : 'Manage database connections for all teams. Disabling a database blocks all its interactive and scheduled queries without removing queries or assignments.' }}</p>
+  <p class="muted">Manage databases. JDBC driver definitions are managed by the administrator. Disabling a database blocks its interactive and scheduled queries without removing queries or assignments.</p>
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) {

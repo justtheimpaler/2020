@@ -10,7 +10,7 @@ import { choiceValuesValidator, defaultYearMaximum, defaultYearMinimum, isChoice
 import { ParameterInput } from './parameter-input';
 import { ColorSelect } from './color-select';
 
-export interface QueryColor { id: number; rbg: string }
+export interface QueryColor { id: number; rbg: string; vividColor: boolean }
 export interface RoleQueryAccess { queryId: number; addedBy: string; addedAt: string }
 export interface RoleQueryAccessHistory extends RoleQueryAccess {
   id: number; removedBy: string | null; removedAt: string | null;
@@ -141,19 +141,13 @@ export class Admin implements OnInit {
   constructor() {
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.closePreview());
     this.form.controls.databaseId.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
-      if (!this.editingQuery()) this.suggestQueryColor();
+      if (!this.editingQuery() && !this.form.controls.colorId.dirty) this.suggestQueryColor();
     });
   }
 
   suggestQueryColor(): void {
-    const databaseId = this.form.controls.databaseId.value;
-    const counts = new Map<number, number>();
-    for (const query of this.catalog().queries.filter(query => query.databaseId === databaseId)) {
-      if (query.colorId != null) counts.set(query.colorId, (counts.get(query.colorId) ?? 0) + 1);
-    }
-    const colors = this.queryColors();
-    const suggested = colors.length ? colors.reduce((best, color) =>
-      (counts.get(color.id) ?? 0) < (counts.get(best.id) ?? 0) ? color : best, colors[0]) : null;
+    const colors = this.queryColors().filter(color => color.vividColor);
+    const suggested = colors.length ? colors[Math.floor(Math.random() * colors.length)] : null;
     this.form.controls.colorId.setValue(suggested?.id ?? null, { emitEvent: false });
   }
 

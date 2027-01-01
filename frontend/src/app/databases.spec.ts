@@ -13,7 +13,11 @@ describe('Database management', () => {
     url: 'jdbc:postgresql://localhost/reports', username: 'reader', teamId: 3, jdbcDriverId: 4, enabled: false,
     foregroundColorId: 39, backgroundColorId: 5, accentColorId: 2 };
   const colors = [
-    { id: 2, rbg: '#e53935' }, { id: 5, rbg: '#ffb300' }, { id: 39, rbg: '#455a64' }
+    { id: 2, rbg: '#e53935', lightColor: false, vividColor: true },
+    { id: 5, rbg: '#ffb300', lightColor: false, vividColor: true },
+    { id: 39, rbg: '#455a64', lightColor: false, vividColor: true },
+    { id: 41, rbg: '#f0f8ff', lightColor: true, vividColor: false },
+    { id: 70, rbg: '#000000', lightColor: false, vividColor: false }
   ];
   const teams = [{ id: 3, name: 'Analytics', enabled: true }];
   const drivers = [
@@ -59,7 +63,11 @@ describe('Database management', () => {
     const colorRow = fixture.nativeElement.querySelector('.database-color-fields') as HTMLElement;
     expect(colorRow.previousElementSibling).toBe(title.parentElement?.parentElement);
     expect(colorSelectors).toHaveLength(3);
-    expect(page.form.getRawValue()).toMatchObject({ foregroundColorId: 2, backgroundColorId: 2, accentColorId: 2 });
+    const defaults = page.form.getRawValue();
+    expect([2, 5, 39]).toContain(defaults.foregroundColorId);
+    expect(defaults.backgroundColorId).toBe(41);
+    expect([2, 5, 39]).toContain(defaults.accentColorId);
+    expect(defaults.accentColorId).not.toBe(defaults.foregroundColorId);
   });
 
   it('previews the selected database color scheme and updates it when selections change', () => {
@@ -157,7 +165,9 @@ describe('Database management', () => {
     fixture.detectChanges();
     expect(page.teams().map(team => team.id)).toEqual([3]);
     expect(fixture.nativeElement.querySelector('#database-url')).not.toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Manage connections only for the active team');
+    expect(fixture.nativeElement.querySelector('.admin-panel > .muted').textContent.trim()).toBe(
+      'Manage databases. JDBC driver definitions are managed by the administrator. '
+      + 'Disabling a database blocks its interactive and scheduled queries without removing queries or assignments.');
     expect(fixture.nativeElement.textContent).not.toContain('Owning team: Analytics');
     expect(fixture.nativeElement.querySelector('select#database-team')).toBeNull();
 

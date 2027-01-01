@@ -9,11 +9,13 @@ insert into property (name, value) values
 create table color (
   id integer primary key,
   rbg varchar(7) not null,
+  light_color boolean not null,
+  vivid_color boolean not null,
   constraint color_rbg_check check (rbg ~ '^#[0-9a-f]{6}$')
 );
 
-insert into color(id, rbg)
-select seed.id, seed.rbg from (values
+insert into color(id, rbg, light_color, vivid_color)
+select seed.id, seed.rbg, seed.id between 41 and 62, seed.id <= 40 from (values
   (1, '#d81b60'), (2, '#e53935'), (3, '#f4511e'), (4, '#fb8c00'), (5, '#ffb300'),
   (6, '#fdd835'), (7, '#c0ca33'), (8, '#7cb342'), (9, '#43a047'), (10, '#00897b'),
   (11, '#008b8b'), (12, '#00acc1'), (13, '#039be5'), (14, '#1e88e5'), (15, '#3949ab'),
