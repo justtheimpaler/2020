@@ -2,14 +2,14 @@ import type { ValidatorFn } from '@angular/forms';
 
 export const parameterTypes = ['STRING', 'STRING_SELECT_ONE_RADIO', 'STRING_SELECT_ONE_DROPDOWN', 'STRING_SELECT_MANY',
   'NUMERIC', 'NUMERIC_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_MANY', 'BOOLEAN',
-  'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS', 'TIME', 'TIME_RANGE',
+  'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS', 'WEEKDAY', 'MONTH', 'TIME', 'TIME_RANGE',
   'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'] as const;
 export type ParameterType = typeof parameterTypes[number];
 
 export const defaultYearMinimum = 1900;
 export const defaultYearMaximum = 2100;
 
-const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'TIME_RANGE',
+const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'TIME_RANGE', 'WEEKDAY', 'MONTH',
   'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
   'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
   'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'];
@@ -21,7 +21,7 @@ export function isChoice(type: ParameterType): boolean { return choiceTypes.incl
 export function isRadioChoice(type: ParameterType): boolean { return type.endsWith('_RADIO'); }
 export function isMultiChoice(type: ParameterType): boolean { return type.endsWith('_MANY'); }
 export function supportsMaxLength(type: ParameterType): boolean {
-  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'TIME_RANGE'].includes(type)
+  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'TIME_RANGE', 'WEEKDAY', 'MONTH'].includes(type)
     && !isChoice(type);
 }
 export function isNumericChoice(type: ParameterType): boolean { return type.startsWith('NUMERIC_'); }
@@ -110,6 +110,7 @@ const rangeTypes: Partial<Record<ParameterType, ParameterType>> = {
   YEAR_MONTH_RANGE: 'YEAR_MONTH', TIME_RANGE: 'TIME'
 };
 export const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export function isRange(type: ParameterType): boolean { return type in rangeTypes; }
 export function baseType(type: ParameterType): ParameterType { return rangeTypes[type] ?? type; }
 export function parameterInputType(type: ParameterType): string {
@@ -181,6 +182,10 @@ export function parameterValueValidator(type: ParameterType, optionValues?: stri
       return days.every(day => /^[1-7]$/.test(day)) && new Set(days).size === days.length
         ? null : { parameterValue: 'Select weekdays from Monday to Sunday, without duplicates' };
     }
+    if (type === 'WEEKDAY') return /^[1-7]$/.test(value)
+      ? null : { parameterValue: 'Select a weekday from Monday (1) to Sunday (7)' };
+    if (type === 'MONTH') return /^(?:[1-9]|1[0-2])$/.test(value)
+      ? null : { parameterValue: 'Select a month from January (1) to December (12)' };
     if (type === 'YEAR') {
       const year = temporalValue(type, value);
       if (year === null) return { parameterValue: 'Enter a whole year from 1 to 9999' };

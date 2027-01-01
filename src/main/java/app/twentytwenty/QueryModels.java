@@ -16,7 +16,7 @@ public final class QueryModels {
 
     public enum ParameterType {
         STRING, NUMERIC, DATE, DATETIME, BOOLEAN, DATE_RANGE, DATE_TIME_RANGE,
-        YEAR, YEAR_MONTH, YEAR_RANGE, YEAR_MONTH_RANGE, SET_OF_WEEKDAYS, TIME, TIME_RANGE,
+        YEAR, YEAR_MONTH, YEAR_RANGE, YEAR_MONTH_RANGE, SET_OF_WEEKDAYS, WEEKDAY, MONTH, TIME, TIME_RANGE,
         STRING_SELECT_ONE_RADIO, NUMERIC_SELECT_ONE_RADIO,
         STRING_SELECT_ONE_DROPDOWN, NUMERIC_SELECT_ONE_DROPDOWN,
         STRING_SELECT_MANY, NUMERIC_SELECT_MANY;
@@ -53,7 +53,7 @@ public final class QueryModels {
 
         public boolean supportsPattern() {
             return switch (this) {
-                case DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, TIME, TIME_RANGE,
+                case DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, TIME, TIME_RANGE, WEEKDAY, MONTH,
                         STRING_SELECT_ONE_RADIO, NUMERIC_SELECT_ONE_RADIO,
                         STRING_SELECT_ONE_DROPDOWN, NUMERIC_SELECT_ONE_DROPDOWN,
                         STRING_SELECT_MANY, NUMERIC_SELECT_MANY -> false;
@@ -63,7 +63,7 @@ public final class QueryModels {
 
         public boolean supportsMaxLength() {
             return switch (this) {
-                case BOOLEAN, DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, TIME, TIME_RANGE -> false;
+                case BOOLEAN, DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, TIME, TIME_RANGE, WEEKDAY, MONTH -> false;
                 default -> !selectChoice();
             };
         }

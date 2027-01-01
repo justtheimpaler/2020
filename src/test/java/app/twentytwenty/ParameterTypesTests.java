@@ -37,6 +37,10 @@ class ParameterTypesTests {
                 Arguments.of(ParameterType.YEAR, "1900", Types.INTEGER, 1900, null),
                 Arguments.of(ParameterType.YEAR_MONTH, "2026-02", Types.DATE, LocalDate.of(2026, 2, 1), null),
                 Arguments.of(ParameterType.TIME, "08:30:15", Types.TIME, LocalTime.of(8, 30, 15), null),
+                Arguments.of(ParameterType.WEEKDAY, "1", Types.INTEGER, 1, null),
+                Arguments.of(ParameterType.WEEKDAY, "7", Types.INTEGER, 7, null),
+                Arguments.of(ParameterType.MONTH, "1", Types.INTEGER, 1, null),
+                Arguments.of(ParameterType.MONTH, "12", Types.INTEGER, 12, null),
                 Arguments.of(ParameterType.DATE_RANGE, "2024-02-29/2026-12-31", Types.DATE,
                         LocalDate.of(2024, 2, 29), LocalDate.of(2026, 12, 31)),
                 Arguments.of(ParameterType.DATE_TIME_RANGE, "2026-01-01T08:30/2026-01-02T09:45", Types.TIMESTAMP,
@@ -232,7 +236,9 @@ class ParameterTypesTests {
             "YEAR_RANGE|2026/2025", "YEAR_RANGE|2026/", "YEAR_MONTH_RANGE|2026-12/2026-01",
             "TIME_RANGE|23:00/01:00", "TIME_RANGE|08:00/25:00",
             "SET_OF_WEEKDAYS|0", "SET_OF_WEEKDAYS|8", "SET_OF_WEEKDAYS|1,1", "SET_OF_WEEKDAYS|1,",
-            "SET_OF_WEEKDAYS|Monday", "SET_OF_WEEKDAYS|1); select 1;--"
+            "SET_OF_WEEKDAYS|Monday", "SET_OF_WEEKDAYS|1); select 1;--",
+            "WEEKDAY|0", "WEEKDAY|8", "WEEKDAY|01", "WEEKDAY|Monday",
+            "MONTH|0", "MONTH|13", "MONTH|01", "MONTH|January"
     })
     void rejectsMalformedValuesAndPartialOrReversedRanges(ParameterType type, String value) {
         for (boolean required : List.of(false, true)) {

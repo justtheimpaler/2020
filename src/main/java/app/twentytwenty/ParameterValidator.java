@@ -41,7 +41,7 @@ public class ParameterValidator {
                 case DATE, DATE_RANGE, YEAR_MONTH, YEAR_MONTH_RANGE -> Types.DATE;
                 case DATETIME, DATE_TIME_RANGE -> Types.TIMESTAMP;
                 case BOOLEAN -> Types.BOOLEAN;
-                case YEAR, YEAR_RANGE, SET_OF_WEEKDAYS -> Types.INTEGER;
+                case YEAR, YEAR_RANGE, SET_OF_WEEKDAYS, WEEKDAY, MONTH -> Types.INTEGER;
                 case TIME, TIME_RANGE -> Types.TIME;
             };
             if (value == null || value.isBlank()) {
@@ -128,6 +128,8 @@ public class ParameterValidator {
                             throw new IllegalArgumentException("Maximum year is " + maximum.stripTrailingZeros().toPlainString());
                         yield year;
                     }
+                    case WEEKDAY -> weekday(value);
+                    case MONTH -> month(value);
                     case SET_OF_WEEKDAYS -> weekdays(value);
                     case BOOLEAN -> {
                         if (!value.equals("true") && !value.equals("false"))
@@ -182,5 +184,17 @@ public class ParameterValidator {
             if (!days.add(Integer.valueOf(token))) throw new IllegalArgumentException("Select each weekday only once");
         }
         return days.stream().sorted().toList();
+    }
+
+    private static int weekday(String value) {
+        if (!value.matches("[1-7]"))
+            throw new IllegalArgumentException("Select a weekday from Monday (1) to Sunday (7)");
+        return Integer.parseInt(value);
+    }
+
+    private static int month(String value) {
+        if (!value.matches("(?:[1-9]|1[0-2])"))
+            throw new IllegalArgumentException("Select a month from January (1) to December (12)");
+        return Integer.parseInt(value);
     }
 }

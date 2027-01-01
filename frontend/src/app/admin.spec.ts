@@ -572,7 +572,7 @@ describe('Administration', () => {
     expect(fixture.nativeElement.querySelector('#query-role-10')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('#query-role-11')).toBeNull();
     const salesViewer: HTMLInputElement = fixture.nativeElement.querySelector('#query-role-9');
-    expect(salesViewer.closest('label').textContent.trim()).toBe('Sales Viewer');
+    expect(salesViewer.closest('label')?.textContent?.trim()).toBe('Sales Viewer');
     expect(salesViewer.getAttribute('aria-label')).toBe('Grant access to Sales Viewer');
     (fixture.nativeElement.querySelector('#query-role-9') as HTMLInputElement).click();
     (fixture.nativeElement.querySelector('#query-role-10') as HTMLInputElement).click();
@@ -1341,7 +1341,7 @@ describe('Administration', () => {
     expect(Array.from(options, option => option.value)).toEqual([
       'STRING', 'STRING_SELECT_ONE_RADIO', 'STRING_SELECT_ONE_DROPDOWN', 'STRING_SELECT_MANY',
       'NUMERIC', 'NUMERIC_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_MANY',
-      'BOOLEAN', 'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS',
+      'BOOLEAN', 'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS', 'WEEKDAY', 'MONTH',
       'TIME', 'TIME_RANGE', 'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'
     ]);
     admin.parameters.at(0).controls.type.setValue('DATE_TIME_RANGE');
@@ -1354,6 +1354,12 @@ describe('Administration', () => {
     admin.parameters.at(0).controls.type.setValue('SET_OF_WEEKDAYS');
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('IN (:vip)');
+    admin.parameters.at(0).controls.type.setValue('WEEKDAY');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('as an ISO weekday number');
+    admin.parameters.at(0).controls.type.setValue('MONTH');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('as a month number');
     admin.parameters.at(0).controls.type.setValue('STRING_SELECT_MANY');
     admin.parameters.at(0).controls.pattern.setValue('invalid regex [');
     admin.parameters.at(0).controls.maxLength.setValue(3);

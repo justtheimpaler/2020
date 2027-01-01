@@ -37,7 +37,7 @@ describe('Query parameter inputs', () => {
       expect(supportsMaxLength(type)).toBe(false);
     });
 
-  it.each(['TIME', 'TIME_RANGE'] as const)('does not support regex or maximum length for %s parameters', type => {
+  it.each(['TIME', 'TIME_RANGE', 'WEEKDAY', 'MONTH'] as const)('does not support regex or maximum length for %s parameters', type => {
     expect(supportsPattern(type)).toBe(false);
     expect(supportsMaxLength(type)).toBe(false);
   });
@@ -185,6 +185,20 @@ describe('Query parameter inputs', () => {
   });
 
   it.each([
+    ['WEEKDAY', '7', 'Sunday', 7], ['MONTH', '12', 'December', 12]
+  ] as const)('renders %s as a labeled integer dropdown', (type, selected, label, count) => {
+    render(type);
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value');
+    expect(Array.from(select.options, option => option.value)).toHaveLength(count + 1);
+    expect(Array.from(select.options, option => option.textContent?.trim())).toContain(label);
+    select.value = selected;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(control.value).toBe(selected);
+    expect(control.valid).toBe(true);
+  });
+
+  it.each([
     ['STRING_SELECT_ONE_RADIO', 'North,South,West', 'South', 'radio'],
     ['NUMERIC_SELECT_ONE_RADIO', '1,2.5,10', '2.5', 'radio'],
     ['STRING_SELECT_ONE_DROPDOWN', 'Open,Closed,Pending', 'Closed', 'select'],
@@ -305,7 +319,8 @@ describe('Query parameter inputs', () => {
     ['YEAR', '0'], ['YEAR', '10000'], ['YEAR', '2026.1'], ['YEAR', '2e3'],
     ['YEAR_MONTH', '2026-13'], ['YEAR_MONTH', '0000-01'], ['TIME', '24:00'], ['TIME', '12:60'],
     ['DATE_RANGE', '2026-02-29/2026-03-01'], ['DATE_TIME_RANGE', '2026-01-01T25:00/2026-01-02T12:00'],
-    ['SET_OF_WEEKDAYS', '1,1'], ['SET_OF_WEEKDAYS', '1,8'], ['SET_OF_WEEKDAYS', '1,']
+    ['SET_OF_WEEKDAYS', '1,1'], ['SET_OF_WEEKDAYS', '1,8'], ['SET_OF_WEEKDAYS', '1,'],
+    ['WEEKDAY', '0'], ['WEEKDAY', '8'], ['WEEKDAY', '01'], ['MONTH', '0'], ['MONTH', '13'], ['MONTH', '01']
   ] as const)('rejects invalid %s value %s', (type, value) => {
     render(type);
     control.setValue(value);

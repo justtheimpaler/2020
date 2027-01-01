@@ -111,7 +111,7 @@
         <textarea id="query-description" formControlName="description" rows="2" maxlength="10000"></textarea>
         <label for="query-sql">SQL *</label>
         <textarea id="query-sql" class="sql-editor" formControlName="sql" rows="8" maxlength="100000" spellcheck="false" required aria-describedby="sql-hint"></textarea>
-        <p id="sql-hint" class="field-hint">Use SELECT or WITH and named value placeholders such as :minimum_amount. Ranges use :name_from and :name_to for one parameter definition named name. Weekday sets use IN (:name), with Monday=1 through Sunday=7. Do not use parameters for table names or SQL fragments.</p>
+        <p id="sql-hint" class="field-hint">Use SELECT or WITH and named value placeholders such as :minimum_amount. Ranges use :name_from and :name_to for one parameter definition named name. WEEKDAY is a single ISO weekday (Monday=1 through Sunday=7); MONTH is a month number (January=1 through December=12). Weekday sets use IN (:name). Do not use parameters for table names or SQL fragments.</p>
         <p class="field-hint">Preview, CSV and XLSX are always available to users with query access. Send email is available only for scheduled queries.</p>
         <label for="preview-limit">Preview row limit *</label>
         <input id="preview-limit" type="number" formControlName="previewLimit" min="1" max="20000" required>
@@ -182,7 +182,7 @@
       </fieldset>
       <fieldset [disabled]="busy() || !loaded()">
         <legend>Parameters</legend>
-        <p class="muted">Parameters appear in the order added. Ranges have From/To inputs; weekday and multi-choice types have checkboxes; single-choice types use radio buttons or dropdowns. Multi-choice types bind lists for SQL such as IN (:name). YEAR_MONTH values bind to the first day of the selected month. TIME values are local times (HH:mm). BOOLEAN checkboxes submit false when unchecked.</p>
+        <p class="muted">Parameters appear in the order added. Ranges have From/To inputs; WEEKDAY and MONTH are single-value dropdowns; SET_OF_WEEKDAYS and multi-choice types use checkboxes. Multi-choice types bind lists for SQL such as IN (:name). YEAR_MONTH values bind to the first day of the selected month. TIME values are local times (HH:mm). BOOLEAN checkboxes submit false when unchecked.</p>
         @if (form.controls.scheduled.value && parameters.length) {
           <p class="notice warning">Remove the parameters below or turn off Scheduled query before saving.</p>
         }
@@ -205,6 +205,12 @@
               }
               @if (parameter.controls.type.value === 'SET_OF_WEEKDAYS') {
                 <p class="field-hint">SQL binding: IN (:{{ parameter.controls.name.value || 'name' }}). ISO weekdays: Monday=1 through Sunday=7.</p>
+              }
+              @if (parameter.controls.type.value === 'WEEKDAY') {
+                <p class="field-hint">SQL binding: :{{ parameter.controls.name.value || 'name' }} as an ISO weekday number, Monday=1 through Sunday=7.</p>
+              }
+              @if (parameter.controls.type.value === 'MONTH') {
+                <p class="field-hint">SQL binding: :{{ parameter.controls.name.value || 'name' }} as a month number, January=1 through December=12.</p>
               }
               @if (isChoice(parameter.controls.type.value)) {
                 <label [for]="'parameter-options-' + index">Comma-separated choices *</label>

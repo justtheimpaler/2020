@@ -3,6 +3,7 @@ set search_path to public;
 
 drop table query_execution_log;
 drop table parameter;
+drop table parameter_type;
 drop table access;
 drop table "query";
 

@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import type { Parameter } from './app';
-import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoice, isRadioChoice, isRange, parameterInputType, parseChoiceValues, serializeChoiceValues, supportsPattern, weekdays } from './parameters';
+import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoice, isRadioChoice, isRange, months, parameterInputType, parseChoiceValues, serializeChoiceValues, supportsPattern, weekdays } from './parameters';
 
 @Component({
   selector: 'app-parameter-input',
@@ -150,6 +150,22 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
           </div>
         </div>
       </fieldset>
+    } @else if (parameter().type === 'WEEKDAY') {
+      <label [for]="'param-' + parameter().name">{{ parameter().label }} {{ parameter().required ? '*' : '(optional)' }}</label>
+      <select [id]="'param-' + parameter().name" [formControl]="control()"
+        [attr.required]="parameter().required ? '' : null" [attr.disabled]="disabled() ? '' : null"
+        [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name">
+        <option value="" [disabled]="parameter().required">Select a weekday</option>
+        @for (day of weekdays; track day; let index = $index) { <option [value]="index + 1">{{ day }}</option> }
+      </select>
+    } @else if (parameter().type === 'MONTH') {
+      <label [for]="'param-' + parameter().name">{{ parameter().label }} {{ parameter().required ? '*' : '(optional)' }}</label>
+      <select [id]="'param-' + parameter().name" [formControl]="control()"
+        [attr.required]="parameter().required ? '' : null" [attr.disabled]="disabled() ? '' : null"
+        [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name">
+        <option value="" [disabled]="parameter().required">Select a month</option>
+        @for (month of months; track month; let index = $index) { <option [value]="index + 1">{{ month }}</option> }
+      </select>
     } @else if (parameter().type === 'SET_OF_WEEKDAYS') {
       <fieldset [attr.aria-describedby]="'hint-' + parameter().name" [disabled]="disabled()"
         [attr.aria-invalid]="error() ? 'true' : null">
@@ -246,6 +262,7 @@ export class ParameterInput {
   readonly error = input('');
   readonly disabled = input(false);
   readonly weekdays = weekdays;
+  readonly months = months;
   readonly endpoints = ['from', 'to'];
   readonly baseType = baseType;
   readonly isRange = isRange;
