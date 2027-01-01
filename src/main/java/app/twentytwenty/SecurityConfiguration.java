@@ -34,12 +34,18 @@ public class SecurityConfiguration {
     static final class AccountUser extends User {
         private static final long serialVersionUID = 1L;
         final long id;
+        final long accountUserId;
         final long securityVersion;
 
         AccountUser(UserDetails user, long id, long securityVersion) {
+            this(user, id, id, securityVersion);
+        }
+
+        AccountUser(UserDetails user, long id, long accountUserId, long securityVersion) {
             super(user.getUsername(), user.getPassword(), user.isEnabled(), user.isAccountNonExpired(),
                     user.isCredentialsNonExpired(), user.isAccountNonLocked(), user.getAuthorities());
             this.id = id;
+            this.accountUserId = accountUserId;
             this.securityVersion = securityVersion;
         }
     }
@@ -51,16 +57,21 @@ public class SecurityConfiguration {
     UserDetailsService users(JdbcTemplate jdbc) {
         return username -> {
             var users = jdbc.query("""
-                    select u.id, u.username, u.password_hash, u.enabled, u.security_version,
-                      exists(select 1 from "grant" g join role r on r.id = g.role_id where g.user_id = u.id
+                    select u.id as profile_id, a.id as account_user_id, a.username, a.password_hash,
+                      u.enabled, u.security_version,
+                      exists(select 1 from profile p join "grant" g on g.user_id = p.id join role r on r.id = g.role_id
+                        where p.user_id = a.id and p.enabled
                         and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null) as is_admin,
-                      exists(select 1 from "grant" g join role r on r.id = g.role_id join team t on t.id = r.team_id
-                        where g.user_id = u.id and r.role_type = 'TEAM MAINTAINER' and r.enabled
+                      exists(select 1 from profile p join "grant" g on g.user_id = p.id
+                        join role r on r.id = g.role_id join team t on t.id = r.team_id
+                        where p.user_id = a.id and p.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled
                           and g.revoked_at is null and t.enabled) as is_maintainer,
-                      exists(select 1 from "grant" g join role r on r.id = g.role_id join team t on t.id = r.team_id
-                        where g.user_id = u.id and r.role_type = 'QUERY USER' and r.enabled
+                      exists(select 1 from profile p join "grant" g on g.user_id = p.id
+                        join role r on r.id = g.role_id join team t on t.id = r.team_id
+                        where p.user_id = a.id and p.enabled and r.role_type = 'QUERY USER' and r.enabled
                           and g.revoked_at is null and t.enabled) as is_query_user
-                    from \"user\" u where u.username = ?
+                    from "user" a join profile u on u.user_id = a.id and u.enabled
+                    where a.username = ? order by u.team_id nulls first, u.id limit 1
                     """, (rs, row) -> {
                 var roles = new ArrayList<String>();
                 roles.add("USER");
@@ -69,7 +80,7 @@ public class SecurityConfiguration {
                 if (rs.getBoolean("is_query_user")) roles.add("QUERY USER");
                 return new AccountUser(User.withUsername(rs.getString("username")).password(rs.getString("password_hash"))
                         .roles(roles.toArray(String[]::new)).disabled(!rs.getBoolean("enabled")).build(),
-                        rs.getLong("id"), rs.getLong("security_version"));
+                        rs.getLong("profile_id"), rs.getLong("account_user_id"), rs.getLong("security_version"));
             }, username);
             if (users.isEmpty()) throw new UsernameNotFoundException("Invalid credentials");
             return users.getFirst();
@@ -105,9 +116,9 @@ public class SecurityConfiguration {
                         var authentication = SecurityContextHolder.getContext().getAuthentication();
                         if (authentication != null && authentication.getPrincipal() instanceof AccountUser account
                                 && !Boolean.TRUE.equals(jdbc.queryForObject("""
-                                select exists(select 1 from "user" where id = ? and username = ?
+                                select exists(select 1 from profile where id = ? and user_id = ? and username = ?
                                   and enabled and security_version = ?)
-                                """, Boolean.class, account.id, account.getUsername(), account.securityVersion))) {
+                                """, Boolean.class, account.id, account.accountUserId, account.getUsername(), account.securityVersion))) {
                             SecurityContextHolder.clearContext();
                             if (request.getSession(false) != null) request.getSession(false).invalidate();
                             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);

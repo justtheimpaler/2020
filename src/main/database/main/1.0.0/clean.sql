@@ -11,9 +11,12 @@ drop table jdbc_driver;
 
 drop table "grant";
 drop table role;
+
+alter table profile drop column team_id;
 drop table team;
 
 drop table user_status_history;
+drop table profile;
 drop table "user";
 
 drop table property;

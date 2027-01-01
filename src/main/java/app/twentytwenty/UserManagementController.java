@@ -41,6 +41,8 @@ public class UserManagementController {
     public record UserStatus(Boolean enabled) {}
     public record UserSettings(boolean ssoEnabled, boolean automaticPassword) {}
     public record Account(long id, String username, boolean enabled, List<Role> roles) {}
+    public record TeamUserDefinition(String username) {}
+    public record TeamMember(long id, String username, boolean enabled, String roles) {}
     public record StatusPeriod(long id, boolean enabled, OffsetDateTime from, OffsetDateTime until,
                                String changedBy, String source) {}
     private record LockedUser(String username, boolean enabled) {}
@@ -65,7 +67,8 @@ public class UserManagementController {
     public ResponseEntity<?> duplicateKey(DuplicateKeyException exception) {
         boolean duplicateUsername = exception.getMostSpecificCause() instanceof PSQLException postgres
                 && postgres.getServerErrorMessage() != null
-                && "user_username_key".equals(postgres.getServerErrorMessage().getConstraint());
+                && ("user_username_key".equals(postgres.getServerErrorMessage().getConstraint())
+                    || "user_uq_team_username".equals(postgres.getServerErrorMessage().getConstraint()));
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", duplicateUsername
                 ? "This username is already in use"
                 : "Unable to save user because of a database conflict. Contact an administrator."));
@@ -75,9 +78,95 @@ public class UserManagementController {
     @Transactional(readOnly = true)
     public List<Account> users(Principal principal) {
         access.requireAdmin(principal);
-        return jdbc.query("select id, username, enabled from \"user\" order by username",
+        return jdbc.query("select id, username, enabled from profile order by username",
                 (rs, row) -> new Account(rs.getLong("id"), rs.getString("username"), rs.getBoolean("enabled"),
                         roles(rs.getLong("id"))));
+    }
+
+    private long findOrCreateAccountUser(String username, String passwordHash) {
+        var inserted = jdbc.query("""
+                insert into "user"(username, password_hash) values (?, ?)
+                on conflict (username) do nothing returning id
+                """, (rs, row) -> rs.getLong("id"), username, passwordHash);
+        if (!inserted.isEmpty()) return inserted.getFirst();
+        Long id = jdbc.queryForObject("select id from \"user\" where username = ? for update", Long.class, username);
+        if (id == null) throw new IllegalStateException("Account user ID was not returned");
+        return id;
+    }
+
+    private long createAccountUser(String username, String passwordHash) {
+        Long id = jdbc.queryForObject("insert into \"user\"(username, password_hash) values (?, ?) returning id",
+                Long.class, username, passwordHash);
+        if (id == null) throw new IllegalStateException("Account user ID was not returned");
+        return id;
+    }
+
+    private long createProfile(String username, long accountUserId, Long teamId, Long creatorId, Principal principal) {
+        Long id = creatorId == null
+                ? jdbc.queryForObject("""
+                        insert into profile(username, user_id, team_id, created_by, created_at, enabled)
+                        values (?, ?, ?, (select id from profile where username = ? and enabled order by id limit 1), current_timestamp, true)
+                        returning id
+                        """, Long.class, username, accountUserId, teamId, principal.getName())
+                : jdbc.queryForObject("""
+                        insert into profile(username, user_id, team_id, created_by, created_at, enabled)
+                        values (?, ?, ?, ?, current_timestamp, true) returning id
+                        """, Long.class, username, accountUserId, teamId, creatorId);
+        if (id == null) throw new IllegalStateException("Profile ID was not returned");
+        return id;
+    }
+
+    @GetMapping("/team")
+    @Transactional(readOnly = true)
+    public List<TeamMember> teamUsers(Principal principal, @RequestParam(required = false) Long teamId) {
+        long selectedTeamId = requireSelectedTeam(principal, teamId);
+        return jdbc.query("""
+                select u.id, u.username, u.enabled,
+                       string_agg(distinct r.name, ', ' order by r.name) as roles
+                from profile u left join \"grant\" g on g.user_id = u.id and g.revoked_at is null
+                left join role r on r.id = g.role_id and r.team_id = u.team_id
+                where u.team_id = ?
+                group by u.id, u.username, u.enabled
+                order by u.username, u.id
+                """, (rs, row) -> new TeamMember(rs.getLong("id"), rs.getString("username"),
+                rs.getBoolean("enabled"), rs.getString("roles")), selectedTeamId);
+    }
+
+    @PostMapping("/team")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public TeamMember createTeamUser(Principal principal, @RequestParam(required = false) Long teamId,
+                                     @RequestBody TeamUserDefinition definition) {
+        boolean admin = access.requireManagement(principal);
+        long selectedTeamId = requireSelectedTeam(principal, admin, teamId);
+        String username = definition == null || definition.username() == null ? "" : definition.username().trim();
+        if (!username.matches("[A-Za-z0-9][A-Za-z0-9._@-]{5,99}"))
+            throw new ParameterValidator.InvalidParameters(Map.of("username", "Use 6–100 letters, digits, dots, underscores, @ or hyphens, starting with a letter or digit"));
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from team where id = ? and enabled)",
+                Boolean.class, selectedTeamId)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an enabled team");
+        long accountUserId = findOrCreateAccountUser(username, encoder.encode("a"));
+        Long creatorId = access.authenticatedAccountId(principal);
+        long id = createProfile(username, accountUserId, selectedTeamId, creatorId, principal);
+        return jdbc.queryForObject("select id, username, enabled, null::text as roles from profile where id = ?",
+                (rs, row) -> new TeamMember(rs.getLong("id"), rs.getString("username"), rs.getBoolean("enabled"),
+                        rs.getString("roles")), id);
+    }
+
+    private long requireSelectedTeam(Principal principal, Long requestedTeamId) {
+        boolean admin = access.requireManagement(principal);
+        return requireSelectedTeam(principal, admin, requestedTeamId);
+    }
+
+    private long requireSelectedTeam(Principal principal, boolean admin, Long requestedTeamId) {
+        Long selected = admin ? requestedTeamId : access.activeTeamId(principal, false);
+        if (selected == null || selected <= 0)
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED, "Select a team first");
+        if (!admin && requestedTeamId != null && !requestedTeamId.equals(selected))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Maintainers can manage users only in the selected team");
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from team where id = ?)", Boolean.class, selected)))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team not found");
+        return selected;
     }
 
     @GetMapping("/settings")
@@ -101,11 +190,9 @@ public class UserManagementController {
         if (password == null || password.isEmpty()) password = "a";
         String passwordHash = encoder.encode(password);
 
-        Long id = jdbc.queryForObject("""
-                insert into "user"(username, password_hash, created_by, created_at, enabled)
-                values (?, ?, (select id from "user" where username = ? and enabled), current_timestamp, true) returning id
-                """, Long.class, definition.username().trim(), passwordHash, principal.getName());
-        if (id == null) throw new IllegalStateException("User ID was not returned");
+        String username = definition.username().trim();
+        long accountUserId = createAccountUser(username, passwordHash);
+        long id = createProfile(username, accountUserId, null, access.authenticatedAccountId(principal), principal);
         return account(id);
     }
 
@@ -115,12 +202,18 @@ public class UserManagementController {
         beginChange(principal);
         var target = lockUser(userId);
         validate(definition, false);
+        String passwordHash = definition.password() == null || definition.password().isEmpty()
+                ? null : encoder.encode(definition.password());
         jdbc.update("""
-                update "user" set username = ?, password_hash = coalesce(?, password_hash),
-                  modified_by = (select id from "user" where username = ? and enabled),
+                update profile set modified_by = (select id from profile where username = ? and enabled order by id limit 1),
                   modified_at = current_timestamp where id = ?
-                """, definition.username().trim(), definition.password() == null || definition.password().isEmpty()
-                        ? null : encoder.encode(definition.password()), principal.getName(), userId);
+                """, principal.getName(), userId);
+        jdbc.update("""
+                update "user" set username = ?, password_hash = coalesce(?, password_hash)
+                where id = (select user_id from profile where id = ?)
+                """, definition.username().trim(), passwordHash, userId);
+        if (passwordHash != null)
+            jdbc.update("update profile set security_version = security_version + 1 where user_id = (select user_id from profile where id = ?)", userId);
         return account(userId);
     }
 
@@ -136,7 +229,7 @@ public class UserManagementController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot disable your own account");
         // The database trigger records real transitions only, in this same transaction.
         if (target.enabled() != status.enabled())
-            jdbc.update("update \"user\" set enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+            jdbc.update("update profile set enabled = ?, modified_by = (select id from profile where username = ? and enabled order by id limit 1), modified_at = current_timestamp where id = ?",
                     status.enabled(), principal.getName(), userId);
     }
 
@@ -158,7 +251,7 @@ public class UserManagementController {
         access.requireAdmin(principal);
         // Serialize administrator changes and recheck after waiting for concurrent revocations.
         jdbc.queryForList("""
-                select u.id from \"user\" u where u.enabled and exists (
+                select u.id from profile u where u.enabled and exists (
                   select 1 from "grant" g join role r on r.id = g.role_id
                   where g.user_id = u.id and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null
                 ) order by u.id for update
@@ -168,19 +261,19 @@ public class UserManagementController {
     }
 
     private LockedUser lockUser(long userId) {
-        var users = jdbc.query("select username, enabled from \"user\" where id = ? for update",
+        var users = jdbc.query("select username, enabled from profile where id = ? for update",
                 (rs, row) -> new LockedUser(rs.getString("username"), rs.getBoolean("enabled")), userId);
         if (users.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         return users.getFirst();
     }
 
     private void requireUser(long userId) {
-        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from \"user\" where id = ?)", Boolean.class, userId)))
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from profile where id = ?)", Boolean.class, userId)))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
     }
 
     private Account account(long userId) {
-        return jdbc.queryForObject("select id, username, enabled from \"user\" where id = ?",
+        return jdbc.queryForObject("select id, username, enabled from profile where id = ?",
                 (rs, row) -> new Account(rs.getLong("id"), rs.getString("username"), rs.getBoolean("enabled"),
                         roles(userId)), userId);
     }

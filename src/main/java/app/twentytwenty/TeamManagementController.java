@@ -64,9 +64,9 @@ public class TeamManagementController {
                 definition.name().trim(), definition.enabled(), actorId, teamId);
         if (wasEnabled != definition.enabled()) {
             // Refresh sessions when roles become effective or stop being effective.
-            jdbc.update("update \"user\" set security_version = security_version + 1 where id in " +
-                    "(select distinct g.user_id from \"grant\" g join role r on r.id = g.role_id " +
-                    "where r.team_id = ? and g.revoked_at is null)", teamId);
+            jdbc.update("update profile set security_version = security_version + 1 where user_id in " +
+                    "(select user_id from profile where id in (select distinct g.user_id from \"grant\" g join role r on r.id = g.role_id " +
+                    "where r.team_id = ? and g.revoked_at is null))", teamId);
         }
         return team(teamId);
     }
@@ -74,13 +74,13 @@ public class TeamManagementController {
     private long beginChange(Principal principal) {
         access.requireAdmin(principal);
         jdbc.queryForList("""
-                select u.id from \"user\" u where u.enabled and exists (
+                select u.id from profile u where u.enabled and exists (
                   select 1 from "grant" g join role r on r.id = g.role_id
                   where g.user_id = u.id and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null
                 ) order by u.id for update
                 """, Long.class);
         access.requireAdmin(principal);
-        return jdbc.queryForObject("select id from \"user\" where username = ? and enabled", Long.class, principal.getName());
+        return jdbc.queryForObject("select id from profile where username = ? and enabled order by id limit 1", Long.class, principal.getName());
     }
 
     private void validate(TeamDefinition definition) {

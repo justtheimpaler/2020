@@ -1,20 +1,31 @@
 insert into property (name, value) values ('APP_BADGE','FULLY FUNCTIONAL DEMO');
 
-insert into "user" (id,username, password_hash,                                    created_by, created_at, enabled, security_version) values
-  (2,'no-team',    '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
-  (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
-  (4,'msal',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
-  (5,'acc',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
-  (6,'sal',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
-  (7,'mbak',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
-  (8,'bak',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
-  (9, 'mm',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0),
-  (10,'mu',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re', 1,   current_timestamp, true,   0);
-
 insert into team (id, name, created_at, created_by, enabled) values
   (1, 'Accounting Team', current_timestamp, 1, true),
   (2, 'Sales Team', current_timestamp, 1, true),
   (3, 'Bakery and R&D Team', current_timestamp, 1, true);
+
+insert into "user" (id, username, password_hash) values 
+  (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re'),
+  (4,'msal',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re'),
+  (5,'acc',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re'),
+  (6,'sal',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re'),
+  (7,'mbak',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re'),
+  (8,'bak',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re'),
+  (9, 'mm',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re'),
+  (10,'mu',        '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re');
+
+insert into profile (id, username, user_id, team_id, created_by, created_at, enabled, security_version) values
+									  (3,  'macc',   3,       1,       1,   current_timestamp, true,   0),
+									  (4,  'msal',   4,       2,       1,   current_timestamp, true,   0),
+									  (5,  'acc',    5,       1,       1,   current_timestamp, true,   0),
+									  (6,  'sal',    6,       2,       1,   current_timestamp, true,   0),
+									  (7,  'mbak',   7,       3,       1,   current_timestamp, true,   0),
+									  (8,  'bak',    8,       3,       1,   current_timestamp, true,   0),
+									  (9,  'mm',     9,       1,       1,   current_timestamp, true,   0),
+									  (10, 'mu',     10,      1,       1,   current_timestamp, true,   0),
+									  (11, 'mm',     9,       2,       1,   current_timestamp, true,   0),
+									  (12, 'mu',     10,      2,       1,   current_timestamp, true,   0);
 
 insert into role (id,  name,                      team_id, role_type,         created_by, created_at, enabled) values
                  (211, 'Database Query Operator', 1,       'TEAM MAINTAINER', 1,          current_timestamp, true),
@@ -31,21 +42,23 @@ insert into "grant" (id,   user_id, role_id, granted_by, granted_at) values
                     (1014, 7,       215,     1,          current_timestamp),
                     (1015, 8,       216,     1,          current_timestamp),
                     (1016, 9,       211,     1,          current_timestamp),
-                    (1017, 9,       213,     1,          current_timestamp),
+                    (1017, 11,       213,     1,          current_timestamp),
                     (1018, 10,      212,     1,          current_timestamp),
-                    (1019, 10,      214,     1,          current_timestamp);
+                    (1019, 12,      214,     1,          current_timestamp);
 
+select setval(pg_get_serial_sequence('user', 'id'), (select max(id) from "user"));
+select setval(pg_get_serial_sequence('profile', 'id'), (select max(id) from profile));                   
 select setval(pg_get_serial_sequence('team', 'id'), (select max(id) from team));
 select setval(pg_get_serial_sequence('role', 'id'), (select max(id) from role));
 select setval(pg_get_serial_sequence('grant', 'id'), (select max(id) from "grant"));
 
-select setval(pg_get_serial_sequence('user', 'id'),
-              greatest((select max(id) from "user"),
-                       (select last_value from "user_id_seq")),
-              (select is_called from "user_id_seq") or exists(select 1 from "user"));
+select setval(pg_get_serial_sequence('profile', 'id'),
+              greatest((select max(id) from profile),
+                       (select last_value from "profile_id_seq")),
+              (select is_called from "profile_id_seq") or exists(select 1 from profile));
 
 insert into user_status_history(user_id, enabled, source)
-select u.id, u.enabled, 'MIGRATION' from "user" u;
+select u.id, u.enabled, 'MIGRATION' from profile u;
 
 insert into jdbc_driver (id, database_engine, driver_location, driver_class, created_by, created_at, enabled) values
   (1, 'PostgreSQL', 'postgresql-42.7.15.jar', 'org.postgresql.Driver',       1, current_timestamp, true);

@@ -174,12 +174,12 @@ In the catalog database:
 ```sql
 grant connect on database data to twenty_twenty_app; -- replace the physical database name
 grant usage on schema public to twenty_twenty_app;
-grant select on public."user", public."database",
+grant select on public.profile, public."database",
   public."query", public.parameter,
   public.access, public.maintainer_database, public.team, public.role, public."grant",
   public.color, public.user_status_history,
   public.query_execution_log to twenty_twenty_app;
-grant insert, update on public."user", public."database",
+grant insert, update on public.profile, public."database",
   public."query" to twenty_twenty_app;
 grant insert, update on public.team to twenty_twenty_app;
 grant insert on public."grant" to twenty_twenty_app;
@@ -190,7 +190,7 @@ grant insert on public.user_status_history,
   public.query_execution_log to twenty_twenty_app;
 grant update (status, ended_at, error_type)
   on public.query_execution_log to twenty_twenty_app;
-grant usage, select on sequence public.user_id_seq,
+grant usage, select on sequence public.profile_id_seq,
   public.database_id_seq, public.query_id_seq,
   public.team_id_seq, public.role_id_seq, public.grant_id_seq,
   public.parameter_id_seq, public.user_status_history_id_seq,
@@ -365,7 +365,7 @@ No passwords are changed on bootstrap reruns. With bootstrap name `demo`, reruns
 For an existing catalog with no usable administrator, use a trusted database recovery procedure rather than assuming bootstrap will reset/promote an account. If an appropriate existing account and its password are known, the DBA can promote it:
 
 ```sql
-update public."user"
+update public.profile
 set admin = true, maintainer = false, enabled = true
 where username = 'approved-existing-account';
 ```

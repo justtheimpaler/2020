@@ -1,295 +1,107 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ManagedAccount, StatusPeriod, Users } from './users';
+import { TeamGrant, TeamUser, Users } from './users';
 
-describe('User management', () => {
+describe('Team user management', () => {
   let fixture: ComponentFixture<Users>;
-  let users: Users;
+  let page: Users;
   let http: HttpTestingController;
-  const alice: ManagedAccount = { id: 7, username: 'alice1', enabled: true, roles: ['TEAM MAINTAINER'] };
-  const root: ManagedAccount = { id: 1, username: 'root01', enabled: true, roles: ['ADMIN'] };
-  const history: StatusPeriod[] = [{ id: 1, enabled: true, from: '2026-12-01T10:00:00Z', until: null,
-    changedBy: null, source: 'MIGRATION' }];
+  const user: TeamUser = { id: 7, username: 'alice1', enabled: true, roles: 'QUERY USER' };
+  const grant: TeamGrant = { id: 8, userId: 7, roleId: 31, roleName: 'Sales Viewer', role: 'QUERY USER',
+    grantedBy: 'root01', grantedAt: '2026-12-01T10:00:00', revokedBy: null, revokedAt: null };
+  const oldGrant: TeamGrant = { ...grant, id: 6, grantedBy: 'admin01', grantedAt: '2026-11-01T10:00:00',
+    revokedBy: 'root01', revokedAt: '2026-11-02T10:00:00' };
+  const catalog = { users: [{ id: 7, username: 'alice1', enabled: true }],
+    roles: [{ id: 31, name: 'Sales Viewer', role: 'QUERY USER' as const, teamId: 3, teamName: 'Sales', enabled: true }], grants: [grant, oldGrant] };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ imports: [Users], providers: [provideHttpClient(), provideHttpClientTesting()] });
-    fixture = TestBed.createComponent(Users);
-    users = fixture.componentInstance;
-    http = TestBed.inject(HttpTestingController);
+    await TestBed.configureTestingModule({ imports: [Users], providers: [provideHttpClient(), provideHttpClientTesting()] }).compileComponents();
+    fixture = TestBed.createComponent(Users); page = fixture.componentInstance; http = TestBed.inject(HttpTestingController);
     fixture.componentRef.setInput('currentUsername', 'root01');
+    fixture.componentRef.setInput('adminMode', true);
+    const loading = page.load();
     fixture.detectChanges();
-    http.expectOne('/api/admin/users').flush([alice, root]);
-    http.expectOne('/api/admin/users/settings').flush({ ssoEnabled: true, automaticPassword: false });
+    http.expectOne('/api/admin/teams').flush([{ id: 3, name: 'Sales', enabled: true }]);
     await Promise.resolve();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await Promise.resolve();
+    http.expectOne('/api/admin/users/team?teamId=3').flush([user]);
+    http.expectOne('/api/admin/grants/team?teamId=3').flush(catalog);
+    await loading; fixture.detectChanges();
   });
 
   afterEach(() => http.verify());
 
-  async function selectUser(id = 7): Promise<void> {
-    const loading = users.selectUser(id);
-    http.expectOne(`/api/admin/users/${id}/history`).flush(history);
-    await loading;
+  it('starts with Add user and lists team users with comma-separated roles', () => {
+    const text = fixture.nativeElement.textContent;
+    expect(page.selectedTeamId()).toBe(3);
+    expect(text.indexOf('Add user')).toBeLessThan(text.indexOf('Users roles'));
+    expect(text.indexOf('Users roles')).toBeLessThan(text.indexOf('Grant roles'));
+    expect(fixture.nativeElement.querySelector('#users-team').value).toBe('3');
+    expect(fixture.nativeElement.querySelector('[aria-labelledby="users-roles-title"] tbody').textContent).toContain('QUERY USER');
+    expect(fixture.nativeElement.querySelector('#grant-team-user').value).toBe('7');
+    expect(fixture.nativeElement.querySelector('[aria-labelledby="grant-team-roles-title"] tbody').textContent).toContain('root01');
+    const historyButton: HTMLButtonElement = fixture.nativeElement.querySelector('.grant-history-toggle');
+    expect(historyButton.textContent.trim()).toBe('View grant history');
+    historyButton.click(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-labelledby="grant-team-roles-title"] tbody tr').textContent).not.toContain('admin01');
+    const historyTable = fixture.nativeElement.querySelector('.grant-history-dialog tbody');
+    expect(historyTable.querySelectorAll('tr')).toHaveLength(2);
+    expect(historyTable.textContent).toContain('admin01');
+    expect(historyTable.textContent).toContain('root01');
+    expect(fixture.nativeElement.querySelector('.grant-history-dialog thead').textContent).not.toContain('Status');
+    expect(fixture.nativeElement.querySelector('.grant-history-dialog').getAttribute('aria-modal')).toBe('true');
+    fixture.nativeElement.querySelector('.grant-history-dialog').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
-  }
+    expect(fixture.nativeElement.querySelector('.grant-history-dialog')).toBeNull();
+    expect(document.activeElement).toBe(historyButton);
+  });
 
-  async function loadSettings(ssoEnabled: boolean, automaticPassword = false): Promise<void> {
-    const loading = users.load();
-    http.expectOne('/api/admin/users').flush([alice, root]);
-    http.expectOne('/api/admin/users/settings').flush({ ssoEnabled, automaticPassword });
-    await loading;
-    fixture.detectChanges();
-  }
-
-  async function disableSso(): Promise<void> { await loadSettings(false); }
-
-  it('leaves new SSO-enabled user passwords entirely to the server', async () => {
-    await loadSettings(true, true);
-    expect((fixture.nativeElement.querySelector('#manage-user') as HTMLSelectElement).options[0].textContent?.trim())
-      .toBe('--- New user ---');
-    expect(fixture.nativeElement.querySelector('#managed-password')).toBeNull();
-    expect(fixture.nativeElement.querySelector('label[for="managed-password"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('#managed-password-hint')).toBeNull();
-    expect(users.form.controls.password.disabled).toBe(true);
-    users.form.patchValue({ username: 'new-user', password: 'short' });
-    const saving = users.save();
-    const request = http.expectOne('/api/admin/users');
+  it('creates a team member with only a username and team scope', async () => {
+    page.addForm.controls.username.setValue('bob123');
+    const saving = page.addUser();
+    const request = http.expectOne('/api/admin/users/team?teamId=3');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ username: 'new-user' });
-    request.flush({ id: 9, username: 'new-user', enabled: true, roles: [] });
-    await Promise.resolve();
-    http.expectOne('/api/admin/users/9/history').flush(history);
-    await saving;
+    expect(request.request.body).toEqual({ username: 'bob123' });
+    request.flush({ id: 9, username: 'bob123', enabled: true, roles: null });
+    await saving; fixture.detectChanges();
+    expect(page.selectedUserId()).toBe(9);
+    expect(page.message()).toContain('added');
+  });
+
+  it('offers only ungranted roles and preserves revoked history when granting again', async () => {
+    page.selectUser(7);
     fixture.detectChanges();
-    expect(users.error()).toBe('');
-    expect(users.message()).toContain('created');
-    expect(users.form.controls.password.enabled).toBe(true);
-    expect(fixture.nativeElement.querySelector('#managed-password').required).toBe(false);
-    await users.selectUser(0);
-    fixture.detectChanges();
-    expect(users.form.controls.password.disabled).toBe(true);
-    expect(fixture.nativeElement.querySelector('#managed-password')).toBeNull();
-  });
-
-  it('preserves optional password resets for existing SSO-enabled users', async () => {
-    await loadSettings(true, true);
-    await selectUser();
-    expect(users.form.controls.password.enabled).toBe(true);
-    expect(fixture.nativeElement.querySelector('#managed-password').required).toBe(false);
-    users.form.controls.password.setValue('abc123');
-    const saving = users.save();
-    const request = http.expectOne('/api/admin/users/7');
-    expect(request.request.body).toMatchObject({ password: 'abc123' });
-    request.flush(alice);
+    expect(page.availableRoles()).toEqual([]);
+    const revoking = page.revoke(grant);
+    http.expectOne('/api/admin/grants/8').flush({ ...grant, revokedBy: 'root01', revokedAt: '2026-12-02T10:00:00' });
     await Promise.resolve();
-    http.expectOne('/api/admin/users/7/history').flush(history);
-    await saving;
-    expect(users.message()).toBe('User updated.');
-  });
-
-  it('does not request a password for invalid new SSO-enabled usernames', async () => {
-    await loadSettings(true, true);
-    users.form.controls.username.setValue('short');
-    await users.save();
-    http.expectNone('/api/admin/users');
-    expect(users.error()).toContain('valid username');
-    expect(users.error()).not.toContain('password');
-  });
-
-  it('creates users without asking for or submitting a password when SSO_ENABLED is false', async () => {
-    await disableSso();
-    expect(fixture.nativeElement.querySelector('#managed-password')).toBeNull();
-    expect(fixture.nativeElement.querySelector('label[for="managed-password"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('#managed-password-hint')).toBeNull();
-    expect(users.form.controls.password.disabled).toBe(true);
-    users.form.patchValue({ username: 'new-user', password: 'short' });
-    const saving = users.save();
-    const request = http.expectOne('/api/admin/users');
-    expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ username: 'new-user' });
-    request.flush({ id: 9, username: 'new-user', enabled: true, roles: [] });
+    http.expectOne('/api/admin/users/team?teamId=3').flush([{ ...user, roles: null }]);
+    http.expectOne('/api/admin/grants/team?teamId=3').flush({ ...catalog, grants: [] });
+    await revoking; fixture.detectChanges();
+    expect(page.availableRoles().map(role => role.id)).toEqual([31]);
+    page.grantForm.controls.roleId.setValue(31);
+    const granting = page.grantRole();
+    const request = http.expectOne('/api/admin/grants');
+    expect(request.request.body).toEqual({ userId: 7, roleId: 31 });
+    request.flush({ ...grant, id: 10, grantedAt: '2026-12-03T10:00:00' });
     await Promise.resolve();
-    http.expectOne('/api/admin/users/9/history').flush(history);
-    await saving;
-    expect(users.error()).toBe('');
-    expect(users.message()).toContain('created');
+    const reloadUsers = http.expectOne('/api/admin/users/team?teamId=3');
+    const reloadGrants = http.expectOne('/api/admin/grants/team?teamId=3');
+    reloadUsers.flush([{ ...user, roles: 'QUERY USER' }]);
+    reloadGrants.flush({ ...catalog, grants: [{ ...grant, id: 10, grantedAt: '2026-12-03T10:00:00' }] });
+    await granting;
+    expect(page.activeGrants().map(item => item.id)).toEqual([10]);
   });
 
-  it('edits users without showing or submitting a password reset when SSO_ENABLED is false', async () => {
-    await disableSso();
-    await selectUser(1);
-    expect(fixture.nativeElement.querySelector('#managed-password')).toBeNull();
-    expect(fixture.nativeElement.textContent).not.toContain('Reset password');
-    let expired = false;
-    users.sessionExpired.subscribe(() => expired = true);
-    users.form.controls.password.setValue('stale-password');
-    const saving = users.save();
-    const request = http.expectOne('/api/admin/users/1');
-    expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({ username: 'root01' });
-    request.flush(root);
-    await Promise.resolve();
-    http.expectOne('/api/admin/users/1/history').flush(history);
-    await saving;
-    expect(expired).toBe(false);
-    expect(users.message()).toBe('User updated.');
-  });
-
-  it('does not ask for passwords in validation errors when SSO_ENABLED is false', async () => {
-    await disableSso();
-    users.form.controls.username.setValue('short');
-    await users.save();
-    http.expectNone('/api/admin/users');
-    expect(users.error()).toContain('valid username');
-    expect(users.error()).not.toContain('password');
-  });
-
-  it('blocks saves after settings fail to load and supports retrying', async () => {
-    const loading = users.load();
-    http.expectOne('/api/admin/users').flush([alice, root]);
-    http.expectOne('/api/admin/users/settings').flush({}, { status: 503, statusText: 'Unavailable' });
-    await loading;
-    fixture.detectChanges();
-    expect(users.loaded()).toBe(false);
-    expect(fixture.nativeElement.querySelector('form > fieldset').disabled).toBe(true);
-    users.form.patchValue({ username: 'new-user', password: 'abc123' });
-    await users.save();
-    http.expectNone('/api/admin/users');
-    await disableSso();
-    expect(users.loaded()).toBe(true);
-    expect(users.error()).toBe('');
-  });
-
-  it('requires at least six characters for usernames and new passwords', () => {
-    for (const control of [users.form.controls.username, users.form.controls.password]) {
-      control.setValue('abc12');
-      expect(control.invalid).toBe(true);
-      control.setValue('abc123');
-      expect(control.valid).toBe(true);
-    }
-    expect(fixture.nativeElement.querySelector('#managed-username').minLength).toBe(6);
-    expect(fixture.nativeElement.querySelector('#managed-password').minLength).toBe(6);
-  });
-
-  it('creates accounts without submitting database scope and clears the password on success', async () => {
-    users.form.setValue({ username: 'new-maintainer', password: 'abc123' });
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#managed-role')).toBeNull();
-    expect(fixture.nativeElement.textContent).not.toContain('Maintainer database scope');
-    const saving = users.save();
-    const request = http.expectOne('/api/admin/users');
-    expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({ username: 'new-maintainer', password: 'abc123' });
-    request.flush({ ...alice, id: 9, username: 'new-maintainer' });
-    await Promise.resolve();
-    http.expectOne('/api/admin/users/9/history').flush([{ ...history[0], source: 'CREATED', changedBy: 'root' }]);
-    await saving;
-    expect(users.selected()?.id).toBe(9);
-    expect(users.form.controls.password.value).toBe('');
-    expect(users.message()).toContain('created');
-  });
-
-  it('loads account details and renders active/inactive intervals and migration caveats', async () => {
-    const loading = users.selectUser(7);
-    http.expectOne('/api/admin/users/7/history').flush([
-      { ...history[0], until: '2026-12-02T11:00:00Z' },
-      { id: 2, enabled: false, from: '2026-12-02T11:00:00Z', until: null, changedBy: 'root', source: 'STATUS_CHANGED' }
-    ]);
-    await loading;
-    fixture.detectChanges();
-    expect(users.form.controls.username.value).toBe('alice1');
-    const text = fixture.nativeElement.querySelector('[aria-labelledby="user-history-title"]').textContent;
-    expect(text).toContain('Active');
-    expect(text).toContain('Inactive');
-    expect(text).toContain('2026-12-02 11:00:00.000');
-    expect(text).toContain('Present');
-    expect(text).toContain('earlier history unknown');
-    expect(text).toContain('root');
-  });
-
-  it('edits usernames without requiring a password reset or changing role grants', async () => {
-    await selectUser();
-    expect(fixture.nativeElement.querySelector('#managed-password').required).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain('Reset password');
-    users.form.patchValue({ username: 'renamed' });
-    const saving = users.save();
-    const request = http.expectOne('/api/admin/users/7');
-    expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toMatchObject({ username: 'renamed', password: '' });
-    request.flush({ ...alice, username: 'renamed' });
-    await Promise.resolve();
-    http.expectOne('/api/admin/users/7/history').flush(history);
-    await saving;
-    expect(users.users().some(user => user.username === 'renamed')).toBe(true);
-  });
-
-  it('disables and reenables users immediately while preserving unsaved form edits and refreshing history', async () => {
-    await selectUser();
-    users.form.controls.username.setValue('unsaved');
-    for (const enabled of [false, true]) {
-      const saving = users.setEnabled(enabled);
-      const request = http.expectOne('/api/admin/users/7/enabled');
-      expect(request.request.body).toEqual({ enabled });
-      request.flush(null);
-      await Promise.resolve();
-      http.expectOne('/api/admin/users/7/history').flush([{ ...history[0], enabled }]);
-      await saving;
-      expect(users.selected()?.enabled).toBe(enabled);
-      expect(users.users().find(user => user.id === 7)?.enabled).toBe(enabled);
-      expect(users.form.controls.username.value).toBe('unsaved');
-    }
-  });
-
-  it('prevents disabling the current administrator and keeps grants out of account editing', async () => {
-    await selectUser(1);
-    const button: HTMLButtonElement = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
-      .find(button => button.textContent?.trim() === 'Disable user')!;
-    expect(button.disabled).toBe(true);
-    await users.setEnabled(false);
-    http.expectNone('/api/admin/users/1/enabled');
-    expect(users.form.controls).not.toHaveProperty('role');
-    expect(fixture.nativeElement.querySelector('#managed-role')).toBeNull();
-  });
-
-  it('requires a new password on creation and preserves fields on validation or conflict errors', async () => {
-    expect(fixture.nativeElement.querySelector('#managed-password').required).toBe(true);
-    users.form.controls.username.setValue('new-user');
-    await users.save();
-    http.expectNone('/api/admin/users');
-    users.form.controls.password.setValue('a-long-new-password');
-    const saving = users.save();
-    http.expectOne('/api/admin/users').flush({ message: 'This username is already in use', errors: { username: 'Choose another name' } },
-      { status: 409, statusText: 'Conflict' });
-    await saving;
-    expect(users.form.controls.username.value).toBe('new-user');
-    expect(users.error()).toContain('already in use');
-    expect(users.validationErrors()).toEqual([['username', 'Choose another name']]);
-  });
-
-  it('keeps state unchanged when a status update fails and exposes failed history loading for retry', async () => {
-    await selectUser();
-    const saving = users.setEnabled(false);
-    http.expectOne('/api/admin/users/7/enabled').flush({ message: 'Access revoked' }, { status: 403, statusText: 'Forbidden' });
-    await saving;
-    expect(users.selected()?.enabled).toBe(true);
-    const loading = users.reloadHistory();
-    http.expectOne('/api/admin/users/7/history').flush({}, { status: 503, statusText: 'Unavailable' });
-    await loading;
-    expect(users.historyLoaded()).toBe(false);
-    expect(users.history()).toEqual([]);
-  });
-
-  it('requests a new login after changing the current administrator credentials', async () => {
-    await selectUser(1);
-    let expired = false;
-    users.sessionExpired.subscribe(() => expired = true);
-    users.form.controls.password.setValue('abc123');
-    const saving = users.save();
-    http.expectOne('/api/admin/users/1').flush(root);
-    await saving;
-    expect(expired).toBe(true);
-    http.expectNone('/api/admin/users/1/history');
+  it('scopes maintainer API requests to the active team header context', async () => {
+    const maintainer = TestBed.createComponent(Users);
+    maintainer.componentRef.setInput('currentUsername', 'boss01');
+    maintainer.componentRef.setInput('teamId', 3);
+    maintainer.detectChanges();
+    http.expectOne('/api/admin/users/team').flush([user]);
+    http.expectOne('/api/admin/grants/team').flush(catalog);
+    await maintainer.whenStable();
+    maintainer.destroy();
   });
 });

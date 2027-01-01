@@ -37,7 +37,7 @@ public class TeamSummaryController {
                 select distinct t.id, t.name, t.enabled from team t
                 join role r on r.team_id = t.id and r.role_type = 'TEAM MAINTAINER' and r.enabled
                 join "grant" g on g.role_id = r.id and g.revoked_at is null
-                join "user" u on u.id = g.user_id and u.enabled
+                join profile u on u.id = g.user_id and u.enabled
                 where u.username = ? and t.enabled order by t.name, t.id
                 """, (rs, row) -> new TeamOption(rs.getLong("id"), rs.getString("name"), rs.getBoolean("enabled")),
                 principal.getName());
@@ -68,7 +68,7 @@ public class TeamSummaryController {
                        string_agg(distinct r.role_type, ', ' order by r.role_type) as roles
                 from "grant" g
                 join role r on r.id = g.role_id
-                join "user" u on u.id = g.user_id
+                join profile u on u.id = g.user_id
                 where r.team_id = ? and r.role_type in ('TEAM MAINTAINER', 'QUERY USER') and g.revoked_at is null
                 group by u.id, u.username, u.enabled
                 order by u.username, u.id

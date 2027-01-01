@@ -106,7 +106,7 @@ describe('Database management', () => {
   it('enables and disables databases using their saved details', async () => {
     page.selectDatabase(7);
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#databases-title').textContent).toBe("Manage Team's Databases");
+    expect(fixture.nativeElement.querySelector('#databases-title').textContent).toBe('Manage Databases');
     expect(fixture.nativeElement.querySelector('label[for="database-title"]').textContent.trim()).toBe('Name *');
     expect(Array.from(fixture.nativeElement.querySelectorAll('.database-status-actions button') as NodeListOf<HTMLButtonElement>)
       .map(button => button.textContent?.trim())).toEqual(['Enable database', 'Clone as new database']);

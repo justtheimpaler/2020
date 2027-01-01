@@ -43,7 +43,7 @@ public class QueryExecutionLog {
         // Commit before validation or opening the secondary database connection.
         Long id = transaction.execute(status -> {
             Long userId = username == null ? null : Objects.requireNonNull(jdbc.queryForObject(
-                    "select id from public.\"user\" where username = ?", Long.class, username),
+                    "select id from public.profile where username = ? order by id limit 1", Long.class, username),
                     "Authenticated user did not return an ID");
             return jdbc.queryForObject("""
                     insert into public.query_execution_log

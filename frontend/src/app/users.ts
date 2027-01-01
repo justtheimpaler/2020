@@ -1,159 +1,180 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, OnChanges, OnInit, SimpleChanges, afterRenderEffect, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 
 export type UserRole = 'ADMIN' | 'TEAM MAINTAINER' | 'QUERY USER';
-export interface ManagedAccount {
-  id: number; username: string; enabled: boolean; roles: UserRole[];
+export interface TeamUser { id: number; username: string; enabled: boolean; roles: string | null }
+export interface TeamOption { id: number; name: string; enabled: boolean }
+export interface TeamRole { id: number; name: string; role: UserRole; teamId: number | null; teamName: string | null; enabled: boolean }
+export interface TeamGrant {
+  id: number; userId: number; roleId: number; roleName: string; role: UserRole;
+  grantedBy: string; grantedAt: string; revokedBy: string | null; revokedAt: string | null;
 }
-export interface StatusPeriod {
-  id: number; enabled: boolean; from: string; until: string | null; changedBy: string | null;
-  source: 'MIGRATION' | 'CREATED' | 'STATUS_CHANGED';
-}
+interface TeamCatalog { users: { id: number; username: string; enabled: boolean }[]; roles: TeamRole[]; grants: TeamGrant[] }
 
 @Component({ selector: 'app-users', imports: [ReactiveFormsModule, DatePipe], templateUrl: './users.html' })
-export class Users implements OnInit {
+export class Users implements OnInit, OnChanges {
   private readonly http = inject(HttpClient);
+  private readonly historyDialog = viewChild<ElementRef<HTMLElement>>('historyDialog');
+  private historyTrigger: HTMLButtonElement | null = null;
   readonly currentUsername = input.required<string>();
+  readonly adminMode = input(false);
+  readonly teamId = input<number | null>(null);
   readonly sessionExpired = output<void>();
   readonly usersChanged = output<void>();
-  readonly users = signal<ManagedAccount[]>([]);
-  readonly selected = signal<ManagedAccount | null>(null);
-  readonly history = signal<StatusPeriod[]>([]);
-  readonly historyLoaded = signal(false);
+  readonly teams = signal<TeamOption[]>([]);
+  readonly selectedTeamId = signal<number | null>(null);
+  readonly users = signal<TeamUser[]>([]);
+  readonly roles = signal<TeamRole[]>([]);
+  readonly grants = signal<TeamGrant[]>([]);
+  readonly selectedUserId = signal<number | null>(null);
+  readonly historyVisible = signal(false);
+  readonly selectedUser = computed(() => this.users().find(user => user.id === this.selectedUserId()) ?? null);
+  readonly activeGrants = computed(() => this.grants().filter(grant => grant.userId === this.selectedUserId() && !grant.revokedAt));
+  readonly historyGrants = computed(() => this.grants().filter(grant => grant.userId === this.selectedUserId()));
+  readonly availableRoles = computed(() => {
+    const granted = new Set(this.activeGrants().map(grant => grant.roleId));
+    return this.roles().filter(role => role.enabled && !granted.has(role.id));
+  });
   readonly loaded = signal(false);
-  readonly ssoEnabled = signal<boolean | null>(null);
-  readonly automaticPassword = signal(false);
-  readonly passwordEditable = computed(() => this.ssoEnabled() && (this.selected() !== null || !this.automaticPassword()));
   readonly busy = signal(false);
   readonly error = signal('');
   readonly message = signal('');
   readonly validationErrors = signal<[string, string][]>([]);
-  readonly form = new FormGroup({
-    username: new FormControl('', { nonNullable: true, validators: [Validators.required,
-      Validators.pattern(/^[A-Za-z0-9][A-Za-z0-9._@-]{5,99}$/)] }),
-    password: new FormControl('', { nonNullable: true, validators: [Validators.minLength(6), Validators.maxLength(72)] })
-  });
+  readonly addForm = new FormGroup({ username: new FormControl('', { nonNullable: true,
+    validators: [Validators.required, Validators.pattern(/^[A-Za-z0-9][A-Za-z0-9._@-]{5,99}$/)] }) });
+  readonly grantForm = new FormGroup({ roleId: new FormControl<number | null>(null, { validators: [Validators.required] }) });
+
+  constructor() {
+    afterRenderEffect(() => {
+      if (this.historyVisible()) this.historyDialog()?.nativeElement.focus();
+    });
+  }
 
   ngOnInit(): void { void this.load(); }
 
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['teamId'] && !changes['teamId'].firstChange && !this.adminMode())
+      void this.selectTeam(this.teamId() ?? 0);
+  }
+
   async load(): Promise<void> {
     if (this.busy()) return;
-    this.busy.set(true);
-    this.loaded.set(false);
-    this.clearMessages();
+    this.busy.set(true); this.loaded.set(false); this.clearMessages();
     try {
-      const [users, settings] = await Promise.all([
-        firstValueFrom(this.http.get<ManagedAccount[]>('/api/admin/users')),
-        firstValueFrom(this.http.get<{ ssoEnabled: boolean; automaticPassword: boolean }>('/api/admin/users/settings'))
-      ]);
-      this.users.set(users);
-      this.ssoEnabled.set(settings.ssoEnabled);
-      this.automaticPassword.set(settings.automaticPassword);
-      this.configurePasswordControl();
+      if (this.adminMode()) {
+        this.teams.set(await firstValueFrom(this.http.get<TeamOption[]>('/api/admin/teams')));
+        const selected = this.teams().find(team => team.id === this.selectedTeamId() && team.enabled)
+          ?? this.teams().find(team => team.enabled) ?? null;
+        this.selectedTeamId.set(selected?.id ?? null);
+      } else this.selectedTeamId.set(this.teamId());
+      await this.loadTeam();
       this.loaded.set(true);
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }
 
-  async selectUser(id: number): Promise<void> {
+  async selectTeam(id: number): Promise<void> {
     if (this.busy()) return;
-    this.clearMessages();
-    const user = this.users().find(user => user.id === id) ?? null;
-    this.selected.set(user);
-    this.form.reset({ username: user?.username ?? '', password: '' });
-    this.configurePasswordControl();
-    this.history.set([]);
-    this.historyLoaded.set(false);
-    if (!user) return;
-    await this.reloadHistory();
-  }
-
-  async reloadHistory(): Promise<void> {
-    const user = this.selected();
-    if (!user || this.busy()) return;
-    this.busy.set(true);
-    this.clearMessages();
-    try { await this.fetchHistory(user.id); }
+    this.selectedTeamId.set(id || null);
+    this.selectedUserId.set(null);
+    this.historyVisible.set(false);
+    this.grantForm.reset({ roleId: null });
+    this.loaded.set(false); this.clearMessages(); this.busy.set(true);
+    try { await this.loadTeam(); this.loaded.set(true); }
     catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }
 
-  async save(): Promise<void> {
+  selectUser(id: number): void {
+    this.selectedUserId.set(id || null);
+    this.historyVisible.set(false);
+    this.grantForm.reset({ roleId: null });
+    this.clearMessages();
+  }
+
+  openGrantHistory(trigger: HTMLButtonElement): void {
+    this.historyTrigger = trigger;
+    this.historyVisible.set(true);
+  }
+
+  closeGrantHistory(): void {
+    this.historyVisible.set(false);
+    this.historyTrigger?.focus();
+    this.historyTrigger = null;
+  }
+
+  async addUser(): Promise<void> {
     if (this.busy() || !this.loaded()) return;
-    this.clearMessages();
-    this.form.markAllAsTouched();
-    const editing = this.selected();
-    const fields = this.form.getRawValue();
-    if (this.form.invalid || (this.passwordEditable() && !editing && !fields.password)) {
-      this.error.set(this.passwordEditable()
-        ? 'Enter a valid username (at least 6 characters) and password (at least 6 characters for new or reset passwords).'
-        : 'Enter a valid username (at least 6 characters).'); return;
-    }
+    this.clearMessages(); this.addForm.markAllAsTouched();
+    const username = this.addForm.controls.username.value.trim();
+    if (this.addForm.invalid || !this.selectedTeamId()) { this.error.set('Enter a valid username and select a team.'); return; }
     this.busy.set(true);
     try {
-      const body = { username: fields.username,
-        ...(this.passwordEditable() ? { password: fields.password } : {}) };
-      const saved = await firstValueFrom(editing
-        ? this.http.put<ManagedAccount>(`/api/admin/users/${editing.id}`, body)
-        : this.http.post<ManagedAccount>('/api/admin/users', body));
-      this.users.update(users => [...users.filter(user => user.id !== saved.id), saved]
-        .sort((left, right) => left.username.localeCompare(right.username)));
-      this.selected.set(saved);
-      this.form.reset({ username: saved.username, password: '' });
-      this.configurePasswordControl();
-      this.message.set(editing ? 'User updated.' : 'User created and enabled.');
-      if (editing?.username === this.currentUsername() && (saved.username !== editing.username || body.password)) {
-        this.sessionExpired.emit(); return;
-      }
-      await this.fetchHistory(saved.id);
+      const created = await firstValueFrom(this.http.post<TeamUser>(this.teamUrl(), { username }));
+      this.users.update(items => [...items.filter(item => item.id !== created.id), created]
+        .sort((a, b) => a.username.localeCompare(b.username)));
+      this.selectedUserId.set(created.id);
+      this.historyVisible.set(false);
+      this.addForm.reset({ username: '' });
+      this.message.set('User added to this team.');
       this.usersChanged.emit();
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }
 
-  async setEnabled(enabled: boolean): Promise<void> {
-    const user = this.selected();
-    if (!user || this.busy() || (!enabled && user.username === this.currentUsername())) return;
-    this.busy.set(true);
-    this.clearMessages();
+  async grantRole(): Promise<void> {
+    const user = this.selectedUser();
+    const roleId = this.grantForm.controls.roleId.value;
+    if (this.busy() || !this.loaded() || !user || !roleId) return;
+    this.clearMessages(); this.busy.set(true);
     try {
-      await firstValueFrom(this.http.put<void>(`/api/admin/users/${user.id}/enabled`, { enabled }));
-      const updated = { ...user, enabled };
-      this.selected.set(updated);
-      this.users.update(users => users.map(item => item.id === user.id ? updated : item));
-      this.message.set(enabled ? 'User enabled.' : 'User disabled. Existing sessions are no longer valid.');
-      await this.fetchHistory(user.id);
+      await firstValueFrom(this.http.post<TeamGrant>('/api/admin/grants', { userId: user.id, roleId }));
+      await this.loadTeam();
+      this.grantForm.reset({ roleId: null });
+      this.message.set('Role granted.');
       this.usersChanged.emit();
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }
 
-  private configurePasswordControl(): void {
-    if (this.passwordEditable()) this.form.controls.password.enable();
-    else {
-      this.form.controls.password.reset('');
-      this.form.controls.password.disable();
-    }
+  async revoke(grant: TeamGrant): Promise<void> {
+    if (this.busy() || grant.revokedAt) return;
+    this.clearMessages(); this.busy.set(true);
+    try {
+      await firstValueFrom(this.http.delete<TeamGrant>(`/api/admin/grants/${grant.id}`));
+      this.grants.update(items => items.filter(item => item.id !== grant.id));
+      await this.loadTeam();
+      this.grantForm.reset({ roleId: null });
+      this.message.set('Role revoked. Its grant history is retained.');
+      this.usersChanged.emit();
+    } catch (error) { this.showError(error); }
+    finally { this.busy.set(false); }
   }
 
-  private async fetchHistory(id: number): Promise<void> {
-    this.historyLoaded.set(false);
-    this.history.set([]);
-    this.history.set(await firstValueFrom(this.http.get<StatusPeriod[]>(`/api/admin/users/${id}/history`)));
-    this.historyLoaded.set(true);
+  private async loadTeam(): Promise<void> {
+    if (!this.selectedTeamId()) { this.users.set([]); this.roles.set([]); this.grants.set([]); return; }
+    const params = this.adminMode() ? `?teamId=${this.selectedTeamId()}` : '';
+    const [users, catalog] = await Promise.all([
+      firstValueFrom(this.http.get<TeamUser[]>(`/api/admin/users/team${params}`)),
+      firstValueFrom(this.http.get<TeamCatalog>(`/api/admin/grants/team${params}`))
+    ]);
+    this.users.set(users);
+    this.roles.set(catalog.roles);
+    this.grants.set(catalog.grants);
+    if (!users.some(user => user.id === this.selectedUserId())) this.selectedUserId.set(users[0]?.id ?? null);
   }
 
+  private teamUrl(): string { return `/api/admin/users/team?teamId=${this.selectedTeamId()}`; }
   private clearMessages(): void { this.error.set(''); this.message.set(''); this.validationErrors.set([]); }
-
   private showError(error: unknown): void {
     if (error instanceof HttpErrorResponse) {
       if (error.status === 401) { this.sessionExpired.emit(); return; }
       this.validationErrors.set(Object.entries(error.error?.errors ?? {}));
       this.error.set(error.error?.message ?? error.error?.detail ?? (error.status === 403
-        ? 'Only administrators can manage users.' : 'Unable to load or save users. Please try again.'));
-    } else { this.error.set('Unable to complete the request. Please try again.'); }
+        ? 'You can manage users only in the selected team.' : 'Unable to load or save team users. Please try again.'));
+    } else this.error.set('Unable to complete the request. Please try again.');
   }
 }

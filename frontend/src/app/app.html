@@ -76,18 +76,14 @@
       }
     } @else {
     @if (user()?.admin && screen() === 'users') {
-      <section class="admin-panel user-roles-panel" aria-labelledby="users-roles-title">
-        <h1 id="users-roles-title">Users</h1>
-        <p class="muted">Manage accounts and assign or revoke application roles from one place.</p>
-        <app-users #userManagement [currentUsername]="user()!.username" (usersChanged)="refresh(); roleGrantManagement.load()" (sessionExpired)="adminSessionExpired()" />
-        <app-role-grants #roleGrantManagement [selectedUser]="userManagement.selected()" (sessionExpired)="adminSessionExpired()" />
+      <section class="admin-panel user-roles-panel" aria-labelledby="users-page-title">
+        <h1 id="users-page-title">Manage Users</h1>
+        <app-users [currentUsername]="user()!.username" [adminMode]="true" (sessionExpired)="adminSessionExpired()" />
       </section>
     } @else if (canManage() && screen() === 'users') {
-      <section class="admin-panel user-roles-panel" aria-labelledby="team-users-roles-title">
-        <h1 id="team-users-roles-title">Users</h1>
-        <p class="muted">Review team users, then select an existing user or enter a username to grant team-scoped roles. Account credentials and global administrator roles remain administrator-only.</p>
-        <app-team-summary #teamUserSummary [usersAndRolesOnly]="true" (sessionExpired)="adminSessionExpired()" />
-        <app-role-grants [maintainerMode]="true" (grantsChanged)="teamUserSummary.load()" (sessionExpired)="adminSessionExpired()" />
+      <section class="admin-panel user-roles-panel" aria-labelledby="team-users-page-title">
+        <h1 id="team-users-page-title">Manage Users</h1>
+        <app-users [currentUsername]="user()!.username" [teamId]="activeTeam()?.id ?? null" (sessionExpired)="adminSessionExpired()" />
       </section>
     } @else if (canManage() && screen() === 'team-summary') {
       <app-team-summary (sessionExpired)="adminSessionExpired()" />

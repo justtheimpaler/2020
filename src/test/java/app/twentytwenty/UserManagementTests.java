@@ -49,7 +49,8 @@ class UserManagementTests {
         ssoProperty();
         when(jdbc.queryForList(contains("for update of q, d"), eq(Boolean.class), anyLong())).thenReturn(List.of(true));
         lockUser("alice", true);
-        when(jdbc.queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class))).thenReturn(7L);
+        when(jdbc.queryForObject(startsWith("insert into \"user\""), eq(Long.class), any(Object[].class))).thenReturn(42L);
+        when(jdbc.queryForObject(startsWith("insert into profile"), eq(Long.class), any(Object[].class))).thenReturn(7L);
         when(jdbc.queryForObject(startsWith("select id, username"), any(RowMapper.class), eq(7L)))
                 .thenReturn(new UserManagementController.Account(7, "alice", true, List.of(UserManagementController.Role.TEAM_MAINTAINER)));
     }
@@ -161,14 +162,15 @@ class UserManagementTests {
             verify(jdbc, times(++created)).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
 
             var rs = mock(ResultSet.class);
-            when(rs.getLong("id")).thenReturn(7L);
+            when(rs.getLong("profile_id")).thenReturn(7L);
+            when(rs.getLong("account_user_id")).thenReturn(42L);
             when(rs.getString("username")).thenReturn("alice1");
             when(rs.getString("password_hash")).thenReturn((String) args.getValue()[1]);
             when(rs.getBoolean("enabled")).thenReturn(true);
             when(rs.getBoolean("maintainer")).thenReturn(true);
-            when(jdbc.query(startsWith("select u.id, u.username, u.password_hash"), any(RowMapper.class), eq("alice1")))
+            when(jdbc.query(startsWith("select u.id as profile_id"), any(RowMapper.class), eq("alice1")))
                     .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(rs, 0)));
-            when(jdbc.queryForObject(contains("security_version = ?"), eq(Boolean.class), eq(7L), eq("alice1"), eq(0L)))
+            when(jdbc.queryForObject(contains("security_version = ?"), eq(Boolean.class), eq(7L), eq(42L), eq("alice1"), eq(0L)))
                     .thenReturn(true);
 
             var login = mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -243,8 +245,8 @@ class UserManagementTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(MAINTAINER.replace(",\"password\":\"a-long-new-password\"", "")))
                 .andExpect(status().isOk());
-        verify(jdbc, never()).update(startsWith("update \"user\" set password_hash"), any(Object[].class));
-        verify(jdbc).update(contains("update \"user\" set username"), eq("alice1"), isNull(), eq("root"), eq(7L));
+        verify(jdbc).update(contains("password_hash = coalesce"), eq("alice1"), isNull(), eq(7L));
+        verify(jdbc).update(contains("update \"user\" set username"), eq("alice1"), isNull(), eq(7L));
     }
 
     @Test
@@ -257,8 +259,7 @@ class UserManagementTests {
         var args = ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).queryForObject(startsWith("insert into \"user\""), eq(Long.class), args.capture());
         assertTrue(encoder.matches("a-long-new-password", (String) args.getValue()[1]));
-        assertEquals(3, args.getValue().length);
-        assertEquals("root", args.getValue()[2]);
+        assertEquals(2, args.getValue().length);
         verify(jdbc).queryForObject("select set_config('app.changed_by', ?, true)", String.class, "root");
         verify(jdbc, never()).update(contains("maintainer_database"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("insert into access"), any(Object[].class));
@@ -270,14 +271,14 @@ class UserManagementTests {
         mvc.perform(put("/api/admin/users/7").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER.replace("a-long-new-password", "")))
                 .andExpect(status().isOk());
-        verify(jdbc, never()).update(startsWith("update \"user\" set password_hash"), any(Object[].class));
+        verify(jdbc).update(contains("password_hash = coalesce"), eq("alice1"), isNull(), eq(7L));
         mvc.perform(put("/api/admin/users/7").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(MAINTAINER.replace("MAINTAINER", "USER")))
                 .andExpect(status().isOk());
-        verify(jdbc).update(contains("password_hash = coalesce"), eq("alice1"), anyString(), eq("root"), eq(7L));
+        verify(jdbc).update(contains("password_hash = coalesce"), eq("alice1"), anyString(), eq(7L));
         verify(jdbc, never()).update(contains("maintainer_database"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("delete from access"), any(Object[].class));
-        verify(jdbc, never()).update(startsWith("update \"user\" set enabled"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("update profile set enabled"), any(Object[].class));
     }
 
     @Test
@@ -352,7 +353,7 @@ class UserManagementTests {
     void statusChangesSetTheAuditActorAndRepeatedRequestsDoNotCreateTransitions() throws Exception {
         mvc.perform(put("/api/admin/users/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true}")).andExpect(status().isNoContent());
-        verify(jdbc, never()).update(startsWith("update \"user\" set enabled"), any(Object[].class));
+        verify(jdbc, never()).update(startsWith("update profile set enabled"), any(Object[].class));
         mvc.perform(put("/api/admin/users/7/enabled").with(user("root").roles("ADMIN")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}")).andExpect(status().isNoContent());
         verify(jdbc).update(contains("set enabled = ?"), eq(false), eq("root"), eq(7L));
@@ -392,7 +393,7 @@ class UserManagementTests {
         when(jdbc.queryForList(contains("select c.id from color c"), eq(Long.class), eq(2L))).thenReturn(List.of(1L));
         when(jdbc.queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class))).thenReturn(301L);
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
-        when(jdbc.update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at)"), any(Object[].class)))
+        when(jdbc.update(contains("insert into access(role_id, team_id, role_type, query_id, added_by, added_at, removed_by, removed_at)"), any(Object[].class)))
                 .thenReturn(1);
         mvc.perform(post("/api/admin/queries").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(QUERY)).andExpect(status().isCreated());
@@ -421,8 +422,10 @@ class UserManagementTests {
         mvc.perform(get("/api/admin/catalog").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3")).andExpect(status().isOk());
         verify(jdbc, times(2)).query(contains("d.team_id = t.id"), any(RowMapper.class), eq(false), eq("boss"), eq(3L));
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
+        when(jdbc.query(contains("from access a join profile added"), any(RowMapper.class), eq(31L), eq("boss")))
+                .thenReturn(List.of());
         mvc.perform(get("/api/admin/roles/31/queries").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3")).andExpect(status().isOk());
-        verify(jdbc).queryForList(contains("a.role_id = ?"), eq(Long.class), eq(31L), eq("boss"));
+        verify(jdbc).query(contains("from access a join profile added"), any(RowMapper.class), eq(31L), eq("boss"));
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
         mvc.perform(get("/api/admin/catalog").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3")).andExpect(status().isForbidden());
     }
@@ -444,8 +447,8 @@ class UserManagementTests {
 
     @Test
     void accountVersionsInvalidateExistingSessionsAndIdentityIncludesMaintainers() throws Exception {
-        var principal = new SecurityConfiguration.AccountUser(User.withUsername("alice").password("unused").roles("MAINTAINER").build(), 7, 3);
-        when(jdbc.queryForObject(contains("security_version = ?"), eq(Boolean.class), eq(7L), eq("alice"), eq(3L)))
+        var principal = new SecurityConfiguration.AccountUser(User.withUsername("alice").password("unused").roles("MAINTAINER").build(), 7, 8, 3);
+        when(jdbc.queryForObject(contains("security_version = ?"), eq(Boolean.class), eq(7L), eq(8L), eq("alice"), eq(3L)))
                 .thenReturn(true, false);
         mvc.perform(get("/api/auth/me").with(user(principal))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.maintainer").value(true)).andExpect(jsonPath("$.admin").value(false))
@@ -457,11 +460,12 @@ class UserManagementTests {
     @Test
     void loginUsesMaintainerAuthoritiesAndCapabilityForMaintainersAndAdministrators() throws Exception {
         var rs = mock(ResultSet.class);
-        when(rs.getLong("id")).thenReturn(7L);
+        when(rs.getLong("profile_id")).thenReturn(7L);
+        when(rs.getLong("account_user_id")).thenReturn(8L);
         when(rs.getString("username")).thenReturn("alice");
         when(rs.getString("password_hash")).thenReturn(encoder.encode("a-long-new-password"));
         when(rs.getBoolean("enabled")).thenReturn(true);
-        when(jdbc.query(startsWith("select u.id, u.username, u.password_hash"), any(RowMapper.class), eq("alice")))
+        when(jdbc.query(startsWith("select u.id as profile_id"), any(RowMapper.class), eq("alice")))
                 .thenAnswer(invocation -> List.of(invocation.<RowMapper<?>>getArgument(1).mapRow(rs, 0)));
         for (var role : List.of(UserManagementController.Role.ADMIN, UserManagementController.Role.TEAM_MAINTAINER, UserManagementController.Role.QUERY_USER)) {
             when(rs.getBoolean("is_admin")).thenReturn(role == UserManagementController.Role.ADMIN);

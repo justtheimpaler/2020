@@ -154,7 +154,7 @@ describe('Role grant management', () => {
     http.expectOne('/api/admin/grants').flush({ users: [], roles: [], grants: [] });
     await loading;
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe("Manage Team's Roles");
+    expect(fixture.nativeElement.querySelector('#role-grants-title').textContent).toBe('Manage Roles');
     expect(fixture.nativeElement.querySelector('#managed-role-type')).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('Role type: QUERY USER');
     page.newRoleName.set('Sales Viewer');

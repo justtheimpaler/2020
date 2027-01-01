@@ -65,7 +65,7 @@ public class DatabaseManagementController {
                 select d.id, d.title, d.url, d.username, d.team_id, d.jdbc_driver_id, d.enabled,
                        d.foregroung_color_id, d.background_color_id, d.accent_color_id
                 from "database" d where ? or exists (
-                  select 1 from "user" u join "grant" g on g.user_id = u.id
+                  select 1 from "profile" u join "grant" g on g.user_id = u.id
                   join role r on r.id = g.role_id join team t on t.id = r.team_id
                   where u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER' and r.enabled
                     and g.revoked_at is null and t.enabled and t.id = d.team_id and t.id = ?)
@@ -93,7 +93,7 @@ public class DatabaseManagementController {
                 insert into "database"(team_id, title, url, username, password, jdbc_driver_id,
                   foregroung_color_id, background_color_id, accent_color_id,
                   created_by, created_at, enabled)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp, false) returning id
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, (select id from \"profile\" where username = ? and enabled order by id limit 1), current_timestamp, false) returning id
                 """, Long.class, teamId, scopedDefinition.title().trim(), scopedDefinition.url().trim(),
                 scopedDefinition.username().trim(), scopedDefinition.password() == null ? "" : scopedDefinition.password(),
                 driver.id(), scopedDefinition.foregroundColorId(), scopedDefinition.backgroundColorId(), scopedDefinition.accentColorId(), principal.getName());
@@ -125,7 +125,7 @@ public class DatabaseManagementController {
         jdbc.update("""
                 update "database" set team_id = ?, title = ?, url = ?, username = ?, password = ?, jdbc_driver_id = ?,
                   foregroung_color_id = ?, background_color_id = ?, accent_color_id = ?,
-                  modified_by = (select id from "user" where username = ? and enabled), modified_at = current_timestamp where id = ?
+                  modified_by = (select id from "profile" where username = ? and enabled order by id limit 1), modified_at = current_timestamp where id = ?
                 """, savedDefinition.teamId(), savedDefinition.title().trim(), savedDefinition.url().trim(), savedDefinition.username().trim(), password,
                 driver.id(), savedDefinition.foregroundColorId(), savedDefinition.backgroundColorId(), savedDefinition.accentColorId(), principal.getName(), databaseId);
         invalidateAfterCommit(existing.connection().databaseId());
@@ -151,7 +151,7 @@ public class DatabaseManagementController {
             prepare(connection);
             checkConnection(connection);
         }
-        jdbc.update("update \"database\" set enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+        jdbc.update("update \"database\" set enabled = ?, modified_by = (select id from \"profile\" where username = ? and enabled order by id limit 1), modified_at = current_timestamp where id = ?",
                 status.enabled(), principal.getName(), databaseId);
         // Preserve saved-query flags, schedules, and all user/maintainer assignments.
         invalidateAfterCommit(existing.connection().databaseId());
@@ -161,7 +161,7 @@ public class DatabaseManagementController {
         boolean admin = access.requireManagement(principal);
         if (!admin) return false;
         jdbc.queryForList("""
-                select u.id from \"user\" u where u.enabled and exists (
+                select u.id from profile u where u.enabled and exists (
                   select 1 from "grant" g join role r on r.id = g.role_id
                   where g.user_id = u.id and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null
                 ) order by u.id for update

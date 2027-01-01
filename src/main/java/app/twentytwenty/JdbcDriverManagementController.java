@@ -59,7 +59,7 @@ public class JdbcDriverManagementController {
         validate(definition);
         Long id = jdbc.queryForObject("""
                 insert into jdbc_driver(database_engine, driver_location, driver_class, created_by, created_at, enabled)
-                values (?, ?, ?, (select id from \"user\" where username = ? and enabled), current_timestamp, false) returning id
+                values (?, ?, ?, (select id from profile where username = ? and enabled order by id limit 1), current_timestamp, false) returning id
                 """, Long.class, definition.databaseEngine().trim(), definition.driverLocation().trim(), definition.driverClass().trim(), principal.getName());
         if (id == null) throw new IllegalStateException("JDBC driver ID was not returned");
         return response(id, definition, false);
@@ -75,7 +75,7 @@ public class JdbcDriverManagementController {
                 Long.class, driverId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Disable databases using this JDBC driver before changing its properties");
         }
-        jdbc.update("update jdbc_driver set database_engine = ?, driver_location = ?, driver_class = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+        jdbc.update("update jdbc_driver set database_engine = ?, driver_location = ?, driver_class = ?, modified_by = (select id from profile where username = ? and enabled order by id limit 1), modified_at = current_timestamp where id = ?",
                 definition.databaseEngine().trim(), definition.driverLocation().trim(), definition.driverClass().trim(), principal.getName(), driverId);
         return response(driverId, definition, existing.enabled());
     }
@@ -99,14 +99,14 @@ public class JdbcDriverManagementController {
                 Long.class, driverId).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Disable databases using this JDBC driver before disabling it");
         }
-        jdbc.update("update jdbc_driver set enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+        jdbc.update("update jdbc_driver set enabled = ?, modified_by = (select id from profile where username = ? and enabled order by id limit 1), modified_at = current_timestamp where id = ?",
                 status.enabled(), principal.getName(), driverId);
     }
 
     private void beginChange(Principal principal) {
         access.requireAdmin(principal);
         jdbc.queryForList("""
-                select u.id from \"user\" u where u.enabled and exists (
+                select u.id from profile u where u.enabled and exists (
                   select 1 from "grant" g join role r on r.id = g.role_id
                   where g.user_id = u.id and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null
                 ) order by u.id for update

@@ -29,9 +29,9 @@ public class CatalogRepository {
             join access a on a.query_id = q.id and a.team_id = q.team_id and a.removed_at is null
             join role r on r.id = a.role_id and r.team_id = a.team_id and r.role_type = a.role_type
             join "grant" g on g.role_id = r.id
-            join "user" u on u.id = g.user_id
+            join profile p on p.id = g.user_id
             join team t on t.id = r.team_id
-            where u.username = ? and u.enabled and r.role_type = 'QUERY USER' and r.enabled and g.revoked_at is null
+            where p.username = ? and p.enabled and r.role_type = 'QUERY USER' and r.enabled and g.revoked_at is null
               and t.enabled and q.enabled and d.enabled
             """;
     private static final String SCHEDULED_SELECT = BASE_SELECT + """

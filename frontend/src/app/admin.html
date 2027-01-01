@@ -63,7 +63,7 @@
       </div>
     }
   } @else {
-    <h1 id="create-title">Manage Team's Queries</h1>
+    <h1 id="create-title">Manage Queries</h1>
     <p class="muted">Trusted administrators and maintainers can author SQL. Maintainers can manage queries only in databases assigned by an administrator. Queries execute through the existing read-only report connection. Creation does not assign access automatically.</p>
     <label for="edit-query">Create or edit a query</label>
     <select #querySelect id="edit-query" [value]="editingQuery()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectQuery(+querySelect.value); querySelect.value = (editingQuery()?.id ?? '').toString()">

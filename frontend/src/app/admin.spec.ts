@@ -468,7 +468,7 @@ describe('Administration', () => {
 
   it('loads existing SQL and parameter definitions into the editing form and resets for new queries', async () => {
     await editQuery();
-    expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe("Manage Team's Queries");
+    expect(fixture.nativeElement.querySelector('#create-title').textContent).toBe('Manage Queries');
     expect(admin.form.controls.sql.value).toBe('select :vip');
     expect(admin.parameters.at(0).controls.type.value).toBe('BOOLEAN');
     expect(fixture.nativeElement.querySelector('[formGroupName="actions"]')).toBeNull();

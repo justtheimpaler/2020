@@ -1,6 +1,16 @@
-<section class="user-management-section" aria-labelledby="users-title">
-  <h2 id="users-title">Accounts</h2>
-  <p class="muted">Manage account credentials and active status. Assign application roles in the Role grants section below.</p>
+<section class="user-management-section" aria-labelledby="team-users-title">
+  <h2 id="team-users-title">Team users</h2>
+  @if (adminMode()) {
+    <label for="users-team">Current team</label>
+    <select #teamSelect id="users-team" [value]="selectedTeamId() ?? ''" [disabled]="busy()" (change)="selectTeam(+teamSelect.value)">
+      <option value="">--- Select a team ---</option>
+      @for (team of teams(); track team.id) {
+        <option [value]="team.id" [selected]="team.id === selectedTeamId()" [disabled]="!team.enabled">{{ team.name }}{{ team.enabled ? '' : ' (disabled)' }}</option>
+      }
+    </select>
+  } @else {
+    <p class="muted">Manage users and their roles in the selected team.</p>
+  }
   @if (error()) {
     <div class="notice error" role="alert">{{ error() }}
       @if (validationErrors().length) {
@@ -10,57 +20,89 @@
   }
   @if (message()) { <p class="notice success" role="status">{{ message() }}</p> }
   @if (busy()) { <p class="muted" role="status">Working…</p> }
-  @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading users</button> }
+  @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading team users</button> }
 
-  <label for="manage-user">Create or edit a user</label>
-  <select #userSelect id="manage-user" [value]="selected()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectUser(+userSelect.value)">
-    <option value="">--- New user ---</option>
-    @for (user of users(); track user.id) {
-      <option [value]="user.id">{{ user.username }} · {{ user.roles.length ? user.roles.join(', ') : 'No roles' }} · {{ user.enabled ? 'Enabled' : 'Disabled' }}</option>
-    }
-  </select>
+  <section aria-labelledby="add-team-user-title">
+    <h2 id="add-team-user-title">Add user</h2>
+    <p class="muted">Add a non-administrator user to the selected team. Usernames must be unique within this team and may be used in other teams.</p>
+    <form [formGroup]="addForm" (ngSubmit)="addUser()">
+      <fieldset [disabled]="busy() || !loaded() || !selectedTeamId()">
+        <label for="team-new-username">Username *</label>
+        <input id="team-new-username" formControlName="username" autocomplete="off" required minlength="6" maxlength="100">
+        <p class="field-hint">Use 6–100 letters, digits, dots, underscores, @ or hyphens; begin with a letter or digit.</p>
+        <button type="submit" class="primary" [disabled]="addForm.invalid">Add user</button>
+      </fieldset>
+    </form>
+  </section>
 
-  @if (selected(); as user) {
-    <p id="user-status">User #{{ user.id }} · {{ user.enabled ? 'Enabled (active)' : 'Disabled (inactive)' }}</p>
-    <button type="button" (click)="setEnabled(!user.enabled)" [disabled]="busy() || (user.enabled && user.username === currentUsername())" aria-describedby="user-status user-status-hint">
-      {{ user.enabled ? 'Disable user' : 'Enable user' }}
-    </button>
-    <p id="user-status-hint" class="field-hint">Status changes save immediately without saving form edits. Disabling blocks login and invalidates existing sessions. Query assignments are retained. You cannot disable your own account.</p>
-  }
+  <section aria-labelledby="users-roles-title">
+    <h2 id="users-roles-title">Users roles</h2>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">Username</th><th scope="col">Roles</th><th scope="col">Status</th></tr></thead>
+      <tbody>
+        @for (user of users(); track user.id) {
+          <tr><td>{{ user.username }}</td><td>{{ user.roles ?? '—' }}</td><td>{{ user.enabled ? 'Enabled' : 'Disabled' }}</td></tr>
+        } @empty { <tr><td colspan="3">No users have been added to this team.</td></tr> }
+      </tbody>
+    </table></div>
+  </section>
 
-  <form [formGroup]="form" (ngSubmit)="save()">
-    <fieldset [disabled]="busy() || !loaded()">
-      <legend>{{ selected() ? 'Edit account' : 'New account (enabled on creation)' }}</legend>
-      <label for="managed-username">Username *</label><input id="managed-username" formControlName="username" autocomplete="off" required minlength="6" maxlength="100">
-      @if (passwordEditable()) {
-        <label for="managed-password">{{ selected() ? 'Reset password (leave empty to keep current password)' : 'Password *' }}</label>
-        <input id="managed-password" type="password" formControlName="password" autocomplete="new-password" [required]="!selected()" minlength="6" maxlength="72" aria-describedby="managed-password-hint">
-        <p class="field-hint" id="managed-password-hint">New passwords require at least 6 characters and at most 72 UTF-8 bytes. Changing a password invalidates existing sessions.</p>
+  <section class="grant-roles-section" aria-labelledby="grant-team-roles-title">
+    <h2 id="grant-team-roles-title">Grant roles</h2>
+    <label for="grant-team-user">User</label>
+    <select #userSelect id="grant-team-user" [value]="selectedUserId() ?? ''" [disabled]="busy() || !loaded()" (change)="selectUser(+userSelect.value)">
+      <option value="">--- Select a user ---</option>
+      @for (user of users(); track user.id) { <option [value]="user.id" [selected]="user.id === selectedUserId()">{{ user.username }}{{ user.enabled ? '' : ' (disabled)' }}</option> }
+    </select>
+    @if (selectedUser(); as user) {
+      <form [formGroup]="grantForm" (ngSubmit)="grantRole()">
+        <fieldset [disabled]="busy() || !loaded() || !availableRoles().length">
+          <label for="grant-team-role">Role to grant</label>
+          <select id="grant-team-role" formControlName="roleId">
+            <option [ngValue]="null">--- Select an ungranted role ---</option>
+            @for (role of availableRoles(); track role.id) { <option [ngValue]="role.id">{{ role.name }} ({{ role.role }})</option> }
+          </select>
+          <div class="grant-role-actions">
+            <button type="submit" class="primary" [disabled]="grantForm.invalid || !availableRoles().length">Grant role</button>
+          </div>
+        </fieldset>
+      </form>
+      <p class="field-hint">Current grants for <strong>{{ user.username }}</strong>. Revoking a grant preserves that historical row; granting it again creates a new row.</p>
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Role</th><th scope="col">Granted by</th><th scope="col">Granted at (UTC)</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          @for (grant of activeGrants(); track grant.id) {
+            <tr><td>{{ grant.roleName }}</td><td>{{ grant.grantedBy }}</td>
+              <td>{{ grant.grantedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }}</td>
+              <td><button type="button" (click)="revoke(grant)" [disabled]="busy()">Revoke</button></td></tr>
+          } @empty { <tr><td colspan="4">No roles are currently granted to this user.</td></tr> }
+        </tbody>
+      </table></div>
+      <button #grantHistoryButton type="button" class="secondary grant-history-toggle" (click)="openGrantHistory(grantHistoryButton)">
+        View grant history
+      </button>
+      @if (historyVisible()) {
+        <div class="modal-backdrop" (click)="closeGrantHistory()">
+          <section #historyDialog class="grant-history-dialog" role="dialog" aria-modal="true" tabindex="-1"
+            aria-labelledby="grant-history-title" (click)="$event.stopPropagation()" (keydown.escape)="closeGrantHistory()">
+            <div class="grant-history-heading">
+              <h2 id="grant-history-title">Grant history for {{ user.username }}</h2>
+              <button type="button" class="secondary" aria-label="Close grant history" (click)="closeGrantHistory()">Close</button>
+            </div>
+            <p class="field-hint">All timestamps are UTC. Each grant remains in history after it is revoked.</p>
+            <div class="table-scroll"><table>
+              <thead><tr><th scope="col">Role</th><th scope="col">Granted by</th><th scope="col">Granted at (UTC)</th><th scope="col">Revoked by</th><th scope="col">Revoked at (UTC)</th></tr></thead>
+              <tbody>
+                @for (grant of historyGrants(); track grant.id) {
+                  <tr><td>{{ grant.roleName }}</td><td>{{ grant.grantedBy }}</td>
+                    <td>{{ grant.grantedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }}</td><td>{{ grant.revokedBy ?? '—' }}</td>
+                    <td>{{ grant.revokedAt ? (grant.revokedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td></tr>
+                } @empty { <tr><td colspan="5">No grant history for this user.</td></tr> }
+              </tbody>
+            </table></div>
+          </section>
+        </div>
       }
-      <p class="field-hint">Usernames require 6–100 characters. Changing a username or enabled status invalidates existing sessions. Changes to your own credentials require signing in again.</p>
-      <button type="submit" class="primary">{{ selected() ? 'Save user' : 'Create user' }}</button>
-    </fieldset>
-  </form>
-
-  @if (selected()) {
-    <section aria-labelledby="user-history-title">
-      <div class="group-heading"><h2 id="user-history-title">Active / inactive history</h2><button type="button" (click)="reloadHistory()" [disabled]="busy()">Refresh history</button></div>
-      <p class="field-hint">All timestamps are UTC. Each interval starts at the recorded event and ends at the next event; “Present” is the current state. Migration baselines only establish the known state from the migration onward; earlier history is unknown.</p>
-      @if (historyLoaded()) {
-        <div class="table-scroll"><table>
-          <thead><tr><th scope="col">State</th><th scope="col">From (UTC)</th><th scope="col">Until (UTC)</th><th scope="col">Changed by</th><th scope="col">Event</th></tr></thead>
-          <tbody>
-            @for (period of history(); track period.id) {
-              <tr><td>{{ period.enabled ? 'Active' : 'Inactive' }}</td>
-                <td>{{ period.from | date:'yyyy-MM-dd HH:mm:ss.SSS':'UTC' }}</td>
-                <td>{{ period.until ? (period.until | date:'yyyy-MM-dd HH:mm:ss.SSS':'UTC') : 'Present' }}</td>
-                <td>{{ period.changedBy ?? 'System / database operator' }}</td>
-                <td>{{ period.source === 'MIGRATION' ? 'Migration baseline (earlier history unknown)' : period.source === 'CREATED' ? 'Account created' : 'Status changed' }}</td>
-              </tr>
-            } @empty { <tr><td colspan="5">No recorded history.</td></tr> }
-          </tbody>
-        </table></div>
-      } @else if (!busy()) { <p class="muted">History is unavailable. Use Refresh history to retry.</p> }
-    </section>
-  }
+    } @else { <p class="muted">Select a user in this team to view and manage grants.</p> }
+  </section>
 </section>

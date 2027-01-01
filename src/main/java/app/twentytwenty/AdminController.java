@@ -99,7 +99,7 @@ public class AdminController {
                     where g.user_id = u.id and r.role_type = 'ADMIN' and r.team_id is null and r.enabled and g.revoked_at is null) as admin,
                   exists(select 1 from "grant" g join role r on r.id = g.role_id join team t on t.id = r.team_id
                     where g.user_id = u.id and r.role_type = 'TEAM MAINTAINER' and r.enabled and g.revoked_at is null and t.enabled) as maintainer
-                from \"user\" u order by u.username
+                from profile u order by u.username
                 """,
                 (rs, row) -> new ManagedUser(rs.getLong("id"), rs.getString("username"),
                         rs.getBoolean("enabled"), rs.getBoolean("admin"), rs.getBoolean("maintainer"))),
@@ -107,7 +107,7 @@ public class AdminController {
                         select r.id, r.name, r.role_type, r.team_id, t.name as team_name, r.enabled and t.enabled as enabled
                         from role r join team t on t.id = r.team_id
                         where r.role_type = 'QUERY USER' and (? or exists (
-                          select 1 from \"user\" u join \"grant\" g on g.user_id = u.id
+                          select 1 from profile u join \"grant\" g on g.user_id = u.id
                           join role mr on mr.id = g.role_id
                           where u.username = ? and u.enabled and g.revoked_at is null
                             and mr.role_type = 'TEAM MAINTAINER' and mr.enabled and mr.team_id = r.team_id and t.enabled
@@ -118,7 +118,7 @@ public class AdminController {
                         rs.getString("team_name"), rs.getBoolean("enabled")), admin, principal.getName(), activeTeamId),
                 jdbc.query("""
                         select id, title, enabled from "database" d where ? or exists (
-                          select 1 from "user" u join "grant" g on g.user_id = u.id
+                          select 1 from profile u join "grant" g on g.user_id = u.id
                           join role r on r.id = g.role_id join team t on t.id = r.team_id
                           where d.team_id = t.id and u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER'
                             and r.enabled and g.revoked_at is null and t.enabled and d.team_id = ?)
@@ -128,7 +128,7 @@ public class AdminController {
                 jdbc.query("""
                         select q.id, q.database_id, d.title as database_title, q.title, q.enabled and d.enabled as enabled, q.color_id
                         from "query" q join "database" d on d.id = q.database_id and d.team_id = q.team_id
-                        where ? or exists (select 1 from "user" u join "grant" g on g.user_id = u.id
+                        where ? or exists (select 1 from profile u join "grant" g on g.user_id = u.id
                           join role r on r.id = g.role_id join team t on t.id = r.team_id
                           where d.team_id = t.id and u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER'
                             and r.enabled and g.revoked_at is null and t.enabled and d.team_id = ?)
@@ -147,19 +147,19 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only query user roles can have query access");
         if (admin) return jdbc.query("""
                 select a.query_id, added.username as added_by, a.added_at
-                from access a join "user" added on added.id = a.added_by
+                from access a join profile added on added.id = a.added_by
                 where a.role_id = ? and a.removed_at is null order by a.query_id
                 """, (rs, row) -> new QueryAccess(rs.getLong("query_id"), rs.getString("added_by"),
                 rs.getObject("added_at", java.time.LocalDateTime.class)), roleId);
         access.requireTeam(principal, false, target.teamId());
         return jdbc.query("""
                   select a.query_id, added.username as added_by, a.added_at
-                  from access a join "user" added on added.id = a.added_by
+                  from access a join profile added on added.id = a.added_by
                   join "query" q on q.id = a.query_id and q.team_id = a.team_id
                 where a.role_id = ? and a.removed_at is null and exists (
                   select 1 from "query" scoped_query join "database" d
                     on d.id = scoped_query.database_id and d.team_id = scoped_query.team_id
-                  join "user" u on u.username = ? and u.enabled
+                  join profile u on u.username = ? and u.enabled
                   join "grant" g on g.user_id = u.id join role r on r.id = g.role_id join team t on t.id = r.team_id
                   where scoped_query.id = a.query_id and scoped_query.team_id = a.team_id
                     and r.role_type = 'TEAM MAINTAINER' and r.enabled and g.revoked_at is null and t.enabled
@@ -182,8 +182,8 @@ public class AdminController {
         access.requireQuery(principal, admin, queryId);
         return jdbc.query("""
                 select a.id, a.query_id, added.username as added_by, a.added_at, removed.username as removed_by, a.removed_at
-                from access a join "user" added on added.id = a.added_by
-                left join "user" removed on removed.id = a.removed_by
+                from access a join profile added on added.id = a.added_by
+                left join profile removed on removed.id = a.removed_by
                 where a.role_id = ? and a.query_id = ? order by a.added_at, a.id
                 """, (rs, row) -> new QueryAccessHistory(rs.getLong("id"), rs.getLong("query_id"), rs.getString("added_by"),
                 rs.getObject("added_at", java.time.LocalDateTime.class), rs.getString("removed_by"),
@@ -206,7 +206,7 @@ public class AdminController {
         int inserted = jdbc.update("""
                 insert into access(role_id, team_id, role_type, query_id, added_by, added_at, removed_by, removed_at)
                 select r.id, r.team_id, r.role_type, q.id,
-                  (select id from "user" where username = ? and enabled), current_timestamp, null, null
+                  (select id from profile where username = ? and enabled order by id limit 1), current_timestamp, null, null
                 from role r join "query" q on q.team_id = r.team_id
                 join team t on t.id = r.team_id
                 where r.id = ? and q.id = ? and r.role_type = 'QUERY USER' and r.enabled and t.enabled
@@ -231,7 +231,7 @@ public class AdminController {
         access.requireQuery(principal, admin, queryId);
         lockQuery(queryId);
         access.requireQuery(principal, admin, queryId);
-        jdbc.update("update access set removed_by = (select id from \"user\" where username = ? and enabled), removed_at = current_timestamp where role_id = ? and query_id = ? and removed_at is null",
+        jdbc.update("update access set removed_by = (select id from profile where username = ? and enabled order by id limit 1), removed_at = current_timestamp where role_id = ? and query_id = ? and removed_at is null",
                 principal.getName(), roleId, queryId);
     }
 
@@ -316,7 +316,7 @@ public class AdminController {
                   scheduled = ?, cron_schedule = ?, preview_limit = ?,
                   email_to = ?, email_subject = ?, schedule_options = cast(? as jsonb), attachment_type = ?,
                   email_cc = ?, email_body = ?, color_id = coalesce(?, color_id),
-                  modified_by = (select id from "user" where username = ? and enabled),
+                  modified_by = (select id from profile where username = ? and enabled order by id limit 1),
                   modified_at = current_timestamp where id = ?
                 """, query.databaseId(), query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(), query.sql(),
                 query.scheduled(), query.effectiveCron(),
@@ -337,7 +337,7 @@ public class AdminController {
         if (!status.enabled() && Boolean.TRUE.equals(jdbc.queryForObject(
                 "select exists(select 1 from access where query_id = ? and removed_at is null)", Boolean.class, queryId)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Query is in use. Remove all role access before disabling it");
-        jdbc.update("update \"query\" set enabled = ?, modified_by = (select id from \"user\" where username = ? and enabled), modified_at = current_timestamp where id = ?",
+        jdbc.update("update \"query\" set enabled = ?, modified_by = (select id from profile where username = ? and enabled order by id limit 1), modified_at = current_timestamp where id = ?",
                 status.enabled(), principal.getName(), queryId);
     }
 
@@ -371,7 +371,7 @@ public class AdminController {
                   scheduled, cron_schedule, preview_limit, email_to, email_subject, schedule_options, attachment_type, email_cc, email_body, color_id,
                   created_by, created_at, enabled)
                 values ((select team_id from "database" where id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?,
-                  (select id from "user" where username = ? and enabled), current_timestamp, true) returning id
+                  (select id from profile where username = ? and enabled order by id limit 1), current_timestamp, true) returning id
                 """, Long.class, query.databaseId(), query.databaseId(), query.title().trim(), query.description() == null ? "" : query.description(),
                 query.sql(), query.scheduled(),
                 query.effectiveCron(), query.previewLimit() == null ? 10000 : query.previewLimit(),

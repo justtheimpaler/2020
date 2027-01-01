@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest({TeamManagementController.class, RoleGrantController.class})
+@WebMvcTest({TeamManagementController.class, RoleGrantController.class, UserManagementController.class})
 @Import(SecurityConfiguration.class)
 @SuppressWarnings({"unchecked", "rawtypes"})
 class TeamRoleManagementTests {
@@ -30,7 +30,8 @@ class TeamRoleManagementTests {
     @BeforeEach
     void admin() {
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("root"))).thenReturn(true);
-        when(jdbc.queryForObject(startsWith("select id from \"user\" where username"), eq(Long.class), eq("root"))).thenReturn(1L);
+        when(jdbc.queryForObject(startsWith("select id from profile where username"), eq(Long.class), eq("root"))).thenReturn(1L);
+        when(jdbc.queryForObject(contains("select team_id from profile"), eq(Long.class), anyLong())).thenReturn(3L);
     }
 
     @Test
@@ -42,6 +43,36 @@ class TeamRoleManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":7,\"roleId\":31}"))
                 .andExpect(status().isForbidden());
         verify(jdbc, atLeastOnce()).queryForObject(anyString(), eq(Boolean.class), anyString());
+    }
+
+    @Test
+    void createsUsernameOnlyUsersIndependentlyWithinSelectedTeams() throws Exception {
+        when(jdbc.queryForObject(contains("from team where id = ?"), eq(Boolean.class), anyLong())).thenReturn(true);
+        when(jdbc.queryForObject(contains("from team where id = ? and enabled"), eq(Boolean.class), anyLong())).thenReturn(true);
+        when(jdbc.query(startsWith("insert into \"user\""), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of(77L), List.of());
+        when(jdbc.queryForObject(contains("select id from \"user\" where username"), eq(Long.class), eq("shared1")))
+                .thenReturn(77L);
+        when(jdbc.queryForObject(startsWith("insert into profile(username, user_id, team_id"), eq(Long.class), any(Object[].class)))
+                .thenReturn(7L, 8L);
+        when(jdbc.queryForObject(contains("null::text as roles"), any(RowMapper.class), anyLong()))
+                .thenAnswer(invocation -> new UserManagementController.TeamMember(invocation.getArgument(2, Long.class),
+                        "shared1", true, null));
+
+        mvc.perform(post("/api/admin/users/team?teamId=3").with(user("root").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"shared1\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.username").value("shared1"));
+        mvc.perform(post("/api/admin/users/team?teamId=4").with(user("root").roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"shared1\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.username").value("shared1"));
+
+        var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc, times(2)).queryForObject(startsWith("insert into profile(username, user_id, team_id"),
+                eq(Long.class), args.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(77L, args.getAllValues().getFirst()[1]);
+        org.junit.jupiter.api.Assertions.assertEquals(77L, args.getAllValues().get(1)[1]);
+        org.junit.jupiter.api.Assertions.assertEquals(3L, args.getAllValues().getFirst()[2]);
+        org.junit.jupiter.api.Assertions.assertEquals(4L, args.getAllValues().get(1)[2]);
     }
 
     @Test
@@ -95,7 +126,7 @@ class TeamRoleManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":7,\"roleId\":31}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.roleName").value("Sales Maintainer"))
                 .andExpect(jsonPath("$.teamId").value(3));
-        verify(jdbc).update("update \"user\" set security_version = security_version + 1 where id = ?", 7L);
+        verify(jdbc).update("update profile set security_version = security_version + 1 where user_id = (select user_id from profile where id = ?)", 7L);
 
         when(jdbc.query(contains("where r.id = ? and r.enabled"), any(RowMapper.class), eq(32L))).thenReturn(List.of());
         mvc.perform(post("/api/admin/grants").with(user("root").roles("ADMIN")).with(csrf())
@@ -129,7 +160,7 @@ class TeamRoleManagementTests {
         var ordered = inOrder(jdbc);
         ordered.verify(jdbc).update(contains("set revoked_by ="), eq("root"), eq(12L));
         verify(jdbc).update(contains("set revoked_by ="), eq("root"), eq(12L));
-        verify(jdbc).update("update \"user\" set security_version = security_version + 1 where id = ?", 7L);
+        verify(jdbc).update("update profile set security_version = security_version + 1 where user_id = (select user_id from profile where id = ?)", 7L);
         verify(jdbc, never()).update(startsWith("delete from \"grant\""), any(Object[].class));
     }
 
@@ -138,8 +169,9 @@ class TeamRoleManagementTests {
         when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
         when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
-        when(jdbc.query(contains("lower(username) = lower(?)"), any(RowMapper.class), eq("alice1"))).thenReturn(List.of());
-        when(jdbc.query(contains("on conflict (username)"), any(RowMapper.class), eq("alice1"), anyString(), eq("boss")))
+        when(jdbc.query(contains("team_id = ? and lower(username) = lower(?)"), any(RowMapper.class), eq(3L), eq("alice1"))).thenReturn(List.of());
+        when(jdbc.query(startsWith("insert into \"user\""), any(RowMapper.class), eq("alice1"), anyString())).thenReturn(List.of(77L));
+        when(jdbc.query(contains("on conflict (team_id, username)"), any(RowMapper.class), eq("alice1"), eq(77L), eq(3L), eq("boss")))
                 .thenReturn(List.of(7L));
         when(jdbc.queryForList(contains("where id = ? for update"), eq(Long.class), eq(7L))).thenReturn(List.of(7L));
         when(jdbc.query(contains("where r.id = ? and r.enabled"), any(RowMapper.class), eq(31L)))
@@ -166,6 +198,28 @@ class TeamRoleManagementTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"alice1\",\"roleId\":33}"))
                 .andExpect(status().isForbidden());
         verify(jdbc, times(1)).queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L), eq("boss"));
+    }
+
+    @Test
+    void maintainersCanGrantASelectedTeamUserById() throws Exception {
+        when(jdbc.queryForObject(contains("r.role_type = 'ADMIN'"), eq(Boolean.class), eq("boss"))).thenReturn(false);
+        when(jdbc.queryForObject(contains("r.role_type = 'TEAM MAINTAINER'"), eq(Boolean.class), eq("boss"))).thenReturn(true);
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq("boss"), eq(3L))).thenReturn(true);
+        when(jdbc.queryForList(contains("where id = ? for update"), eq(Long.class), eq(7L))).thenReturn(List.of(7L));
+        when(jdbc.query(contains("where r.id = ? and r.enabled"), any(RowMapper.class), eq(31L)))
+                .thenAnswer(invocation -> List.of(roleTargetRow(invocation.getArgument(1), "QUERY USER", 3L)));
+        when(jdbc.queryForObject(contains("select team_id from profile"), eq(Long.class), eq(7L))).thenReturn(3L);
+        when(jdbc.queryForObject(contains("from \"grant\" where user_id = ? and role_id"),
+                eq(Boolean.class), eq(7L), eq(31L))).thenReturn(false);
+        when(jdbc.queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L), eq("boss"))).thenReturn(11L);
+        when(jdbc.queryForObject(contains("from \"grant\" g join role r"), any(RowMapper.class), eq(11L)))
+                .thenAnswer(invocation -> grantRow(invocation.getArgument(1), 11L, 7L, "alice1", 31L,
+                        "Sales Viewer", "QUERY USER", 3L));
+
+        mvc.perform(post("/api/admin/grants").with(user("boss").roles("MAINTAINER")).header("X-Active-Team", "3").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":7,\"roleId\":31}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.username").value("alice1"));
+        verify(jdbc).queryForObject(contains("insert into \"grant\""), eq(Long.class), eq(7L), eq(31L), eq("boss"));
     }
 
     @Test

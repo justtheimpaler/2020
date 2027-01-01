@@ -124,7 +124,7 @@ class AdminControllerTests {
     @Test
     void administratorsCanReadAndChangeNamedRoleAccess() throws Exception {
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
-        when(jdbc.query(contains("from access a join \"user\" added"), any(RowMapper.class), eq(31L)))
+        when(jdbc.query(contains("from access a join profile added"), any(RowMapper.class), eq(31L)))
                 .thenAnswer(invocation -> List.of(accessRow(invocation.getArgument(1), 204L, "alice", "2026-12-01 10:00:00")));
         when(jdbc.update(contains("insert into access(role_id"), eq("root"), eq(31L), eq(204L))).thenReturn(1);
         mvc.perform(get("/api/admin/roles/31/queries").with(user("root").roles("ADMIN")))
@@ -144,7 +144,7 @@ class AdminControllerTests {
     @Test
     void exposesAllRoleQueryAccessHistoryWithActorUsernames() throws Exception {
         when(jdbc.query(anyString(), any(RowMapper.class), eq(31L))).thenAnswer(invocation -> List.of(roleRow(invocation.getArgument(1), true)));
-        when(jdbc.query(contains("from access a join \"user\" added"), any(RowMapper.class), eq(31L), eq(204L)))
+        when(jdbc.query(contains("from access a join profile added"), any(RowMapper.class), eq(31L), eq(204L)))
                 .thenAnswer(invocation -> List.of(accessHistoryRow(invocation.getArgument(1))));
         mvc.perform(get("/api/admin/roles/31/queries/204/history").with(user("root").roles("ADMIN")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(9))
