@@ -12,7 +12,6 @@
   @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading administration data</button> }
 
   @if (mode() === 'access') {
-    <h2 id="access-title">Query access</h2>
     <p class="muted">Select a query-user role, then check or uncheck queries to add or remove its access immediately. Maintainers see only roles and queries in their assigned team. Only enabled queries can be added.</p>
     <label for="access-role">Named query role</label>
     <select #roleSelect id="access-role" [value]="selectedRole() ?? ''" [disabled]="busy() || !loaded()" (change)="selectRole(+roleSelect.value)">
@@ -85,10 +84,8 @@
       <fieldset [disabled]="busy() || !loaded()">
         <legend>Query definition</legend>
         <div class="admin-fields">
-          <div>
-            @if (soleMaintainerDatabase(); as database) {
-              <p class="field-hint"><strong>Database:</strong> {{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}</p>
-            } @else {
+          @if (!soleMaintainerDatabase()) {
+            <div>
               <label for="query-database">Database *</label>
               <select id="query-database" formControlName="databaseId" required>
                 <option [ngValue]="null">--- Select a database ---</option>
@@ -96,8 +93,8 @@
                   <option [ngValue]="database.id" [disabled]="!database.enabled">{{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}</option>
                 }
               </select>
-            }
-          </div>
+            </div>
+          }
           <div><label for="new-query-title">Title *</label><input id="new-query-title" formControlName="title" required maxlength="200"></div>
         </div>
         <label id="query-color-label" for="query-color">Query icon color *</label>
@@ -115,7 +112,11 @@
         <p class="field-hint">Preview, CSV and XLSX are always available to users with query access. Send email is available only for scheduled queries.</p>
         <label for="preview-limit">Preview row limit *</label>
         <input id="preview-limit" type="number" formControlName="previewLimit" min="1" max="20000" required>
-        <label class="checkbox-label"><input type="checkbox" formControlName="scheduled" [attr.aria-describedby]="'schedule-hint'"> Scheduled query (no parameters)</label>
+        <label class="checkbox-label" [class.checkbox-label--disabled]="form.controls.scheduled.disabled"><input type="checkbox" formControlName="scheduled"
+          [attr.aria-describedby]="maintainerMode() && parameters.length > 0 ? 'schedule-hint schedule-parameter-hint' : 'schedule-hint'"> Scheduled query (no parameters)</label>
+        @if (maintainerMode() && parameters.length) {
+          <p id="schedule-parameter-hint" class="field-hint"><strong>Note: Remove all parameters before enabling scheduling for this query.</strong></p>
+        }
         <p id="schedule-hint" class="field-hint">Scheduled queries are sent over email and cannot contain parameters. Supply recipients, choose an attachment type, and configure a valid schedule below before saving. Times use the server's time zone.</p>
         @if (form.controls.scheduled.value) {
           <div class="admin-fields">

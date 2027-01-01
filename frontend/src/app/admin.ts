@@ -238,11 +238,25 @@ export class Admin implements OnInit {
   }
 
   addParameter(): void {
-    if (!this.busy() && !this.form.controls.scheduled.value && this.parameters.length < 100)
+    if (!this.busy() && !this.form.controls.scheduled.value && this.parameters.length < 100) {
       this.parameters.push(parameterForm());
+      this.syncSchedulingControl();
+    }
   }
 
-  removeParameter(index: number): void { if (!this.busy()) this.parameters.removeAt(index); }
+  removeParameter(index: number): void {
+    if (!this.busy()) {
+      this.parameters.removeAt(index);
+      this.syncSchedulingControl();
+    }
+  }
+
+  private syncSchedulingControl(): void {
+    const scheduled = this.form.controls.scheduled;
+    const shouldDisable = this.maintainerMode() && this.parameters.length > 0;
+    if (shouldDisable && scheduled.enabled) scheduled.disable({ emitEvent: false });
+    else if (!shouldDisable && scheduled.disabled) scheduled.enable({ emitEvent: false });
+  }
 
   replaceLegacySchedule(): void {
     if (this.busy()) return;
@@ -291,6 +305,7 @@ export class Admin implements OnInit {
       this.parameters.clear();
       this.form.reset();
       this.selectSoleMaintainerDatabaseIfEmpty();
+      this.syncSchedulingControl();
       this.scheduleForm.reset();
       this.legacyCron.set('');
       return;
@@ -329,6 +344,7 @@ export class Admin implements OnInit {
         this.parameters.push(control);
         this.changeType(this.parameters.length - 1);
       }
+      this.syncSchedulingControl();
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
   }
@@ -358,6 +374,7 @@ export class Admin implements OnInit {
       emailBody: '',
       emailSubject: ''
     }, { emitEvent: false });
+    this.syncSchedulingControl();
     this.form.markAsDirty();
     this.parameters.markAsDirty();
     this.message.set(`Draft copied from query #${source.id}. Save it to create a new query.`);
@@ -427,6 +444,7 @@ export class Admin implements OnInit {
         this.selectedRoleIds.set([]);
         this.form.reset();
         this.selectSoleMaintainerDatabaseIfEmpty();
+        this.syncSchedulingControl();
         this.scheduleForm.reset();
         this.legacyCron.set('');
         this.message.set(`Query #${id} created with access for ${definition.roleIds.length} selected role(s).`);

@@ -568,7 +568,7 @@ describe('Administration', () => {
     fixture.detectChanges();
     expect(admin.form.controls.databaseId.value).toBe(2);
     expect(fixture.nativeElement.querySelector('#query-database')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Database: Sales');
+    expect(fixture.nativeElement.textContent).not.toContain('Database: Sales');
 
     admin.form.patchValue({ title: 'Sole database report', sql: 'select 1' });
     const saving = admin.createQuery();
@@ -617,6 +617,42 @@ describe('Administration', () => {
     request.flush(null);
     await saving;
     expect(admin.editingQuery()?.assignedRoles).toBe(1);
+  });
+
+  it('prevents a maintainer from enabling scheduling while editing a parameterized query', async () => {
+    fixture.componentRef.setInput('maintainerMode', true);
+    await editQuery();
+    const scheduled: HTMLInputElement = fixture.nativeElement.querySelector('[formControlName="scheduled"]');
+    const scheduledLabel = scheduled.closest('label')!;
+    expect(scheduled.disabled).toBe(true);
+    expect(scheduledLabel.classList.contains('checkbox-label--disabled')).toBe(true);
+    expect(fixture.nativeElement.querySelector('#schedule-parameter-hint').textContent).toContain('Remove all parameters');
+    scheduled.click();
+    expect(admin.form.controls.scheduled.value).toBe(false);
+
+    admin.removeParameter(0);
+    fixture.detectChanges();
+    expect(scheduled.disabled).toBe(false);
+    expect(scheduledLabel.classList.contains('checkbox-label--disabled')).toBe(false);
+    expect(fixture.nativeElement.querySelector('#schedule-parameter-hint')).toBeNull();
+    scheduled.click();
+    expect(admin.form.controls.scheduled.value).toBe(true);
+  });
+
+  it('prevents a maintainer from enabling scheduling on a new query until parameters are removed', () => {
+    fixture.componentRef.setInput('maintainerMode', true);
+    prepareQuery();
+    const scheduled: HTMLInputElement = fixture.nativeElement.querySelector('[formControlName="scheduled"]');
+    const scheduledLabel = scheduled.closest('label')!;
+    expect(scheduled.disabled).toBe(true);
+    expect(scheduledLabel.classList.contains('checkbox-label--disabled')).toBe(true);
+    expect(fixture.nativeElement.querySelector('#schedule-parameter-hint').textContent).toContain('Remove all parameters');
+
+    admin.removeParameter(0);
+    fixture.detectChanges();
+    expect(scheduled.disabled).toBe(false);
+    expect(scheduledLabel.classList.contains('checkbox-label--disabled')).toBe(false);
+    expect(fixture.nativeElement.querySelector('#schedule-parameter-hint')).toBeNull();
   });
 
   it.each([false, true])('shows email attributes only while scheduled and retains them across toggles (editing: %s)', async editing => {
