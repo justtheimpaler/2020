@@ -53,19 +53,21 @@
       </fieldset>
     </form>
 
-    <h2>Role definitions</h2>
-    <div class="table-scroll"><table>
-      <thead><tr><th scope="col">Role</th><th scope="col">Type</th><th scope="col">Created By</th><th scope="col">Created At (UTC)</th><th scope="col">Modified By</th><th scope="col">Modified At (UTC)</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
-      <tbody>
-        @for (role of visibleRoleDefinitions(); track role.id) {
-          <tr><td>{{ role.name }} <span class="muted">#{{ role.id }}</span></td><td>{{ role.role }}</td>
-            <td>{{ role.createdBy ?? '—' }}</td><td>{{ role.createdAt ? (role.createdAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td>
-            <td>{{ role.modifiedBy ?? '—' }}</td><td>{{ role.modifiedAt ? (role.modifiedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td>
-            <td>{{ role.enabled ? 'Enabled' : 'Disabled' }}</td>
-            <td><button type="button" (click)="toggleRole(role)" [disabled]="busy() || (!role.enabled && role.role === 'TEAM MAINTAINER' && role.teamId !== null && hasEnabledMaintainer(role.teamId))">{{ role.enabled ? 'Disable' : 'Enable' }}</button></td></tr>
-        } @empty { <tr><td colspan="8">No roles have been created.</td></tr> }
-      </tbody>
-    </table></div>
+    <section class="role-definitions-section">
+      <h2>Role definitions</h2>
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Role</th><th scope="col">Type</th><th scope="col">Created By</th><th scope="col">Created At (UTC)</th><th scope="col">Modified By</th><th scope="col">Modified At (UTC)</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          @for (role of visibleRoleDefinitions(); track role.id) {
+            <tr><td>{{ role.name }} <span class="muted">#{{ role.id }}</span></td><td>{{ role.role }}</td>
+              <td>{{ role.createdBy ?? '—' }}</td><td>{{ role.createdAt ? (role.createdAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td>
+              <td>{{ role.modifiedBy ?? '—' }}</td><td>{{ role.modifiedAt ? (role.modifiedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC') : '—' }}</td>
+              <td>{{ role.enabled ? 'Enabled' : 'Disabled' }}</td>
+              <td><button type="button" (click)="toggleRole(role)" [disabled]="busy() || (!role.enabled && role.role === 'TEAM MAINTAINER' && role.teamId !== null && hasEnabledMaintainer(role.teamId))">{{ role.enabled ? 'Disable' : 'Enable' }}</button></td></tr>
+          } @empty { <tr><td colspan="8">No roles have been created.</td></tr> }
+        </tbody>
+      </table></div>
+    </section>
   } @else {
     @if (maintainerMode()) {
       <label for="team-member">User</label>

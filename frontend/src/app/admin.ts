@@ -253,7 +253,7 @@ export class Admin implements OnInit {
 
   private syncSchedulingControl(): void {
     const scheduled = this.form.controls.scheduled;
-    const shouldDisable = this.maintainerMode() && this.parameters.length > 0;
+    const shouldDisable = this.maintainerMode() && !!this.editingQuery() && this.parameters.length > 0;
     if (shouldDisable && scheduled.enabled) scheduled.disable({ emitEvent: false });
     else if (!shouldDisable && scheduled.disabled) scheduled.enable({ emitEvent: false });
   }

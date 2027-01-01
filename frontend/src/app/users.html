@@ -23,7 +23,7 @@
   @if (!loaded() && !busy()) { <button type="button" (click)="load()">Retry loading team users</button> }
 
   <section aria-labelledby="add-team-user-title">
-    <h2 id="add-team-user-title">Add user</h2>
+    <h2 id="add-team-user-title" class="add-user-heading">Add user</h2>
     <p class="muted">Add a non-administrator user to the selected team. Usernames must be unique within this team and may be used in other teams.</p>
     <form [formGroup]="addForm" (ngSubmit)="addUser()">
       <fieldset [disabled]="busy() || !loaded() || !selectedTeamId()">

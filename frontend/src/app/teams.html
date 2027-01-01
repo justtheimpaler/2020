@@ -29,7 +29,7 @@
         <label class="checkbox-label"><input type="checkbox" formControlName="enabled"> Enabled</label>
         <p class="field-hint">Disabling a team prevents new role grants. Existing grant records are retained for audit.</p>
       }
-      <button type="submit" class="primary" [disabled]="form.invalid">{{ selected() ? 'Save team' : 'Create team' }}</button>
+      <button type="submit" class="primary" [class.create-team-button]="!selected()" [disabled]="form.invalid">{{ selected() ? 'Save team' : 'Create team' }}</button>
     </fieldset>
   </form>
 
