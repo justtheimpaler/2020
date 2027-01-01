@@ -46,6 +46,15 @@
         <div><label id="database-accent-color-label" for="database-accent-color">Accent color *</label>
           <app-color-select [id]="'database-accent-color'" [colors]="colors()" [control]="form.controls.accentColorId" [disabled]="busy() || !loaded()" /></div>
       </div>
+      <div class="database-color-preview">
+        <p id="database-color-preview-label" class="field-hint">Color scheme preview</p>
+        <div class="database-heading" role="img" aria-labelledby="database-color-preview-label database-color-preview-title"
+          [style.--database-foreground]="colorValue(form.controls.foregroundColorId.value, '#17243f')"
+          [style.--database-background]="colorValue(form.controls.backgroundColorId.value, '#e8eef8')"
+          [style.--database-accent]="colorValue(form.controls.accentColorId.value, '#315fe5')">
+          <h2 id="database-color-preview-title">Example database</h2><span class="count">3 queries</span>
+        </div>
+      </div>
       @if (loaded() && !colors().length) { <p class="notice error" role="alert">No database colors are configured.</p> }
       <label for="database-url">JDBC URL *</label>
       <input id="database-url" formControlName="url" required maxlength="4000" autocomplete="off" placeholder="jdbc:postgresql://host:5432/database">

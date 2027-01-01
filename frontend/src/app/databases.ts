@@ -163,6 +163,10 @@ export class Databases implements OnInit {
     };
   }
 
+  colorValue(id: number | null, fallback: string): string {
+    return this.colors().find(color => color.id === id)?.rbg.trim() || fallback;
+  }
+
   private setDefaultColors(): void {
     const firstColorId = this.colors()[0]?.id ?? null;
     for (const control of [this.form.controls.foregroundColorId, this.form.controls.backgroundColorId, this.form.controls.accentColorId]) {

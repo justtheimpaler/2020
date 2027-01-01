@@ -62,6 +62,20 @@ describe('Database management', () => {
     expect(page.form.getRawValue()).toMatchObject({ foregroundColorId: 2, backgroundColorId: 2, accentColorId: 2 });
   });
 
+  it('previews the selected database color scheme and updates it when selections change', () => {
+    const preview = fixture.nativeElement.querySelector('.database-color-preview .database-heading') as HTMLElement;
+    expect(preview.textContent).toContain('Example database');
+    expect(preview.style.getPropertyValue('--database-foreground')).toBe('#e53935');
+    expect(preview.style.getPropertyValue('--database-background')).toBe('#e53935');
+    expect(preview.style.getPropertyValue('--database-accent')).toBe('#e53935');
+
+    page.form.patchValue({ foregroundColorId: 39, backgroundColorId: 5, accentColorId: 2 });
+    fixture.detectChanges();
+    expect(preview.style.getPropertyValue('--database-foreground')).toBe('#455a64');
+    expect(preview.style.getPropertyValue('--database-background')).toBe('#ffb300');
+    expect(preview.style.getPropertyValue('--database-accent')).toBe('#e53935');
+  });
+
   it('saves a selected driver ID when creating and editing a database', async () => {
     page.form.patchValue({ title: database.title, url: database.url,
       username: database.username, teamId: 3, jdbcDriverId: 5, foregroundColorId: 39, backgroundColorId: 5, accentColorId: 2 });
