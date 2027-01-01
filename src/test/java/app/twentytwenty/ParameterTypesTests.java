@@ -36,7 +36,7 @@ class ParameterTypesTests {
                 Arguments.of(ParameterType.YEAR, "2026", Types.INTEGER, 2026, null),
                 Arguments.of(ParameterType.YEAR, "1900", Types.INTEGER, 1900, null),
                 Arguments.of(ParameterType.YEAR_MONTH, "2026-02", Types.DATE, LocalDate.of(2026, 2, 1), null),
-                Arguments.of(ParameterType.HOUR, "08:30:15", Types.TIME, LocalTime.of(8, 30, 15), null),
+                Arguments.of(ParameterType.TIME, "08:30:15", Types.TIME, LocalTime.of(8, 30, 15), null),
                 Arguments.of(ParameterType.DATE_RANGE, "2024-02-29/2026-12-31", Types.DATE,
                         LocalDate.of(2024, 2, 29), LocalDate.of(2026, 12, 31)),
                 Arguments.of(ParameterType.DATE_TIME_RANGE, "2026-01-01T08:30/2026-01-02T09:45", Types.TIMESTAMP,
@@ -134,9 +134,9 @@ class ParameterTypesTests {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ParameterType.class, names = {"HOUR", "HOUR_RANGE"})
-    void ignoresCustomPatternsAndMaximumLengthForHourTypes(ParameterType type) {
-        String value = type == ParameterType.HOUR ? "08:30" : "08:30/17:00";
+    @EnumSource(value = ParameterType.class, names = {"TIME", "HOUR_RANGE"})
+    void ignoresCustomPatternsAndMaximumLengthForTimeTypes(ParameterType type) {
+        String value = type == ParameterType.TIME ? "08:30" : "08:30/17:00";
         var definition = new Parameter(1, "value", "Value", type, true, "^never-matches$", 1, null, null);
 
         var bindings = validator.validate(List.of(definition), Map.of("value", value));
@@ -225,7 +225,7 @@ class ParameterTypesTests {
     @CsvSource(delimiter = '|', value = {
             "YEAR|0", "YEAR|10000", "YEAR|2026.5", "YEAR|-1", "YEAR|2e3",
             "YEAR_MONTH|2026-13", "YEAR_MONTH|2026-00", "YEAR_MONTH|0000-01", "YEAR_MONTH|2026-1",
-            "HOUR|24:00", "HOUR|08:60", "HOUR|8:30", "HOUR|12:00Z",
+            "TIME|24:00", "TIME|08:60", "TIME|8:30", "TIME|12:00Z",
             "DATE_RANGE|2026-12-31/2026-01-01", "DATE_RANGE|2026-02-29/2026-03-01",
             "DATE_RANGE|2026-01-01/", "DATE_RANGE|/2026-01-01", "DATE_RANGE|2026-01-01/2026-02-01/2026-03-01",
             "DATE_TIME_RANGE|2026-01-01T12:00/2026-01-01T11:00", "DATE_TIME_RANGE|2026-01-01/2026-01-02",
@@ -240,6 +240,13 @@ class ParameterTypesTests {
                     () -> validator.validate(List.of(parameter(type, required)), Map.of("value", value)))
                     .errors().containsKey("value"));
         }
+    }
+
+    @Test
+    void mapsTheLegacyDatabaseHourTypeToTime() {
+        assertEquals(ParameterType.TIME, ParameterType.fromDatabase("HOUR"));
+        assertEquals("HOUR", ParameterType.TIME.databaseValue());
+        assertEquals("TIME", ParameterType.fromDatabase("TIME").name());
     }
 
     @Test

@@ -1130,13 +1130,13 @@ describe('20/20', () => {
     const values = [
       ['DATE_RANGE', '2026-01-01/2026-12-31'], ['DATE_TIME_RANGE', '2026-01-01T08:30/2026-01-02T09:00'],
       ['YEAR', '2026'], ['YEAR_MONTH', '2026-12'], ['YEAR_RANGE', '2025/2026'],
-      ['YEAR_MONTH_RANGE', '2026-01/2026-12'], ['SET_OF_WEEKDAYS', '1,3,7'], ['HOUR', '08:30'], ['HOUR_RANGE', '08:30/17:00'],
+      ['YEAR_MONTH_RANGE', '2026-01/2026-12'], ['SET_OF_WEEKDAYS', '1,3,7'], ['TIME', '08:30'], ['HOUR_RANGE', '08:30/17:00'],
       ['STRING_SELECT_MANY', 'Open,Pending'], ['NUMERIC_SELECT_MANY', '2.5,10']
     ] as const;
     showCatalog();
     app.choose({ ...query, parameters: values.map(([type], index) => ({ ...query.parameters[0],
       id: index + 1, name: `filter${index}`, type,
-      maxLength: ['DATE_RANGE', 'DATE_TIME_RANGE', 'HOUR', 'HOUR_RANGE'].includes(type) ? 1 : null,
+      maxLength: ['DATE_RANGE', 'DATE_TIME_RANGE', 'TIME', 'HOUR_RANGE'].includes(type) ? 1 : null,
       minimum: null, maximum: null,
       optionValues: type === 'STRING_SELECT_MANY' ? 'Open,Pending' : type === 'NUMERIC_SELECT_MANY' ? '1,2.5,10' : null })) }, 'preview');
     const parameters = Object.fromEntries(values.map(([, value], index) => [`filter${index}`, value]));

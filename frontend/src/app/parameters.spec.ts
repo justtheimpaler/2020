@@ -37,7 +37,7 @@ describe('Query parameter inputs', () => {
       expect(supportsMaxLength(type)).toBe(false);
     });
 
-  it.each(['HOUR', 'HOUR_RANGE'] as const)('does not support regex or maximum length for %s parameters', type => {
+  it.each(['TIME', 'HOUR_RANGE'] as const)('does not support regex or maximum length for %s parameters', type => {
     expect(supportsPattern(type)).toBe(false);
     expect(supportsMaxLength(type)).toBe(false);
   });
@@ -82,7 +82,7 @@ describe('Query parameter inputs', () => {
     fixture.detectChanges();
     expect(control.value).toBe('2026-03-14T23:45');
     expect(control.valid).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('Hour (24-hour)');
+    expect(fixture.nativeElement.textContent).not.toContain('24-hour');
   });
 
   it.each([
@@ -114,8 +114,8 @@ describe('Query parameter inputs', () => {
     expect(control.valid).toBe(true);
   });
 
-  it('renders HOUR as hour and minute dropdowns and binds HH:mm', () => {
-    render('HOUR');
+  it('renders TIME as hour and minute dropdowns and binds HH:mm', () => {
+    render('TIME');
     const hours: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-hour');
     const minutes: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-minute');
     expect(hours).not.toBeNull();
@@ -127,6 +127,7 @@ describe('Query parameter inputs', () => {
     fixture.detectChanges();
     expect(control.value).toBe('08:30');
     expect(control.valid).toBe(true);
+    expect(fixture.nativeElement.textContent).not.toContain('24-hour');
   });
 
   it('renders HOUR_RANGE endpoints as dropdowns and binds both local times', () => {
@@ -143,6 +144,7 @@ describe('Query parameter inputs', () => {
     fixture.detectChanges();
     expect(control.value).toBe('08:30/17:00');
     expect(control.valid).toBe(true);
+    expect(fixture.nativeElement.textContent).not.toContain('24-hour');
   });
 
   it('builds both DATE_TIME_RANGE endpoints with 24-hour time selects', () => {
@@ -301,7 +303,7 @@ describe('Query parameter inputs', () => {
 
   it.each([
     ['YEAR', '0'], ['YEAR', '10000'], ['YEAR', '2026.1'], ['YEAR', '2e3'],
-    ['YEAR_MONTH', '2026-13'], ['YEAR_MONTH', '0000-01'], ['HOUR', '24:00'], ['HOUR', '12:60'],
+    ['YEAR_MONTH', '2026-13'], ['YEAR_MONTH', '0000-01'], ['TIME', '24:00'], ['TIME', '12:60'],
     ['DATE_RANGE', '2026-02-29/2026-03-01'], ['DATE_TIME_RANGE', '2026-01-01T25:00/2026-01-02T12:00'],
     ['SET_OF_WEEKDAYS', '1,1'], ['SET_OF_WEEKDAYS', '1,8'], ['SET_OF_WEEKDAYS', '1,']
   ] as const)('rejects invalid %s value %s', (type, value) => {

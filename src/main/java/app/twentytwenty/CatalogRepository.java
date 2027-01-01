@@ -101,7 +101,7 @@ public class CatalogRepository {
                 select * from parameter
                 where query_id = ? and query_scheduled = false order by position, id
                 """, (rs, row) -> {
-                    var type = ParameterType.valueOf(rs.getString("type"));
+                    var type = ParameterType.fromDatabase(rs.getString("type"));
                     var minimum = rs.getBigDecimal("minimum");
                     var maximum = rs.getBigDecimal("maximum");
                     if (type == ParameterType.YEAR) {

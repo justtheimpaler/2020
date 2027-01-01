@@ -2,14 +2,14 @@ import type { ValidatorFn } from '@angular/forms';
 
 export const parameterTypes = ['STRING', 'STRING_SELECT_ONE_RADIO', 'STRING_SELECT_ONE_DROPDOWN', 'STRING_SELECT_MANY',
   'NUMERIC', 'NUMERIC_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_MANY', 'BOOLEAN',
-  'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS', 'HOUR', 'HOUR_RANGE',
+  'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS', 'TIME', 'HOUR_RANGE',
   'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'] as const;
 export type ParameterType = typeof parameterTypes[number];
 
 export const defaultYearMinimum = 1900;
 export const defaultYearMaximum = 2100;
 
-const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'HOUR', 'HOUR_RANGE',
+const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'HOUR_RANGE',
   'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
   'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
   'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'];
@@ -21,7 +21,7 @@ export function isChoice(type: ParameterType): boolean { return choiceTypes.incl
 export function isRadioChoice(type: ParameterType): boolean { return type.endsWith('_RADIO'); }
 export function isMultiChoice(type: ParameterType): boolean { return type.endsWith('_MANY'); }
 export function supportsMaxLength(type: ParameterType): boolean {
-  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'HOUR', 'HOUR_RANGE'].includes(type)
+  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'HOUR_RANGE'].includes(type)
     && !isChoice(type);
 }
 export function isNumericChoice(type: ParameterType): boolean { return type.startsWith('NUMERIC_'); }
@@ -107,7 +107,7 @@ export function choiceValuesValidator(type: ParameterType): ValidatorFn {
 
 const rangeTypes: Partial<Record<ParameterType, ParameterType>> = {
   DATE_RANGE: 'DATE', DATE_TIME_RANGE: 'DATETIME', YEAR_RANGE: 'YEAR',
-  YEAR_MONTH_RANGE: 'YEAR_MONTH', HOUR_RANGE: 'HOUR'
+  YEAR_MONTH_RANGE: 'YEAR_MONTH', HOUR_RANGE: 'TIME'
 };
 export const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export function isRange(type: ParameterType): boolean { return type in rangeTypes; }
@@ -117,7 +117,7 @@ export function parameterInputType(type: ParameterType): string {
     case 'DATE': return 'date';
     case 'DATETIME': return 'datetime-local';
     case 'YEAR_MONTH': return 'month';
-    case 'HOUR': return 'time';
+    case 'TIME': return 'time';
     case 'YEAR': case 'NUMERIC': return 'number';
     case 'BOOLEAN': return 'checkbox';
     default: return 'text';
@@ -144,7 +144,7 @@ function temporalValue(type: ParameterType, value: string): number | null {
     case 'YEAR': return /^[0-9]{1,4}$/.test(value) && Number(value) >= 1 ? Number(value) : null;
     case 'YEAR_MONTH': return /^[0-9]{4}-[0-9]{2}$/.test(value) ? dateValue(value + '-01') : null;
     case 'DATE': return dateValue(value);
-    case 'HOUR': return timeValue(value);
+    case 'TIME': return timeValue(value);
     case 'DATETIME': {
       const parts = value.split('T');
       if (parts.length !== 2) return null;

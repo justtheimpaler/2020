@@ -279,7 +279,7 @@ public class AdminController {
         if (matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Query not found");
         var details = matches.getFirst();
         var parameters = jdbc.query("select * from parameter where query_id = ? order by position, id",
-                (rs, row) -> new NewParameter(rs.getString("name"), rs.getString("label"), ParameterType.valueOf(rs.getString("type")),
+                (rs, row) -> new NewParameter(rs.getString("name"), rs.getString("label"), ParameterType.fromDatabase(rs.getString("type")),
                         rs.getBoolean("required"), rs.getString("validation_pattern"), rs.getObject("max_length", Integer.class),
                         rs.getBigDecimal("minimum"), rs.getBigDecimal("maximum"), rs.getString("option_values")), queryId);
         var query = details.definition();
@@ -397,7 +397,7 @@ public class AdminController {
                 jdbc.update("""
                         insert into parameter(query_id, query_scheduled, position, name, label, type, required,
                           validation_pattern, max_length, minimum, maximum, option_values) values (?, false, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, id, ++position, parameter.name(), parameter.label().trim(), parameter.type().name(),
+                        """, id, ++position, parameter.name(), parameter.label().trim(), parameter.type().databaseValue(),
                         parameter.required(), parameter.type().supportsPattern() ? patternOrNull(parameter.pattern()) : null,
                         parameter.type().supportsMaxLength() ? parameter.maxLength() : null,
                         minimum, maximum, ParameterChoices.normalize(parameter.type(), parameter.optionValues()));

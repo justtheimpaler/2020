@@ -154,7 +154,7 @@
       </fieldset>
       <fieldset [disabled]="busy() || !loaded()">
         <legend>Parameters</legend>
-        <p class="muted">Parameters appear in the order added. Ranges have From/To inputs; weekday and multi-choice types have checkboxes; single-choice types use radio buttons or dropdowns. Multi-choice types bind lists for SQL such as IN (:name). YEAR_MONTH values bind to the first day of the selected month. HOUR values are local times (HH:mm). BOOLEAN checkboxes submit false when unchecked.</p>
+        <p class="muted">Parameters appear in the order added. Ranges have From/To inputs; weekday and multi-choice types have checkboxes; single-choice types use radio buttons or dropdowns. Multi-choice types bind lists for SQL such as IN (:name). YEAR_MONTH values bind to the first day of the selected month. TIME values are local times (HH:mm). BOOLEAN checkboxes submit false when unchecked.</p>
         @if (form.controls.scheduled.value && parameters.length) {
           <p class="notice warning">Remove the parameters below or turn off Scheduled query before saving.</p>
         }

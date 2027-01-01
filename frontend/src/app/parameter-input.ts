@@ -24,7 +24,7 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
                 </div>
                 <div class="time-selects">
                   <div>
-                    <label [for]="'param-' + parameter().name + '-' + endpoint + '-hour'">Hour (24-hour)</label>
+                    <label [for]="'param-' + parameter().name + '-' + endpoint + '-hour'">Hour</label>
                     <select #rangeHour [id]="'param-' + parameter().name + '-' + endpoint + '-hour'"
                       [value]="dateTimePart(index, 'hour')" [attr.aria-invalid]="error() ? 'true' : null"
                       [attr.aria-describedby]="'hint-' + parameter().name"
@@ -47,12 +47,12 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
               </div>
             }
           </div>
-        } @else if (baseType(parameter().type) === 'HOUR') {
+        } @else if (baseType(parameter().type) === 'TIME') {
           <div class="range-fields">
             @for (endpoint of endpoints; track endpoint; let index = $index) {
               <div class="time-selects">
                 <div>
-                  <label [for]="'param-' + parameter().name + '-' + endpoint + '-hour'">{{ index === 0 ? 'From hour' : 'To hour' }} (24-hour)</label>
+                  <label [for]="'param-' + parameter().name + '-' + endpoint + '-hour'">{{ index === 0 ? 'From hour' : 'To hour' }}</label>
                   <select #rangeHour [id]="'param-' + parameter().name + '-' + endpoint + '-hour'"
                     [value]="clockPart(index, 'hour')" [attr.aria-invalid]="error() ? 'true' : null"
                     [attr.required]="parameter().required ? '' : null"
@@ -104,7 +104,7 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
         </div>
         <div class="time-selects">
           <div>
-            <label [for]="'param-' + parameter().name + '-hour'">Hour (24-hour)</label>
+            <label [for]="'param-' + parameter().name + '-hour'">Hour</label>
             <select #hourValue [id]="'param-' + parameter().name + '-hour'" [value]="dateTimePart(null, 'hour')"
               [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
               (change)="setDateTimePart(null, 'hour', hourValue.value)">
@@ -123,13 +123,13 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
           </div>
         </div>
       </fieldset>
-    } @else if (parameter().type === 'HOUR') {
+    } @else if (parameter().type === 'TIME') {
       <fieldset [attr.aria-describedby]="'hint-' + parameter().name" [disabled]="disabled()"
         [attr.aria-invalid]="error() ? 'true' : null">
         <legend>{{ parameter().label }} {{ parameter().required ? '*' : '(optional)' }}</legend>
         <div class="time-selects">
           <div>
-            <label [for]="'param-' + parameter().name + '-hour'">Hour (24-hour)</label>
+            <label [for]="'param-' + parameter().name + '-hour'">Hour</label>
             <select #hourValue [id]="'param-' + parameter().name + '-hour'" [value]="clockPart(null, 'hour')"
               [attr.required]="parameter().required ? '' : null"
               [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"

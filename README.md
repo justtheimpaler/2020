@@ -36,7 +36,7 @@ The web interface of this app offers a simple solution for end users to get the 
     - YEAR, YEAR_RANGE
     - YEAR_MONTH, YEAR_MONTH_RANGE
     - SET_OF_WEEKDAYS
-    - HOUR, HOUR_RANGE
+    - TIME, HOUR_RANGE
     - STRING_SELECT_ONE_RADIO, STRING_SELECT_ONE_DROPDOWN
     - NUMERIC_SELECT_ONE_RADIO, NUMERIC_SELECT_ONE_DROPDOWN
     - STRING_SELECT_MANY

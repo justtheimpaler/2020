@@ -210,7 +210,7 @@ class AdminControllerTests {
 
     @ParameterizedTest
     @EnumSource(value = ParameterType.class, names = {
-            "DATE", "DATE_RANGE", "DATETIME", "DATE_TIME_RANGE",
+            "DATE", "DATE_RANGE", "DATETIME", "DATE_TIME_RANGE", "TIME",
             "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",
             "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",
             "STRING_SELECT_MANY", "NUMERIC_SELECT_MANY"})
@@ -228,7 +228,7 @@ class AdminControllerTests {
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isCreated());
 
         verify(jdbc).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
-                eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
+                eq(type.databaseValue()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
     }
 
     @ParameterizedTest
@@ -251,7 +251,7 @@ class AdminControllerTests {
 
     @ParameterizedTest
     @EnumSource(value = ParameterType.class, names = {"DATE_RANGE", "DATE_TIME_RANGE", "YEAR", "YEAR_MONTH",
-            "YEAR_RANGE", "YEAR_MONTH_RANGE", "SET_OF_WEEKDAYS", "HOUR", "HOUR_RANGE",
+            "YEAR_RANGE", "YEAR_MONTH_RANGE", "SET_OF_WEEKDAYS", "TIME", "HOUR_RANGE",
             "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",
             "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",
             "STRING_SELECT_MANY", "NUMERIC_SELECT_MANY"})
@@ -269,10 +269,10 @@ class AdminControllerTests {
                 .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isNoContent());
         if (type == ParameterType.YEAR) {
             verify(jdbc, times(2)).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
-                    eq(type.name()), eq(true), isNull(), isNull(), eq(DEFAULT_YEAR_MINIMUM), eq(DEFAULT_YEAR_MAXIMUM), eq(choices));
+                    eq(type.databaseValue()), eq(true), isNull(), isNull(), eq(DEFAULT_YEAR_MINIMUM), eq(DEFAULT_YEAR_MAXIMUM), eq(choices));
         } else {
             verify(jdbc, times(2)).update(startsWith("insert into parameter"), eq(301L), eq(1), eq("vip"), eq("VIP only"),
-                    eq(type.name()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
+                    eq(type.databaseValue()), eq(true), isNull(), isNull(), isNull(), isNull(), eq(choices));
         }
     }
 
