@@ -219,7 +219,7 @@ describe('Schedule checkbox editor', () => {
     expect(summary.previousElementSibling?.classList.contains('admin-fields')).toBe(true);
     expect(summary.getAttribute('aria-live')).toBe('polite');
     expect(summary.textContent).toContain('At 08:00');
-    expect(summary.textContent).toContain("server's configured scheduling time zone");
+    expect(summary.textContent).toContain("server's time zone");
     form.controls.minute.controls.values.setValue([15]);
     fixture.detectChanges();
     expect(summary.textContent).toContain('At 08:15');

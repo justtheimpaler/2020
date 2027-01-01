@@ -11,19 +11,17 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TimeZone;
+import java.util.TreeSet;
 import org.quartz.*;
 import org.quartz.impl.StdSchedulerFactory;
 import org.quartz.impl.matchers.GroupMatcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(name = "app.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class QueryScheduler implements SmartLifecycle {
     static final String GROUP = "query-emails";
     private static final Logger log = LoggerFactory.getLogger(QueryScheduler.class);
@@ -35,9 +33,8 @@ public class QueryScheduler implements SmartLifecycle {
     private volatile boolean running;
 
     @Autowired
-    public QueryScheduler(CatalogRepository catalog, QueryService queries, EmailService emails,
-                          @Value("${app.scheduling.time-zone:UTC}") String timeZone) throws SchedulerException {
-        this(catalog, queries, emails, ZoneId.of(timeZone), createScheduler());
+    public QueryScheduler(CatalogRepository catalog, QueryService queries, EmailService emails) throws SchedulerException {
+        this(catalog, queries, emails, ZoneId.systemDefault(), createScheduler());
     }
 
     QueryScheduler(CatalogRepository catalog, QueryService queries, EmailService emails,
@@ -77,10 +74,31 @@ public class QueryScheduler implements SmartLifecycle {
                             .withSchedule(SimpleScheduleBuilder.simpleSchedule().withIntervalInSeconds(60)
                                     .repeatForever().withMisfireHandlingInstructionNextWithRemainingCount()).build());
             scheduler.start();
+            logScheduledEvents();
             running = true;
         } catch (SchedulerException exception) {
             stop();
             throw new IllegalStateException("Could not start the query email scheduler", exception);
+        }
+    }
+
+    private void logScheduledEvents() {
+        try {
+            var triggerKeys = new TreeSet<>(scheduler.getTriggerKeys(GroupMatcher.anyTriggerGroup()));
+            log.info("Quartz started with {} scheduled event(s)", triggerKeys.size());
+            for (var triggerKey : triggerKeys) {
+                var trigger = scheduler.getTrigger(triggerKey);
+                if (trigger == null) continue;
+                var schedule = trigger instanceof CronTrigger cron
+                        ? "cron=" + cron.getCronExpression() + " timezone=" + cron.getTimeZone().getID()
+                        : trigger instanceof SimpleTrigger simple
+                                ? "interval=" + simple.getRepeatInterval() + "ms repeatCount=" + simple.getRepeatCount()
+                                : trigger.getClass().getSimpleName();
+                log.info("Quartz scheduled event: trigger={} job={} {} nextFireTime={}", triggerKey,
+                        trigger.getJobKey(), schedule, trigger.getNextFireTime());
+            }
+        } catch (SchedulerException exception) {
+            log.warn("Could not list Quartz scheduled events at startup ({})", exception.getClass().getSimpleName());
         }
     }
 
@@ -108,16 +126,26 @@ public class QueryScheduler implements SmartLifecycle {
                     }
                     var trigger = builder.withSchedule(CronScheduleBuilder.cronSchedule(query.effectiveCron().trim())
                                     .inTimeZone(timeZone).withMisfireHandlingInstructionDoNothing()).build();
+                    boolean changed = false;
                     if (existing == null) {
                         scheduler.scheduleJob(newJob(EmailJob.class).withIdentity(key)
                                 .usingJobData("queryId", query.id()).build(), trigger);
+                        changed = true;
                     } else if (!(existing instanceof CronTrigger cron)
                             || !cron.getCronExpression().equals(trigger.getCronExpression())
                             || !cron.getTimeZone().equals(timeZone)
                             || !query.scheduleKey().equals(java.util.Objects.toString(existing.getJobDataMap().getString("schedule"), ""))) {
                         scheduler.rescheduleJob(triggerKey, trigger);
+                        changed = true;
                     }
                     if (query.schedule() == null) scheduler.deleteCalendar(calendarName);
+                    if (changed) {
+                        var current = scheduler.getTrigger(triggerKey);
+                        var schedule = query.schedule() == null ? trigger.getCronExpression()
+                                : query.scheduleKey() + " (cron " + trigger.getCronExpression() + ")";
+                        log.info("Scheduled query '{}' changed: schedule={} timezone={} nextFireTime={}",
+                                query.title(), schedule, timeZone.getID(), current == null ? null : current.getNextFireTime());
+                    }
                 } catch (SchedulerException exception) {
                     log.error("Could not update schedule for query {} ({})", query.id(), exception.getClass().getSimpleName());
                 }

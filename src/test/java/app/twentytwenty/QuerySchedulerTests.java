@@ -23,11 +23,12 @@ import org.springframework.dao.DataAccessResourceFailureException;
 
 class QuerySchedulerTests {
     private static final String CRON = "0 0 8 * * ?";
+    private static final ZoneId SERVER_ZONE = ZoneId.of("America/Los_Angeles");
     private final CatalogRepository catalog = mock(CatalogRepository.class);
     private final QueryService queries = mock(QueryService.class);
     private final EmailService emails = mock(EmailService.class);
     private final Scheduler quartz = mock(Scheduler.class);
-    private final QueryScheduler scheduler = new QueryScheduler(catalog, queries, emails, ZoneId.of("UTC"), quartz);
+    private final QueryScheduler scheduler = new QueryScheduler(catalog, queries, emails, SERVER_ZONE, quartz);
     private final JobKey key = new JobKey("101", QueryScheduler.GROUP);
     private final TriggerKey triggerKey = new TriggerKey("101", QueryScheduler.GROUP);
     private final Result result = new Result(List.of("balance"), List.of(List.of(42)), false);
@@ -43,7 +44,7 @@ class QuerySchedulerTests {
 
     private CronTrigger trigger(String cron) {
         return TriggerBuilder.newTrigger().withIdentity(triggerKey).forJob(key)
-                .withSchedule(CronScheduleBuilder.cronSchedule(cron).inTimeZone(java.util.TimeZone.getTimeZone("UTC")))
+                .withSchedule(CronScheduleBuilder.cronSchedule(cron).inTimeZone(java.util.TimeZone.getTimeZone(SERVER_ZONE)))
                 .build();
     }
 
@@ -55,7 +56,7 @@ class QuerySchedulerTests {
     }
 
     @Test
-    void registersQuartzCronInUtcWithMissedRunsSkippedAndNoOverlap() throws Exception {
+    void registersQuartzCronInServerZoneWithMissedRunsSkippedAndNoOverlap() throws Exception {
         when(catalog.scheduledQueries()).thenReturn(List.of(query(CRON)));
 
         scheduler.refresh();
@@ -69,8 +70,9 @@ class QuerySchedulerTests {
         assertTrue(job.getValue().isConcurrentExecutionDisallowed());
         var cron = assertInstanceOf(CronTrigger.class, schedule.getValue());
         assertEquals(CRON, cron.getCronExpression());
-        assertEquals("UTC", cron.getTimeZone().getID());
+        assertEquals(SERVER_ZONE, cron.getTimeZone().toZoneId());
         assertEquals(CronTrigger.MISFIRE_INSTRUCTION_DO_NOTHING, cron.getMisfireInstruction());
+        verify(quartz, times(2)).getTrigger(triggerKey);
     }
 
     @Test
@@ -83,6 +85,7 @@ class QuerySchedulerTests {
         scheduler.refresh();
 
         verify(quartz).rescheduleJob(eq(triggerKey), any(CronTrigger.class));
+        verify(quartz, times(2)).getTrigger(triggerKey);
         verify(quartz).deleteJob(removed);
         verify(quartz, never()).deleteJob(key);
         verify(quartz, never()).scheduleJob(any(JobDetail.class), any(Trigger.class));
@@ -97,6 +100,7 @@ class QuerySchedulerTests {
         scheduler.refresh();
 
         verify(quartz, never()).rescheduleJob(any(), any());
+        verify(quartz).getTrigger(triggerKey);
         verify(quartz, never()).scheduleJob(any(JobDetail.class), any(Trigger.class));
         verify(quartz, never()).deleteJob(any());
     }
@@ -227,6 +231,7 @@ class QuerySchedulerTests {
         assertTrue(scheduler.isRunning());
         verify(quartz).setJobFactory(any());
         verify(quartz).start();
+        verify(quartz).getTriggerKeys(any());
         var maintenance = ArgumentCaptor.forClass(Trigger.class);
         verify(quartz).scheduleJob(any(JobDetail.class), maintenance.capture());
         assertEquals(60_000L, assertInstanceOf(SimpleTrigger.class, maintenance.getValue()).getRepeatInterval());

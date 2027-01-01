@@ -640,7 +640,7 @@ describe('20/20', () => {
     const schedules: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('.query-schedule');
     expect(schedules).toHaveLength(2);
     expect(schedules[0].textContent).toContain('At 08:00');
-    expect(schedules[0].textContent).toContain("server's configured scheduling time zone");
+    expect(schedules[0].textContent).toContain("server's time zone");
     expect(schedules[0].textContent).not.toContain('0 0 8 * * ?');
     expect(schedules[1].textContent).toContain('No schedule configured');
     expect(fixture.nativeElement.querySelector('.query-card code')).toBeNull();

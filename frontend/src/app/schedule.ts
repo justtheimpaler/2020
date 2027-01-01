@@ -178,7 +178,7 @@ export function scheduleDescription(schedule: QuerySchedule): string {
       }
     </div>
     <p id="schedule-summary" class="schedule-summary" role="status" aria-live="polite" aria-atomic="true">
-      <strong>Schedule summary:</strong> {{ summary() }}. Times use the server's configured scheduling time zone.
+      <strong>Schedule summary:</strong> {{ summary() }}. Times use the server's time zone.
     </p>
   `,
   styles: `

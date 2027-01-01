@@ -3,7 +3,8 @@ insert into property (name, value) values ('APP_BADGE','FULLY FUNCTIONAL DEMO');
 insert into team (id, name, created_at, created_by, enabled) values
   (1, 'Accounting Team', current_timestamp, 1, true),
   (2, 'Sales Team', current_timestamp, 1, true),
-  (3, 'Bakery and R&D Team', current_timestamp, 1, true);
+  (3, 'Bakery and R&D Team', current_timestamp, 1, true),
+  (4, 'Monitoring', current_timestamp, 1, true);
 
 insert into "user" (id, username, password_hash) values 
   (3,'macc',       '$2a$10$10I2SkbRylyLRtxmQUzSv.gkvHKKYAzUc4dBhKWQzXeDB02zGY6Re'),
@@ -67,7 +68,8 @@ insert into "database" (id, team_id, title, foregroung_color_id, background_colo
   (1, 1, 'Accounting',             39,  5,  2, 1, 1, current_timestamp, false),
   (2, 2, 'Sales',                  39,  7, 15, 1, 1, current_timestamp, false),
   (3, 3, 'Research & Development', 39, 29, 12, 1, 1, current_timestamp, false),
-  (4, 3, 'Bakery',                 39,  6, 10, 1, 1, current_timestamp, false);
+  (4, 3, 'Bakery',                 39,  6, 10, 1, 1, current_timestamp, false),
+  (5, 4, 'System',                 39,  5,  2, 1, 1, current_timestamp, false);
 
 insert into "query" (id, database_id, team_id, title, description, sql_text,
                        scheduled, email_to, email_subject, created_by, created_at, enabled) values
@@ -411,7 +413,15 @@ set enabled = true,
     username = 'user5',
     password = 'pass5'
 where id = 4;
-    
+
+update "database"
+set enabled = true,
+    url = 'jdbc:postgresql://192.168.56.200:5418/data',
+    jdbc_driver_id = 1,
+    username = 'user1',
+    password = 'pass1'
+where id = 5;
+
 with palette as (
     select array_agg(id order by id) as ids
     from color

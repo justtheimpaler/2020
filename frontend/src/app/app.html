@@ -154,7 +154,7 @@
                   </svg>
                   <strong>Email schedule:</strong>
                   {{ query.schedule ? scheduleDescription(query.schedule) : query.cronSchedule?.trim() ? cronDescription(query.cronSchedule!) : 'No schedule configured' }}.
-                  Times use the server's configured scheduling time zone.
+                  Times use the server's time zone.
                 </p>
               }
               <div class="actions">

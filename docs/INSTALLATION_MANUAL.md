@@ -12,11 +12,11 @@ Follow this order:
 2. Prepare the service account, directories, databases, and network access.
 3. Initialize or upgrade the catalog and email queue with all application instances stopped.
 4. Review migrated database registrations and install runtime permissions.
-5. Configure and start privately with scheduling disabled.
+5. Configure and start privately; scheduling starts automatically, so review eligible reports and recipients before the first startup.
 6. Provision the first administrator and remove development/bootstrap access.
 7. Configure report databases, maintainers, queries, users, and grants.
 8. Verify HTTPS, each role, reports, and email queue/delivery.
-9. Enable scheduling on one instance only, then hand over the service.
+9. Keep only one application instance active (the scheduler is not clustered), then hand over the service.
 
 ## 2. Required inputs and prerequisites
 
@@ -245,8 +245,6 @@ PORT=8080
 SERVER_ADDRESS=127.0.0.1
 SESSION_COOKIE_SECURE=true
 SERVER_FORWARD_HEADERS_STRATEGY=framework
-APP_SCHEDULING_ENABLED=false
-APP_SCHEDULING_TIME_ZONE=UTC
 APP_MAX_ROWS=10000
 APP_TIMEOUT_SECONDS=30
 ```
@@ -262,11 +260,11 @@ Use valid systemd environment-file quoting for real secrets; do not add `export`
 | `SERVER_ADDRESS` | Standard Spring Boot bind address; set loopback/private access explicitly |
 | `SESSION_COOKIE_SECURE` | Default false; set true for production HTTPS |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | Standard Boot proxy-header handling; enable only behind a controlled trusted proxy |
-| `APP_SCHEDULING_ENABLED` | Defaults to true when absent; explicitly false throughout preparation and on every non-scheduling instance |
-| `APP_SCHEDULING_TIME_ZONE` | Valid Java zone ID; default UTC, e.g. `America/New_York` if approved |
 | `APP_MAX_ROWS` | Global maximum for reports, exports, emails, and capped previews; default 10,000 |
 | `APP_TIMEOUT_SECONDS` | Report/query timeout; default 30 seconds |
 | `BOOTSTRAP_USERNAME`, `BOOTSTRAP_PASSWORD` | Temporary opt-in development/bootstrap provisioning; see section 8, leave password absent in normal operation |
+
+Quartz schedules use the server process's default time zone. Configure the operating system or Java runtime time zone before starting the service; there is no application-level time-zone override.
 
 Session inactivity timeout defaults to 30 minutes; standard `SERVER_SERVLET_SESSION_TIMEOUT` can override it. Cookies are HTTP-only for the login session and SameSite Strict. Keep the frontend and `/api/**` on the **same origin**, preserving cookies and CSRF headers. Do not disable CSRF or add cross-origin workarounds for deployment mistakes.
 
@@ -350,7 +348,7 @@ There is no public registration endpoint or built-in universal password. The cur
 
 For a new catalog:
 
-1. Keep all report registrations disabled and `APP_SCHEDULING_ENABLED=false`.
+1. Before starting, disable scheduled queries and/or their source databases unless their automatic execution is approved; scheduling starts with the application.
 2. Create root-readable `/etc/twenty-twenty/bootstrap.env` containing `BOOTSTRAP_USERNAME=admin` and `BOOTSTRAP_PASSWORD` set to a long, unique temporary secret. Use an ASCII secret of at least 12 characters and at most 72 bytes for compatibility with BCrypt limits. Do not use the example password `admin`.
 3. Start the service as in section 7 and sign in through the restricted HTTPS gateway.
 4. A **new** bootstrap account named exactly `admin` has Administrator status. Other bootstrap names are ordinary users. Existing usernames are not overwritten: bootstrap does not reset existing passwords or promote an existing `admin` account.
@@ -427,13 +425,13 @@ The DBA can inspect `public.query_execution_log` and, in the queue database, `pu
 
 Establish authorized audit retention and monitoring without giving the application DELETE privileges on execution history or modification privileges on user-status history.
 
-## 11. Enable scheduling and release the service
+## 11. Review scheduling and release the service
 
 Only after reviewing connections, recipients, schedules, time zone, and queue delivery:
 
-1. Choose **one** application instance as the scheduling worker.
-2. Set `APP_SCHEDULING_ENABLED=true` there and leave it explicitly false on all other instances.
-3. Restart the chosen instance during a controlled window and observe a known schedule and its queue entry.
+1. Run only **one** application instance; scheduling starts automatically and is not clustered.
+2. Confirm the configured recipients, schedules, source databases, and time zone are approved before startup.
+3. Start the service during a controlled window and observe a known schedule and its queue entry.
 4. Enable service startup at boot and open approved user traffic:
 
 ```bash
@@ -458,7 +456,7 @@ Handover should record the production URL/version, service/Java paths, working d
 - Default pool maxima per instance are **8 catalog connections**, **2 email connections**, and **4 per report database whose pool is created**. Budget across instances and the external worker; on-demand allocation does not remove maximum capacity requirements.
 - Back up the catalog (including users/grants, schedules, colors, connections, and audits), email queue/attachments as required, protected runtime configuration, approved drivers, and release artifact. Protect backups because catalog connection passwords and report attachments are sensitive.
 - Use `systemctl stop/start/restart twenty-twenty.service` and `journalctl` for controlled operations. Scheduling stops with the application; jobs missed during downtime are not replayed.
-- To pause all background execution, set scheduling false and restart the scheduling instance. For an immediate broad block on a source, use **Disable database**; for one report, turn off Scheduled query and save. Work already running may finish.
+- There is no application-wide scheduler toggle. To prevent future scheduled runs, disable Scheduled query on each affected report or disable its source database. Work already running may finish.
 - Rotate application account passwords through **Users & Roles**, source passwords through **Databases**, and catalog/queue credentials through protected runtime configuration with a controlled restart. Do not leave bootstrap secrets configured.
 
 ### Deploy a later already-built release

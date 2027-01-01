@@ -65,7 +65,7 @@ This section applies to all three roles when using **Query Library**.
    - **Scheduled**: the report also runs automatically and has an **Email schedule** summary with a clock icon.
    - No badge: an ordinary report without parameters.
 
-Scheduled times use the server's configured scheduling time zone, **UTC by default**, not necessarily your computer's local time. Ask the administrator which zone the installation uses.
+Scheduled times use the server's default time zone, not necessarily your computer's local time. Ask the administrator which zone the server uses.
 
 An empty library can mean that no reports have been granted or that granted reports/databases are disabled. Clear any search filter, refresh, and contact an administrator or the responsible maintainer if expected reports are missing.
 
@@ -206,15 +206,15 @@ Editor Preview executes the current draft without saving changes, assigning acce
 | Weekday | Every value or selected Monday–Sunday values |
 | Month | Every value or selected January–December values |
 
-The initial schedule is daily at **08:00** in the server's scheduling time zone. Selected-value rules require at least one checked value. All five restrictions apply together, including the **intersection** of day-of-month and weekday. February 31 never fires. “Last day” means the final calendar day, not the last business day; it still has to match selected months/weekdays.
+The initial schedule is daily at **08:00** in the server's default time zone. Selected-value rules require at least one checked value. All five restrictions apply together, including the **intersection** of day-of-month and weekday. February 31 never fires. “Last day” means the final calendar day, not the last business day; it still has to match selected months/weekdays.
 
-Every-N rules start at zero in the calendar field, not when you save: every 3 hours with minute 00 means 00:00, 03:00, …, 21:00; every 20 minutes means :00, :20, :40. Intervals reset each day/hour. Ask the installer to confirm the scheduling zone and review daylight-saving effects when using a non-UTC zone.
+Every-N rules start at zero in the calendar field, not when you save: every 3 hours with minute 00 means 00:00, 03:00, …, 21:00; every 20 minutes means :00, :20, :40. Intervals reset each day/hour. Ask the installer to confirm the server's time zone and review daylight-saving effects where applicable.
 
 Existing legacy cron schedules are read-only in the editor and are preserved unless you select **Replace schedule** and save a replacement. Existing representable ranges load as checkbox selections. An existing minute selection outside five-minute increments requires an explicit replacement before saving; it is not silently rounded.
 
-**Saving an enabled scheduled query can activate automatic execution within the next scheduler refresh (up to 60 seconds), without any user grant or browser session.** Confirm recipients and source data before publishing. The installer can keep the scheduling worker off during preparation. Automatic emails use the same row limits and queue as Run now.
+**Saving an enabled scheduled query can activate automatic execution within the next scheduler refresh (up to 60 seconds), without any user grant or browser session.** The scheduler is always active while the application is running. Confirm recipients and source data before publishing; automatic emails use the same row limits and queue as Run now.
 
-To stop one report's automation, uncheck **Scheduled query** and select **Save changes**; this clears its schedule and leaves it usable as an ordinary report for granted users. There is no separate per-query paused/off schedule option. Disabling an unassigned query also blocks future scheduled runs while retaining its definition. Work already executing may finish. Missed runs during downtime are not replayed, and scheduled failures are not immediately retried.
+To stop one report's automation, uncheck **Scheduled query** and select **Save changes**; this clears its schedule and leaves it usable as an ordinary report for granted users. There is no separate per-query paused/off schedule option or application-wide scheduler toggle. Disabling an unassigned query also blocks future scheduled runs while retaining its definition. Work already executing may finish. Missed runs during downtime are not replayed, and scheduled failures are not immediately retried.
 
 ### 4.5 Edit, enable, or retire a report
 

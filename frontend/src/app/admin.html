@@ -112,7 +112,7 @@
         <label for="preview-limit">Preview row limit *</label>
         <input id="preview-limit" type="number" formControlName="previewLimit" min="1" max="20000" required>
         <label class="checkbox-label"><input type="checkbox" formControlName="scheduled" [attr.aria-describedby]="'schedule-hint'"> Scheduled query (no parameters)</label>
-        <p id="schedule-hint" class="field-hint">Scheduled queries are sent over email and cannot contain parameters. Supply recipients, choose an attachment type, and configure a valid schedule below before saving. Times use the server's configured scheduling time zone (UTC by default).</p>
+        <p id="schedule-hint" class="field-hint">Scheduled queries are sent over email and cannot contain parameters. Supply recipients, choose an attachment type, and configure a valid schedule below before saving. Times use the server's time zone.</p>
         @if (form.controls.scheduled.value) {
           <div class="admin-fields">
             <div><label for="query-email-to">Email recipients *</label>
@@ -145,7 +145,7 @@
           </select>
           @if (legacyCron()) {
             <p class="notice warning">Existing schedule: <code>{{ legacyCron() }}</code>. It will be preserved unchanged unless replaced. Scheduled queries must keep a valid schedule.</p>
-            <p id="schedule-summary" class="schedule-summary" role="status" aria-live="polite" aria-atomic="true"><strong>Schedule summary:</strong> {{ cronDescription(legacyCron()) }}. Times use the server's configured scheduling time zone.</p>
+            <p id="schedule-summary" class="schedule-summary" role="status" aria-live="polite" aria-atomic="true"><strong>Schedule summary:</strong> {{ cronDescription(legacyCron()) }}. Times use the server's time zone.</p>
             <button type="button" (click)="replaceLegacySchedule()">Replace schedule</button>
           } @else {
             <app-schedule-editor [form]="scheduleForm" [missingSavedSchedule]="missingSavedSchedule()" />
