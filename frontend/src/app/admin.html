@@ -66,7 +66,7 @@
     }
   } @else {
     <h1 id="create-title">Manage Queries</h1>
-    <p class="muted">Trusted administrators and team maintainers can author SQL for the databases they manage. Queries execute through the existing read-only report connection. Select one or more query-user roles to grant report access when creating or saving a query.</p>
+    <p class="muted">Team maintainers author SQL queries. Queries execute through the existing read-only report connection. Select one or more query-user roles to grant report access when creating or saving a query.</p>
     <label for="edit-query">Create or edit a query</label>
     <select #querySelect id="edit-query" [value]="editingQuery()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectQuery(+querySelect.value); querySelect.value = (editingQuery()?.id ?? '').toString()">
       <option value="">--- New query ---</option>
@@ -162,18 +162,18 @@
       </fieldset>
       <fieldset [disabled]="busy() || !loaded()">
         <legend>Query access roles</legend>
-        <p class="field-hint">Selected roles receive access when this query is saved. Only query-user roles in the selected database’s team are available. Leave all unchecked to remove role access on save.</p>
+        <p class="field-hint">Selected roles receive access when this query is saved. Leave all unchecked to remove role access on save.</p>
         @if (!form.controls.databaseId.value) {
           <p class="muted">Select a database to choose its team’s query-user roles.</p>
         } @else {
           @for (role of rolesForSelectedDatabase(); track role.id) {
             <label class="checkbox-label">
               <input #roleGrant [id]="'query-role-' + role.id" type="checkbox"
-                [attr.aria-label]="'Grant access to ' + role.name + ' (' + role.teamName + ')'"
+                [attr.aria-label]="'Grant access to ' + role.name"
                 [checked]="selectedRoleIds().includes(role.id)"
                 [disabled]="!role.enabled && !selectedRoleIds().includes(role.id)"
                 (change)="toggleSelectedRole(role.id, roleGrant)">
-              {{ role.name }} · {{ role.teamName }}{{ role.enabled ? '' : ' (disabled)' }}
+              {{ role.name }}{{ role.enabled ? '' : ' (disabled)' }}
             </label>
           } @empty {
             <p class="muted">No query-user roles are available for this database’s team.</p>

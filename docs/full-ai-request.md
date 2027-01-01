@@ -194,19 +194,17 @@ Database diagram:
 ```bash
                                        property
 
-                       user
-                        ^
-                        |
-                     profile -------------------.      jdbc-driver
-                     ^     ^                    |           ^
-                     |     |                    v           |
- profile_status_history   grant ---> role ---> team <--- database
-                                      ^                     ^
-                                      |                     |
-                                   access* -------------> query <--- color
-                                                           ^ ^
-                                                           | |
-                                                   parameter query_execution_log
+                                 user                          jdbc-driver
+                                   ^                                ^
+                                   |                                |
+    profile_status_history ---> profile ------------> team <--- database ---> color
+                                   ^                    ^           ^           ^
+                                   |                    |           |           |
+                                 grant ---> role <––– access –––> query --------'
+                                                                  ^   ^
+                                                                  |   |
+                                                          parameter   query_execution_log
+
 
 ```
 \* Only a QUERY USER role_grant can be referenced by an access entry.

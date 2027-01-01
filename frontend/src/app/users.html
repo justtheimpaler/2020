@@ -24,7 +24,7 @@
 
   <section aria-labelledby="add-team-user-title">
     <h2 id="add-team-user-title" class="add-user-heading">Add user</h2>
-    <p class="muted">Add a non-administrator user to the selected team. Usernames must be unique within this team and may be used in other teams.</p>
+    <p class="muted">Add a user to the selected team. Usernames must be unique within this team and may be used in other teams.</p>
     <form [formGroup]="addForm" (ngSubmit)="addUser()">
       <fieldset [disabled]="busy() || !loaded() || !selectedTeamId()">
         <label for="team-new-username">Username *</label>

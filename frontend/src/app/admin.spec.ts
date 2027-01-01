@@ -571,6 +571,9 @@ describe('Administration', () => {
     expect(fixture.nativeElement.querySelector('#query-role-9')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('#query-role-10')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('#query-role-11')).toBeNull();
+    const salesViewer: HTMLInputElement = fixture.nativeElement.querySelector('#query-role-9');
+    expect(salesViewer.closest('label').textContent.trim()).toBe('Sales Viewer');
+    expect(salesViewer.getAttribute('aria-label')).toBe('Grant access to Sales Viewer');
     (fixture.nativeElement.querySelector('#query-role-9') as HTMLInputElement).click();
     (fixture.nativeElement.querySelector('#query-role-10') as HTMLInputElement).click();
 
