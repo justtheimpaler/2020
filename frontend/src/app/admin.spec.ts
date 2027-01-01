@@ -1212,7 +1212,7 @@ describe('Administration', () => {
       'STRING', 'STRING_SELECT_ONE_RADIO', 'STRING_SELECT_ONE_DROPDOWN', 'STRING_SELECT_MANY',
       'NUMERIC', 'NUMERIC_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_MANY',
       'BOOLEAN', 'DATE', 'DATETIME', 'DATE_RANGE', 'DATE_TIME_RANGE', 'SET_OF_WEEKDAYS',
-      'TIME', 'HOUR_RANGE', 'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'
+      'TIME', 'TIME_RANGE', 'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'
     ]);
     admin.parameters.at(0).controls.type.setValue('DATE_TIME_RANGE');
     admin.parameters.at(0).controls.pattern.setValue('invalid regex [');

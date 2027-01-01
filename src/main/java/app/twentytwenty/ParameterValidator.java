@@ -42,7 +42,7 @@ public class ParameterValidator {
                 case DATETIME, DATE_TIME_RANGE -> Types.TIMESTAMP;
                 case BOOLEAN -> Types.BOOLEAN;
                 case YEAR, YEAR_RANGE, SET_OF_WEEKDAYS -> Types.INTEGER;
-                case TIME, HOUR_RANGE -> Types.TIME;
+                case TIME, TIME_RANGE -> Types.TIME;
             };
             if (value == null || value.isBlank()) {
                 if (parameter.required()) errors.put(parameter.name(), "This parameter is required");
@@ -160,7 +160,7 @@ public class ParameterValidator {
                     throw new IllegalArgumentException("Enter a year-month from 0001-01 to 9999-12");
                 yield YearMonth.parse(value).atDay(1);
             }
-            case TIME, HOUR_RANGE -> LocalTime.parse(value);
+            case TIME, TIME_RANGE -> LocalTime.parse(value);
             default -> throw new IllegalArgumentException("Unsupported temporal parameter type");
         };
     }

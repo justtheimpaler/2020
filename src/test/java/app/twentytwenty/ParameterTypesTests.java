@@ -44,9 +44,9 @@ class ParameterTypesTests {
                 Arguments.of(ParameterType.YEAR_RANGE, "1/9999", Types.INTEGER, 1, 9999),
                 Arguments.of(ParameterType.YEAR_MONTH_RANGE, "2026-01/2026-12", Types.DATE,
                         LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 1)),
-                Arguments.of(ParameterType.HOUR_RANGE, "08:30/17:00", Types.TIME,
+                Arguments.of(ParameterType.TIME_RANGE, "08:30/17:00", Types.TIME,
                         LocalTime.of(8, 30), LocalTime.of(17, 0)),
-                Arguments.of(ParameterType.HOUR_RANGE, "00:00/00:00", Types.TIME,
+                Arguments.of(ParameterType.TIME_RANGE, "00:00/00:00", Types.TIME,
                         LocalTime.MIDNIGHT, LocalTime.MIDNIGHT),
                 Arguments.of(ParameterType.SET_OF_WEEKDAYS, "7,1,3", Types.INTEGER, List.of(1, 3, 7), null),
                 Arguments.of(ParameterType.STRING_SELECT_MANY, "Open,Pending", Types.VARCHAR, List.of("Open", "Pending"), null),
@@ -134,7 +134,7 @@ class ParameterTypesTests {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ParameterType.class, names = {"TIME", "HOUR_RANGE"})
+    @EnumSource(value = ParameterType.class, names = {"TIME", "TIME_RANGE"})
     void ignoresCustomPatternsAndMaximumLengthForTimeTypes(ParameterType type) {
         String value = type == ParameterType.TIME ? "08:30" : "08:30/17:00";
         var definition = new Parameter(1, "value", "Value", type, true, "^never-matches$", 1, null, null);
@@ -230,7 +230,7 @@ class ParameterTypesTests {
             "DATE_RANGE|2026-01-01/", "DATE_RANGE|/2026-01-01", "DATE_RANGE|2026-01-01/2026-02-01/2026-03-01",
             "DATE_TIME_RANGE|2026-01-01T12:00/2026-01-01T11:00", "DATE_TIME_RANGE|2026-01-01/2026-01-02",
             "YEAR_RANGE|2026/2025", "YEAR_RANGE|2026/", "YEAR_MONTH_RANGE|2026-12/2026-01",
-            "HOUR_RANGE|23:00/01:00", "HOUR_RANGE|08:00/25:00",
+            "TIME_RANGE|23:00/01:00", "TIME_RANGE|08:00/25:00",
             "SET_OF_WEEKDAYS|0", "SET_OF_WEEKDAYS|8", "SET_OF_WEEKDAYS|1,1", "SET_OF_WEEKDAYS|1,",
             "SET_OF_WEEKDAYS|Monday", "SET_OF_WEEKDAYS|1); select 1;--"
     })
@@ -243,10 +243,13 @@ class ParameterTypesTests {
     }
 
     @Test
-    void mapsTheLegacyDatabaseHourTypeToTime() {
+    void mapsLegacyDatabaseHourTypesToCanonicalTimeTypes() {
         assertEquals(ParameterType.TIME, ParameterType.fromDatabase("HOUR"));
-        assertEquals("HOUR", ParameterType.TIME.databaseValue());
+        assertEquals(ParameterType.TIME_RANGE, ParameterType.fromDatabase("HOUR_RANGE"));
+        assertEquals("TIME", ParameterType.TIME.databaseValue());
+        assertEquals("TIME_RANGE", ParameterType.TIME_RANGE.databaseValue());
         assertEquals("TIME", ParameterType.fromDatabase("TIME").name());
+        assertEquals("TIME_RANGE", ParameterType.fromDatabase("TIME_RANGE").name());
     }
 
     @Test

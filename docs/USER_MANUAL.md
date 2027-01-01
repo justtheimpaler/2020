@@ -99,7 +99,7 @@ Use the report labels and any displayed rules. Required values must be supplied;
 | `YEAR_MONTH_RANGE` | From and To months | SQL receives the first day of each endpoint month. |
 | `SET_OF_WEEKDAYS` | Monday–Sunday checkboxes | Select at least one if required. |
 | `TIME` | Hour and minute dropdowns | Example: `08:30`; no time-zone conversion. |
-| `HOUR_RANGE` | From and To hour/minute dropdowns | Example: `08:30` through `17:00`. |
+| `TIME_RANGE` | From and To hour/minute dropdowns | Example: `08:30` through `17:00`. |
 | `STRING_SELECT_ONE_RADIO` | Radio buttons | Select exactly one configured text value. |
 | `NUMERIC_SELECT_ONE_RADIO` | Radio buttons | Select exactly one configured numeric value; SQL receives a number. |
 | `STRING_SELECT_ONE_DROPDOWN` | Dropdown | Select exactly one configured text value. |

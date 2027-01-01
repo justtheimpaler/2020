@@ -37,7 +37,7 @@ describe('Query parameter inputs', () => {
       expect(supportsMaxLength(type)).toBe(false);
     });
 
-  it.each(['TIME', 'HOUR_RANGE'] as const)('does not support regex or maximum length for %s parameters', type => {
+  it.each(['TIME', 'TIME_RANGE'] as const)('does not support regex or maximum length for %s parameters', type => {
     expect(supportsPattern(type)).toBe(false);
     expect(supportsMaxLength(type)).toBe(false);
   });
@@ -130,8 +130,8 @@ describe('Query parameter inputs', () => {
     expect(fixture.nativeElement.textContent).not.toContain('24-hour');
   });
 
-  it('renders HOUR_RANGE endpoints as dropdowns and binds both local times', () => {
-    render('HOUR_RANGE', false);
+  it('renders TIME_RANGE endpoints as dropdowns and binds both local times', () => {
+    render('TIME_RANGE', false);
     for (const [selector, value] of [
       ['#param-value-from-hour', '08'], ['#param-value-from-minute', '30'],
       ['#param-value-to-hour', '17'], ['#param-value-to-minute', '00']

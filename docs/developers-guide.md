@@ -249,9 +249,9 @@ The query editor and execution form also support the following types. The run re
 | `STRING_SELECT_MANY` | Checkboxes for configured text choices; request value is comma-separated | List of `VARCHAR` values for `IN (:name)` |
 | `NUMERIC_SELECT_MANY` | Checkboxes for configured numeric choices; request value is comma-separated | List of `NUMERIC` values for `IN (:name)` |
 | `TIME` | Hour/minute dropdowns, e.g. `08:30` | `TIME`, no time zone |
-| `HOUR_RANGE` | Two dropdown-selected local times, e.g. `08:30/17:00` | `_from` and `_to`: `TIME` |
+| `TIME_RANGE` | Two dropdown-selected local times, e.g. `08:30/17:00` | `_from` and `_to`: `TIME` |
 
-The API and editor use `TIME`; existing catalog rows continue to store the legacy database value `HOUR` and are mapped to `TIME` when read.
+The API and editor use `TIME` and `TIME_RANGE`. Legacy catalog values `HOUR` and `HOUR_RANGE` are mapped to their renamed types when read; new definitions are stored as `TIME` and `TIME_RANGE`.
 
 Ranges require both endpoints together, with From ≤ To; equal endpoints are valid. Overnight time ranges are not implicit: `23:00/01:00` is rejected. Blank optional ranges bind **both** endpoints to typed SQL NULLs; partial ranges are invalid even when optional. Empty optional weekday sets and multi-selects bind SQL NULL; required sets need at least one selection. Unknown, duplicate, or out-of-range weekday values and unknown or duplicate multi-select choices are rejected. Regex and maximum-length rules apply to the complete serialized value only for parameter types that support them; numeric minimum/maximum rules apply to `NUMERIC`, and whole-year bounds apply to `YEAR` (defaulting to 1900–2100).
 

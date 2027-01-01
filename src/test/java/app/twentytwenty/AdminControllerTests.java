@@ -251,7 +251,7 @@ class AdminControllerTests {
 
     @ParameterizedTest
     @EnumSource(value = ParameterType.class, names = {"DATE_RANGE", "DATE_TIME_RANGE", "YEAR", "YEAR_MONTH",
-            "YEAR_RANGE", "YEAR_MONTH_RANGE", "SET_OF_WEEKDAYS", "TIME", "HOUR_RANGE",
+            "YEAR_RANGE", "YEAR_MONTH_RANGE", "SET_OF_WEEKDAYS", "TIME", "TIME_RANGE",
             "STRING_SELECT_ONE_RADIO", "NUMERIC_SELECT_ONE_RADIO",
             "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",
             "STRING_SELECT_MANY", "NUMERIC_SELECT_MANY"})

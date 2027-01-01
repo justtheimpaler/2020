@@ -23,7 +23,7 @@ insert into parameter(query_id, query_scheduled, position, name, label, type)
 select q.id, false, t.position, 'filter_' || t.position, t.type, t.type
 from saved_query q join query_database d on d.id = q.database_id
 cross join unnest(array['DATE_RANGE', 'DATE_TIME_RANGE', 'YEAR', 'YEAR_MONTH', 'YEAR_RANGE',
-  'YEAR_MONTH_RANGE', 'SET_OF_WEEKDAYS', 'HOUR', 'HOUR_RANGE']) with ordinality as t(type, position)
+  'YEAR_MONTH_RANGE', 'SET_OF_WEEKDAYS', 'TIME', 'TIME_RANGE']) with ordinality as t(type, position)
 where d.config_code = 'parameter-types-test';
 
 -- Rerunning must preserve new definitions as well as legacy ones.
