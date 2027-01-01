@@ -17,9 +17,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .brand span { color: #729bff; }
 .tagline { font-size: .8125rem; }
 .header-badge { max-width: min(12rem, 35vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid #c2410c; border-radius: 999px; padding: .12rem .5rem; color: #fff; background: #c2410c; font-size: .7rem; font-weight: 700; }
-.active-team-banner { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; margin-left: auto; padding: .3rem .5rem; color: #fff; background: #263958; border: 1px solid #52698f; border-radius: 6px; font-size: .75rem; }
+.team-context-actions { display: flex; align-items: center; gap: .45rem; margin-left: auto; }
+.active-team-banner { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; height: 32px; padding: 0 .45rem; color: #fff; background: #263958; border: 1px solid #52698f; border-radius: 6px; font-size: .75rem; }
+.team-summary-button { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; color: #fff; background: #263958; border-color: #52698f; }
+.team-summary-button:hover:not(:disabled), .team-summary-button.primary:hover:not(:disabled) { color: #fff; background: #344b6a; border-color: #8196ba; }
 .active-team-banner label { margin: 0; color: #d4ddf0; white-space: nowrap; }
-.active-team-banner select { width: auto; min-width: 9rem; min-height: 32px; padding: .3rem .45rem; color: #fff; background: #17243f; border-color: #8196ba; font-size: .75rem; }
+.active-team-banner select { width: auto; min-width: 9rem; min-height: 30px; height: 30px; padding: .15rem .45rem; color: #fff; background: #17243f; border-color: #8196ba; font-size: .75rem; }
 .team-selection-prompt { max-width: 42rem; margin: 3rem auto; padding: 1.5rem; background: #fff; border: 1px solid var(--border); border-radius: 8px; text-align: center; }
 .account { margin-left: auto; display: flex; gap: .65rem; align-items: center; font-size: .875rem; }
 .account button { color: #d4ddf0; border-color: #8196ba; }
@@ -168,4 +171,4 @@ th, td { padding: .4rem .6rem; border-bottom: 1px solid var(--border); white-spa
 .clone-query-button { margin-left: .5rem; }
 .admin-panel .ng-invalid.ng-touched { border-color: #cf4646; }
 @media (max-width: 960px) { .query-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .query-grid { grid-template-columns: 1fr; } main { padding: .75rem; } .topbar { padding: .4rem .75rem; gap: .5rem; flex-wrap: wrap; } .tagline, .page-heading .muted { display: none; } .active-team-banner { flex: 1 1 100%; } .active-team-banner select { flex: 1; min-width: 0; } .query-search { display: block; } .query-search label, .preview-row-search label { margin-bottom: .25rem; } .preview-row-search { display: block; } .library-toolbar { align-items: flex-end; gap: .5rem; } button, .actions button, input { min-height: 44px; } .reset-search { flex-basis: 44px; } .login-panel { padding: 1.25rem; } }
+@media (max-width: 600px) { .query-grid { grid-template-columns: 1fr; } main { padding: .75rem; } .topbar { padding: .4rem .75rem; gap: .5rem; flex-wrap: wrap; } .tagline, .page-heading .muted { display: none; } .active-team-banner { height: 44px; flex: 1 1 100%; } .active-team-banner select { flex: 1; min-width: 0; height: 42px; min-height: 42px; } .team-summary-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; } .query-search { display: block; } .query-search label, .preview-row-search label { margin-bottom: .25rem; } .preview-row-search { display: block; } .library-toolbar { align-items: flex-end; gap: .5rem; } button, .actions button, input { min-height: 44px; } .reset-search { flex-basis: 44px; } .login-panel { padding: 1.25rem; } }

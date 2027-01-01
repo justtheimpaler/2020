@@ -29,11 +29,12 @@ public class AdminController {
 
     public record ManagedUser(long id, String username, boolean enabled, boolean admin, boolean maintainer) {}
     public record ManagedRole(long id, String name, RoleGrantController.Role role, Long teamId, String teamName, boolean enabled) {}
-    public record ManagedDatabase(long id, String title, boolean enabled) {}
+    public record ManagedDatabase(long id, String title, boolean enabled, long teamId) {}
     public record ManagedQuery(long id, long databaseId, String databaseTitle, String title, boolean enabled, long colorId) {}
     public record Catalog(List<ManagedUser> users, List<ManagedRole> roles, List<ManagedDatabase> databases,
                           List<ManagedQuery> queries, List<Color> queryColors) {}
     private record RoleTarget(RoleGrantController.Role role, Long teamId, boolean enabled) {}
+    private record QueryRole(long id, boolean enabled) {}
     public record NewParameter(String name, String label, ParameterType type, boolean required,
                                String pattern, Integer maxLength, BigDecimal minimum, BigDecimal maximum, String optionValues) {
         public NewParameter(String name, String label, ParameterType type, boolean required,
@@ -45,7 +46,7 @@ public class AdminController {
                            @JsonProperty(access = JsonProperty.Access.READ_ONLY) Actions actions,
                            boolean scheduled, String cronSchedule, Integer previewLimit, String emailTo,
                            String emailSubject, List<NewParameter> parameters, QuerySchedule schedule, AttachmentType attachmentType,
-                           String emailCc, String emailBody, Long colorId) {
+                            String emailCc, String emailBody, Long colorId, List<Long> roleIds) {
         public NewQuery {
             actions = Actions.forSchedule(scheduled);
             attachmentType = attachmentType == null ? AttachmentType.XLSX : attachmentType;
@@ -55,7 +56,14 @@ public class AdminController {
                         String emailSubject, List<NewParameter> parameters, QuerySchedule schedule, AttachmentType attachmentType,
                         String emailCc, String emailBody) {
             this(databaseId, title, description, sql, actions, scheduled, cronSchedule, previewLimit,
-                    emailTo, emailSubject, parameters, schedule, attachmentType, emailCc, emailBody, null);
+                    emailTo, emailSubject, parameters, schedule, attachmentType, emailCc, emailBody, null, null);
+        }
+        public NewQuery(long databaseId, String title, String description, String sql, Actions actions,
+                        boolean scheduled, String cronSchedule, Integer previewLimit, String emailTo,
+                        String emailSubject, List<NewParameter> parameters, QuerySchedule schedule, AttachmentType attachmentType,
+                        String emailCc, String emailBody, Long colorId) {
+            this(databaseId, title, description, sql, actions, scheduled, cronSchedule, previewLimit,
+                    emailTo, emailSubject, parameters, schedule, attachmentType, emailCc, emailBody, colorId, null);
         }
         public NewQuery(long databaseId, String title, String description, String sql, Actions actions,
                         boolean scheduled, String cronSchedule, Integer previewLimit, String emailTo,
@@ -117,13 +125,13 @@ public class AdminController {
                         RoleGrantController.Role.fromRoleType(rs.getString("role_type")), rs.getObject("team_id", Long.class),
                         rs.getString("team_name"), rs.getBoolean("enabled")), admin, principal.getName(), activeTeamId),
                 jdbc.query("""
-                        select id, title, enabled from "database" d where ? or exists (
+                        select id, title, enabled, team_id from "database" d where ? or exists (
                           select 1 from profile u join "grant" g on g.user_id = u.id
                           join role r on r.id = g.role_id join team t on t.id = r.team_id
                           where d.team_id = t.id and u.username = ? and u.enabled and r.role_type = 'TEAM MAINTAINER'
                             and r.enabled and g.revoked_at is null and t.enabled and d.team_id = ?)
                         order by title
-                        """, (rs, row) -> new ManagedDatabase(rs.getLong("id"), rs.getString("title"), rs.getBoolean("enabled")),
+                        """, (rs, row) -> new ManagedDatabase(rs.getLong("id"), rs.getString("title"), rs.getBoolean("enabled"), rs.getLong("team_id")),
                         admin, principal.getName(), activeTeamId),
                 jdbc.query("""
                         select q.id, q.database_id, d.title as database_title, q.title, q.enabled and d.enabled as enabled, q.color_id
@@ -283,10 +291,11 @@ public class AdminController {
                         rs.getBoolean("required"), rs.getString("validation_pattern"), rs.getObject("max_length", Integer.class),
                         rs.getBigDecimal("minimum"), rs.getBigDecimal("maximum"), rs.getString("option_values")), queryId);
         var query = details.definition();
+        var roleIds = jdbc.queryForList("select role_id from access where query_id = ? and removed_at is null order by role_id", Long.class, queryId);
         return new QueryDetails(details.id(), details.enabled(), details.assignedRoles(), new NewQuery(query.databaseId(), query.title(),
                 query.description(), query.sql(), query.actions(), query.scheduled(), query.cronSchedule(), query.previewLimit(),
                 query.emailTo(), query.emailSubject(), parameters, query.schedule(), query.attachmentType(),
-                query.emailCc(), query.emailBody(), query.colorId()));
+                query.emailCc(), query.emailBody(), query.colorId(), roleIds));
     }
 
     @PutMapping("/queries/{queryId}")
@@ -296,10 +305,11 @@ public class AdminController {
         boolean admin = access.requireManagement(principal);
         access.requireQuery(principal, admin, queryId);
         validate(query);
-        lockQuery(queryId);
+        boolean assignable = lockQuery(queryId);
         access.requireQuery(principal, admin, queryId);
         access.requireDatabase(principal, admin, query.databaseId());
         requireEnabledDatabase(query.databaseId());
+        validateRoleIds(query);
         if (Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from access a join "query" current_query
                   on current_query.id = a.query_id and current_query.team_id = a.team_id
@@ -324,6 +334,7 @@ public class AdminController {
                 query.scheduleJson(), query.attachmentType().name(), blankToNull(EmailRecipients.normalize(query.emailCc(), false)),
                 blankToNull(query.emailBody()), query.colorId(), principal.getName(), queryId);
         saveParameters(queryId, query);
+        synchronizeRoleAssignments(principal, queryId, query, assignable);
     }
 
     @PutMapping("/queries/{queryId}/enabled")
@@ -353,6 +364,7 @@ public class AdminController {
     public Map<String, Long> create(Principal principal, @RequestBody NewQuery query) {
         boolean admin = access.requireManagement(principal);
         validate(query);
+        validateRoleIds(query);
         access.requireDatabase(principal, admin, query.databaseId());
         requireEnabledDatabase(query.databaseId());
         Long colorId = query.colorId();
@@ -380,8 +392,62 @@ public class AdminController {
                 blankToNull(query.emailBody()), colorId, principal.getName());
         if (id == null) throw new IllegalStateException("Query ID was not returned");
         saveParameters(id, query);
-        // Creation does not implicitly grant report access to anyone, including the administrator.
+        synchronizeRoleAssignments(principal, id, query, true);
         return Map.of("id", id);
+    }
+
+    private void validateRoleIds(NewQuery query) {
+        if (query.roleIds() == null) return;
+        if (query.roleIds().stream().anyMatch(id -> id == null || id <= 0)
+                || new LinkedHashSet<>(query.roleIds()).size() != query.roleIds().size())
+            throw new ParameterValidator.InvalidParameters(Map.of("roleIds", "Choose each query-user role at most once"));
+    }
+
+    private void synchronizeRoleAssignments(Principal principal, long queryId, NewQuery query, boolean assignable) {
+        if (query.roleIds() == null) return;
+        var selected = new LinkedHashSet<>(query.roleIds());
+        var eligibleRoles = new LinkedHashMap<Long, Boolean>();
+        if (!selected.isEmpty()) {
+            String placeholders = String.join(",", java.util.Collections.nCopies(selected.size(), "?"));
+            var matches = jdbc.query("""
+                    select r.id, r.enabled and t.enabled as enabled from role r
+                    join team t on t.id = r.team_id join "database" d on d.id = ? and d.team_id = r.team_id
+                    where r.role_type = 'QUERY USER' and r.id in (""" + placeholders + ")",
+                    (rs, row) -> new QueryRole(rs.getLong("id"), rs.getBoolean("enabled")),
+                    java.util.stream.Stream.concat(java.util.stream.Stream.of(query.databaseId()), selected.stream())
+                            .toArray());
+            matches.forEach(role -> eligibleRoles.put(role.id(), role.enabled()));
+        }
+        if (!eligibleRoles.keySet().equals(selected))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Select query-user roles belonging to the query's team");
+
+        var active = new LinkedHashSet<>(jdbc.queryForList(
+                "select role_id from access where query_id = ? and removed_at is null", Long.class, queryId));
+        for (Long roleId : selected) {
+            if (!eligibleRoles.get(roleId) && !active.contains(roleId))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Disabled roles cannot be assigned to a query");
+            if (!active.contains(roleId) && !assignable)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Disabled queries or databases cannot be assigned to users");
+        }
+        var removed = active.stream().filter(roleId -> !selected.contains(roleId)).toList();
+        for (Long roleId : removed) jdbc.update("""
+                update access set removed_by = (select id from profile where username = ? and enabled order by id limit 1),
+                  removed_at = current_timestamp where role_id = ? and query_id = ? and removed_at is null
+                """, principal.getName(), roleId, queryId);
+        for (Long roleId : selected) {
+            if (active.contains(roleId)) continue;
+            int inserted = jdbc.update("""
+                    insert into access(role_id, team_id, role_type, query_id, added_by, added_at, removed_by, removed_at)
+                    select r.id, r.team_id, r.role_type, q.id,
+                      (select id from profile where username = ? and enabled order by id limit 1), current_timestamp, null, null
+                    from role r join team t on t.id = r.team_id join "query" q on q.team_id = r.team_id
+                    join "database" d on d.id = q.database_id and d.team_id = q.team_id
+                    where r.id = ? and q.id = ? and r.role_type = 'QUERY USER' and r.enabled and t.enabled and q.enabled and d.enabled
+                    and not exists (select 1 from access a where a.role_id = r.id and a.query_id = q.id and a.removed_at is null)
+                    """, principal.getName(), roleId, queryId);
+            if (inserted == 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Disabled queries or databases cannot be assigned to users");
+        }
     }
 
     private void saveParameters(long id, NewQuery query) {

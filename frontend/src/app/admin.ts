@@ -19,7 +19,7 @@ export interface RoleQueryAccessHistory extends RoleQueryAccess {
 export interface AdminCatalog {
   users: { id: number; username: string; enabled: boolean; admin: boolean; maintainer?: boolean }[];
   roles: { id: number; name: string; role: 'QUERY USER'; teamId: number; teamName: string; enabled: boolean }[];
-  databases: { id: number; title: string; enabled: boolean }[];
+  databases: { id: number; title: string; enabled: boolean; teamId: number }[];
   queries: { id: number; databaseId: number; databaseTitle: string; title: string; enabled: boolean; colorId?: number | null }[];
   queryColors?: QueryColor[];
 }
@@ -34,6 +34,7 @@ export interface QueryDetails {
     emailCc?: string | null; emailBody?: string | null;
     colorId?: number | null;
     attachmentType?: 'CSV' | 'XLSX';
+    roleIds?: number[];
     parameters: Omit<Parameter, 'id'>[];
   };
 }
@@ -74,10 +75,17 @@ export class Admin implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder).nonNullable;
   readonly mode = input.required<'access' | 'create'>();
+  readonly maintainerMode = input(false);
   readonly catalogChanged = output<void>();
   readonly sessionExpired = output<void>();
   readonly catalog = signal<AdminCatalog>({ users: [], roles: [], databases: [], queries: [] });
+  readonly soleMaintainerDatabase = computed(() => this.maintainerMode() && this.catalog().databases.length === 1
+    ? this.catalog().databases[0] : null);
   readonly queryColors = computed(() => this.catalog().queryColors ?? []);
+  readonly rolesForSelectedDatabase = computed(() => {
+    const database = this.catalog().databases.find(item => item.id === this.form.controls.databaseId.value);
+    return database ? this.catalog().roles.filter(role => role.teamId === database.teamId) : [];
+  });
   readonly busy = signal(false);
   readonly loaded = signal(false);
   readonly error = signal('');
@@ -94,6 +102,7 @@ export class Admin implements OnInit {
   readonly selectedRole = signal<number | null>(null);
   readonly selectedRoleEnabled = computed(() => this.catalog().roles.find(role => role.id === this.selectedRole())?.enabled ?? false);
   readonly assigned = signal<number[]>([]);
+  readonly selectedRoleIds = signal<number[]>([]);
   readonly accessRows = signal<RoleQueryAccess[]>([]);
   readonly accessHistory = signal<RoleQueryAccessHistory[] | null>(null);
   readonly accessHistoryTitle = signal('');
@@ -156,6 +165,7 @@ export class Admin implements OnInit {
     this.clearMessages();
     try {
       this.catalog.set(await firstValueFrom(this.http.get<AdminCatalog>('/api/admin/catalog')));
+      this.selectSoleMaintainerDatabaseIfEmpty();
       if (!this.editingQuery() && !this.form.controls.colorId.dirty) this.suggestQueryColor();
       this.loaded.set(true);
     } catch (error) { this.showError(error); }
@@ -277,8 +287,10 @@ export class Admin implements OnInit {
     this.clearMessages();
     if (!id) {
       this.editingQuery.set(null);
+      this.selectedRoleIds.set([]);
       this.parameters.clear();
       this.form.reset();
+      this.selectSoleMaintainerDatabaseIfEmpty();
       this.scheduleForm.reset();
       this.legacyCron.set('');
       return;
@@ -287,6 +299,7 @@ export class Admin implements OnInit {
     try {
       const details = await firstValueFrom(this.http.get<QueryDetails>(`/api/admin/queries/${id}`));
       this.editingQuery.set(details);
+      this.selectedRoleIds.set(details.definition.roleIds ?? []);
       this.parameters.clear();
       this.form.reset();
       this.scheduleForm.reset();
@@ -327,6 +340,7 @@ export class Admin implements OnInit {
     const parameterValues = this.parameters.getRawValue();
     this.clearMessages();
     this.editingQuery.set(null);
+    this.selectedRoleIds.set([]);
     this.form.reset({ parameters: parameterValues }, { emitEvent: false });
     this.scheduleForm.reset();
     this.legacyCron.set('');
@@ -347,6 +361,13 @@ export class Admin implements OnInit {
     this.form.markAsDirty();
     this.parameters.markAsDirty();
     this.message.set(`Draft copied from query #${source.id}. Save it to create a new query.`);
+  }
+
+  private selectSoleMaintainerDatabaseIfEmpty(): void {
+    const database = this.soleMaintainerDatabase();
+    if (!database || this.form.controls.databaseId.value != null) return;
+    this.form.controls.databaseId.setValue(database.id, { emitEvent: false });
+    if (!this.editingQuery()) this.suggestQueryColor();
   }
 
   async setQueryEnabled(enabled: boolean): Promise<void> {
@@ -377,7 +398,7 @@ export class Admin implements OnInit {
     }
     this.busy.set(true);
     const fields = this.form.getRawValue();
-    const definition = { ...fields,
+    const definition = { ...fields, roleIds: this.selectedRoleIds(),
       cronSchedule: fields.scheduled && this.legacyCron() ? this.legacyCron() : null,
       schedule: customSchedule ? this.scheduleForm.getRawValue() : null };
     const editing = this.editingQuery();
@@ -395,21 +416,32 @@ export class Admin implements OnInit {
         enabled: editing?.enabled ?? true, colorId: definition.colorId
       }] }));
       if (editing) {
-        this.editingQuery.set({ ...editing, definition: { ...definition, databaseId: definition.databaseId! } });
+        this.editingQuery.set({ ...editing, assignedRoles: definition.roleIds.length,
+          definition: { ...definition, databaseId: definition.databaseId! } });
         this.legacyCron.set(definition.schedule ? '' : definition.cronSchedule ?? '');
         this.form.markAsPristine();
         this.scheduleForm.markAsPristine();
-        this.message.set(`Query #${id} updated. Existing user assignments were preserved.`);
+        this.message.set(`Query #${id} updated. Role access selections were saved.`);
       } else {
         this.parameters.clear();
+        this.selectedRoleIds.set([]);
         this.form.reset();
+        this.selectSoleMaintainerDatabaseIfEmpty();
         this.scheduleForm.reset();
         this.legacyCron.set('');
-        this.message.set(`Query #${id} created. Use User access to assign it to users.`);
+        this.message.set(`Query #${id} created with access for ${definition.roleIds.length} selected role(s).`);
       }
       this.catalogChanged.emit();
     } catch (error) { this.showError(error); }
     finally { this.busy.set(false); }
+  }
+
+  toggleSelectedRole(roleId: number, checkbox: HTMLInputElement): void {
+    const selected = this.selectedRoleIds();
+    if (this.busy() || (!checkbox.checked && !selected.includes(roleId))) return;
+    this.selectedRoleIds.set(checkbox.checked
+      ? [...new Set([...selected, roleId])]
+      : selected.filter(id => id !== roleId));
   }
 
   async preview(): Promise<void> {

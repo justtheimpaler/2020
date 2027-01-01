@@ -55,6 +55,9 @@
       @for (user of users(); track user.id) { <option [value]="user.id" [selected]="user.id === selectedUserId()">{{ user.username }}{{ user.enabled ? '' : ' (disabled)' }}</option> }
     </select>
     @if (selectedUser(); as user) {
+      @if (!adminMode() && user.username === currentUsername()) {
+        <p class="notice warning" role="status">Changing your own roles will immediately log you out when you apply the change.</p>
+      }
       <form [formGroup]="grantForm" (ngSubmit)="grantRole()">
         <fieldset [disabled]="busy() || !loaded() || !availableRoles().length">
           <label for="grant-team-role">Role to grant</label>

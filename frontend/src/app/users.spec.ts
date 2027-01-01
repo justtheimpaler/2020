@@ -57,6 +57,23 @@ describe('Team user management', () => {
     expect(document.activeElement).toBe(historyButton);
   });
 
+  it('warns a maintainer before changing their own roles, but not for others or admins', () => {
+    fixture.componentRef.setInput('adminMode', false);
+    fixture.componentRef.setInput('currentUsername', 'alice1');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.notice.warning').textContent)
+      .toContain('Changing your own roles will immediately log you out');
+
+    fixture.componentRef.setInput('currentUsername', 'boss01');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.notice.warning')).toBeNull();
+
+    fixture.componentRef.setInput('adminMode', true);
+    fixture.componentRef.setInput('currentUsername', 'alice1');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.notice.warning')).toBeNull();
+  });
+
   it('creates a team member with only a username and team scope', async () => {
     page.addForm.controls.username.setValue('bob123');
     const saving = page.addUser();

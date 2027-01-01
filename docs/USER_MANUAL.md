@@ -148,8 +148,8 @@ Your active **TEAM MAINTAINER** role assigns the teams you may manage. The appli
 6. Set **Preview row limit** (1–20,000; the global cap still applies). The new-query form starts at 1,000.
 7. Leave **Scheduled query** unchecked for parameterized/on-demand-only reports. Define parameters as described below, or configure a parameterless schedule as described in section 4.4.
 8. Use **Preview** to test the current definition before saving.
-9. Select **Create query** and wait for confirmation. Creation saves the definition and parameters together; saving alone does not execute the SQL.
-10. Open **Role access** and grant the new report to the appropriate named query-user role. Users granted that role inherit the report access.
+9. In **Query access roles**, select every named query-user role that should receive the report. Only roles belonging to the selected database's team are listed; disabled roles cannot receive new access.
+10. Select **Create query** and wait for confirmation. Creation saves the definition, parameters, and selected role access together; saving alone does not execute the SQL.
 11. Verify the report with representative valid, optional, boundary, empty-result, and large-result inputs.
 
 Keep SQL authorship restricted to trusted maintainers. Execution is bounded and read-only, but target-database permissions must also protect the source data.
@@ -222,7 +222,7 @@ To stop one report's automation, uncheck **Scheduled query** and select **Save c
 2. Review the query ID, enabled status, and assigned-role count. Load and edit the definition; select **Save changes** to publish it atomically with its parameters.
 3. Use **Reload query (discard unsaved edits)** to abandon the draft and refresh the saved definition/count.
 
-Saving preserves the query ID, enabled status, and existing role access. Users with those roles therefore receive the revised SQL/settings on their next execution. Moving a query to another permitted enabled database also retains its role access: review whether each role should still have access before moving it.
+The **Query access roles** checkboxes are preselected with the query's current role access. Add or clear selections as needed; saving applies the selected role set together with the definition and parameters. The query ID and enabled status are preserved. Users in selected roles receive the revised SQL/settings on their next execution. Moving a query to another team still requires removing its old role access first.
 
 To retire a query:
 
@@ -234,10 +234,10 @@ You cannot disable a query that is assigned to any role. Status changes save imm
 
 ### 4.6 Grant or remove access
 
-1. Open **Role access** and choose a named query-user role. Confirm the role name and team; maintainers can manage only roles in their assigned databases.
-2. Locate the report by database/title and ID.
-3. Check its access box to add the query to that role, or uncheck it to remove the role's query access.
-4. Wait for confirmation after each change. There is no separate Save button. If a request fails, verify the displayed state before trying again; do not assume the change succeeded.
+1. In **Manage queries**, select a query and use **Query access roles** to add/remove multiple named query-user roles at once, then select **Save changes**. Roles must belong to the selected database's team.
+2. Alternatively, open **Role access** to audit access/history or make an immediate single-role change. Confirm the role name and team; maintainers can manage only roles in their assigned databases.
+3. If using **Role access**, locate the report by database/title and ID. Check its access box to add the query to that role, or uncheck it to remove the role's query access.
+4. Wait for confirmation after each immediate change. Form-based role changes take effect only when the query is saved. If a request fails, verify the displayed state before trying again; do not assume the change succeeded.
 5. Ask the user to select **Refresh** in Query Library.
 
 Only reports whose query and database are enabled may receive new role access. Existing access for disabled reports can still be removed. Unrelated role access, including those outside a maintainer's scope, is not changed. Removing access blocks subsequent requests for every member of that role, not work already in progress. Removing a maintainer's database assignment is an administrator operation and does not itself remove the role's Query Library access.

@@ -64,7 +64,7 @@
     }
   } @else {
     <h1 id="create-title">Manage Queries</h1>
-    <p class="muted">Trusted administrators and maintainers can author SQL. Maintainers can manage queries only in databases assigned by an administrator. Queries execute through the existing read-only report connection. Creation does not assign access automatically.</p>
+    <p class="muted">Trusted administrators and maintainers can author SQL. Maintainers can manage queries only in databases assigned by an administrator. Queries execute through the existing read-only report connection. Select one or more query-user roles to grant report access when creating or saving a query.</p>
     <label for="edit-query">Create or edit a query</label>
     <select #querySelect id="edit-query" [value]="editingQuery()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectQuery(+querySelect.value); querySelect.value = (editingQuery()?.id ?? '').toString()">
       <option value="">--- New query ---</option>
@@ -86,13 +86,17 @@
         <legend>Query definition</legend>
         <div class="admin-fields">
           <div>
-            <label for="query-database">Database *</label>
-            <select id="query-database" formControlName="databaseId" required>
-              <option [ngValue]="null">--- Select a database ---</option>
-              @for (database of catalog().databases; track database.id) {
-                <option [ngValue]="database.id" [disabled]="!database.enabled">{{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}</option>
-              }
-            </select>
+            @if (soleMaintainerDatabase(); as database) {
+              <p class="field-hint"><strong>Database:</strong> {{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}</p>
+            } @else {
+              <label for="query-database">Database *</label>
+              <select id="query-database" formControlName="databaseId" required>
+                <option [ngValue]="null">--- Select a database ---</option>
+                @for (database of catalog().databases; track database.id) {
+                  <option [ngValue]="database.id" [disabled]="!database.enabled">{{ database.title }}{{ database.enabled ? '' : ' (disabled)' }}</option>
+                }
+              </select>
+            }
           </div>
           <div><label for="new-query-title">Title *</label><input id="new-query-title" formControlName="title" required maxlength="200"></div>
         </div>
@@ -149,6 +153,26 @@
             <button type="button" (click)="replaceLegacySchedule()">Replace schedule</button>
           } @else {
             <app-schedule-editor [form]="scheduleForm" [missingSavedSchedule]="missingSavedSchedule()" />
+          }
+        }
+      </fieldset>
+      <fieldset [disabled]="busy() || !loaded()">
+        <legend>Query access roles</legend>
+        <p class="field-hint">Selected roles receive access when this query is saved. Only query-user roles in the selected database’s team are available. Leave all unchecked to remove role access on save.</p>
+        @if (!form.controls.databaseId.value) {
+          <p class="muted">Select a database to choose its team’s query-user roles.</p>
+        } @else {
+          @for (role of rolesForSelectedDatabase(); track role.id) {
+            <label class="checkbox-label">
+              <input #roleGrant [id]="'query-role-' + role.id" type="checkbox"
+                [attr.aria-label]="'Grant access to ' + role.name + ' (' + role.teamName + ')'"
+                [checked]="selectedRoleIds().includes(role.id)"
+                [disabled]="!role.enabled && !selectedRoleIds().includes(role.id)"
+                (change)="toggleSelectedRole(role.id, roleGrant)">
+              {{ role.name }} · {{ role.teamName }}{{ role.enabled ? '' : ' (disabled)' }}
+            </label>
+          } @empty {
+            <p class="muted">No query-user roles are available for this database’s team.</p>
           }
         }
       </fieldset>

@@ -36,24 +36,36 @@
           <button type="button" [class.primary]="screen() === 'access'" [attr.aria-current]="screen() === 'access' ? 'page' : null" (click)="navigate('access')" [disabled]="busy()">Roles</button>
           @if (user()?.admin) {
             <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
-            <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
             <button type="button" [class.primary]="screen() === 'teams'" [attr.aria-current]="screen() === 'teams' ? 'page' : null" (click)="navigate('teams')" [disabled]="busy()">Teams</button>
             <button type="button" [class.primary]="screen() === 'jdbc-drivers'" [attr.aria-current]="screen() === 'jdbc-drivers' ? 'page' : null" (click)="navigate('jdbc-drivers')" [disabled]="busy()">JDBC Drivers</button>
           } @else {
             <button type="button" [class.primary]="screen() === 'databases'" [attr.aria-current]="screen() === 'databases' ? 'page' : null" (click)="navigate('databases')" [disabled]="busy()">Databases</button>
-            <button type="button" [class.primary]="screen() === 'team-summary'" [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" (click)="navigate('team-summary')" [disabled]="busy()">Team summary</button>
           }
         }
-        @if (scopedMaintainer() && maintainedTeams().length) {
-          <div class="active-team-banner" aria-label="Active team">
-            @if (maintainedTeams().length > 1) {
-              <label for="active-team-select">Team:</label>
-              <select id="active-team-select" [value]="activeTeam()?.id ?? ''" [disabled]="busy()" (change)="chooseTeam(+$any($event.target).value)">
-                @if (!activeTeam()) { <option value="">--- Choose a team ---</option> }
-                @for (team of maintainedTeams(); track team.id) { <option [value]="team.id">{{ team.name }}</option> }
-              </select>
-            } @else if (activeTeam(); as team) {
-              <span>Team: <strong>{{ team.name }}</strong></span>
+        @if ((!needsTeamSelection()) || (scopedMaintainer() && maintainedTeams().length)) {
+          <div class="team-context-actions">
+            @if (scopedMaintainer() && maintainedTeams().length) {
+              <div class="active-team-banner" aria-label="Active team">
+                @if (maintainedTeams().length > 1) {
+                  <label for="active-team-select">Team:</label>
+                  <select id="active-team-select" [value]="activeTeam()?.id ?? ''" [disabled]="busy()" (change)="chooseTeam(+$any($event.target).value)">
+                    @if (!activeTeam()) { <option value="">--- Choose a team ---</option> }
+                    @for (team of maintainedTeams(); track team.id) { <option [value]="team.id">{{ team.name }}</option> }
+                  </select>
+                } @else if (activeTeam(); as team) {
+                  <span>Team: <strong>{{ team.name }}</strong></span>
+                }
+              </div>
+            }
+            @if (!needsTeamSelection()) {
+              <button type="button" class="secondary team-summary-button" [class.primary]="screen() === 'team-summary'"
+                [attr.aria-current]="screen() === 'team-summary' ? 'page' : null" aria-label="Team summary"
+                title="Team summary" (click)="navigate('team-summary')" [disabled]="busy()">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.2a3 3 0 0 1 0 5.6M18 14a5 5 0 0 1 3 4.5V20" />
+                </svg>
+              </button>
             }
           </div>
         }
@@ -101,7 +113,7 @@
         <app-admin #queryAccess mode="access" (catalogChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
       </section>
     } @else if (canManage() && screen() === 'create') {
-      <app-admin [mode]="'create'" (catalogChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
+      <app-admin [mode]="'create'" [maintainerMode]="scopedMaintainer()" (catalogChanged)="refresh()" (sessionExpired)="adminSessionExpired()" />
     } @else {
     <div class="page-heading"><h1>Query Library</h1><span class="muted"></span></div>
     <div class="library-toolbar">

@@ -117,9 +117,16 @@ describe('20/20', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.admin-navigation button')).toHaveLength(8);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
-      .map(button => button.textContent?.trim())).toEqual([
-        'Query Library', 'Queries', 'Users', 'Roles', 'Databases', 'Team summary', 'Teams', 'JDBC Drivers'
+      .map(button => button.getAttribute('aria-label') ?? button.textContent?.trim())).toEqual([
+        'Query Library', 'Queries', 'Users', 'Roles', 'Databases', 'Teams', 'JDBC Drivers', 'Team summary'
       ]);
+    const teamSummaryButton: HTMLButtonElement = fixture.nativeElement.querySelector('.team-summary-button');
+    expect(teamSummaryButton.title).toBe('Team summary');
+    const teamSummaryIcon: SVGElement = teamSummaryButton.querySelector('svg[aria-hidden="true"]')!;
+    expect(teamSummaryIcon.getAttribute('width')).toBe('22');
+    expect(teamSummaryIcon.getAttribute('height')).toBe('22');
+    expect(teamSummaryButton.classList.contains('team-summary-button')).toBe(true);
+    expect(teamSummaryButton.parentElement).toBe(fixture.nativeElement.querySelector('.admin-navigation').lastElementChild);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
       .some(button => button.textContent?.trim() === 'Queries')).toBe(true);
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
@@ -219,9 +226,11 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelector('.active-team-banner label').textContent.trim()).toBe('Team:');
     expect(fixture.nativeElement.querySelector('#active-team-select').value).toBe('3');
     expect(Array.from(fixture.nativeElement.querySelectorAll('.admin-navigation button') as NodeListOf<HTMLButtonElement>)
-      .map(button => button.textContent?.trim())).toEqual([
+      .map(button => button.getAttribute('aria-label') ?? button.textContent?.trim())).toEqual([
         'Query Library', 'Queries', 'Users', 'Roles', 'Databases', 'Team summary'
       ]);
+    expect(fixture.nativeElement.querySelector('.active-team-banner').nextElementSibling)
+      .toBe(fixture.nativeElement.querySelector('.team-summary-button'));
     await app.navigate('users');
     fixture.detectChanges();
     const teamUsers = http.expectOne('/api/admin/users/team');
@@ -296,6 +305,8 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelector('.admin-navigation')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('#active-team-select')).toBeNull();
     expect(fixture.nativeElement.querySelector('.active-team-banner').textContent).toContain('Research');
+    expect(fixture.nativeElement.querySelector('.active-team-banner').nextElementSibling)
+      .toBe(fixture.nativeElement.querySelector('.team-summary-button'));
   });
 
   it('focuses the username on initial login and when a session ends', async () => {

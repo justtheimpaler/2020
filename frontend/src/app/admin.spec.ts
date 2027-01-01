@@ -14,8 +14,12 @@ describe('Administration', () => {
   }));
   const catalog: AdminCatalog = {
     users: [{ id: 7, username: 'alice', enabled: true, admin: false }],
-    roles: [{ id: 9, name: 'Sales Viewer', role: 'QUERY USER', teamId: 2, teamName: 'Sales', enabled: true }],
-    databases: [{ id: 2, title: 'Sales', enabled: true }],
+    roles: [
+      { id: 9, name: 'Sales Viewer', role: 'QUERY USER', teamId: 2, teamName: 'Sales', enabled: true },
+      { id: 10, name: 'Sales Manager', role: 'QUERY USER', teamId: 2, teamName: 'Sales', enabled: true },
+      { id: 11, name: 'Support Viewer', role: 'QUERY USER', teamId: 3, teamName: 'Support', enabled: true }
+    ],
+    databases: [{ id: 2, title: 'Sales', enabled: true, teamId: 2 }],
     queries: [{ id: 204, databaseId: 2, databaseTitle: 'Sales', title: 'Sales totals', enabled: true, colorId: palette[0].id }],
     queryColors: palette
   };
@@ -264,7 +268,7 @@ describe('Administration', () => {
       id: 204, enabled, assignedRoles,
       definition: { databaseId: 2, title: 'VIP clients', description: 'Filter clients', sql: 'select :vip',
         actions: { preview: true, csv: false, xlsx: false, email: false }, scheduled: false, cronSchedule: null,
-        previewLimit: 100, emailTo: null, emailSubject: null,
+        previewLimit: 100, emailTo: null, emailSubject: null, roleIds: [],
         parameters: [{ name: 'vip', label: 'VIP only', type: 'BOOLEAN', required: true,
           pattern: null, maxLength: null, minimum: null, maximum: null }] }
     };
@@ -534,6 +538,85 @@ describe('Administration', () => {
     await admin.selectQuery(0);
     expect(admin.form.controls.emailCc.value).toBe('');
     expect(admin.form.controls.emailBody.value).toBe('');
+  });
+
+  it('creates a query for multiple roles in its database team only', async () => {
+    fixture.componentRef.setInput('mode', 'create');
+    admin.form.patchValue({ databaseId: 2, title: 'Shared report', sql: 'select 1' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#query-role-9')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#query-role-10')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#query-role-11')).toBeNull();
+    (fixture.nativeElement.querySelector('#query-role-9') as HTMLInputElement).click();
+    (fixture.nativeElement.querySelector('#query-role-10') as HTMLInputElement).click();
+
+    const saving = admin.createQuery();
+    const request = http.expectOne('/api/admin/queries');
+    expect(request.request.body.roleIds).toEqual([9, 10]);
+    request.flush({ id: 305 });
+    await saving;
+    expect(admin.selectedRoleIds()).toEqual([]);
+    expect(admin.message()).toContain('2 selected role(s)');
+  });
+
+  it('automatically uses the sole database for a maintainer creating or editing a query', async () => {
+    fixture.componentRef.setInput('mode', 'create');
+    fixture.componentRef.setInput('maintainerMode', true);
+    const loading = admin.load();
+    http.expectOne('/api/admin/catalog').flush(catalog);
+    await loading;
+    fixture.detectChanges();
+    expect(admin.form.controls.databaseId.value).toBe(2);
+    expect(fixture.nativeElement.querySelector('#query-database')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Database: Sales');
+
+    admin.form.patchValue({ title: 'Sole database report', sql: 'select 1' });
+    const saving = admin.createQuery();
+    const createRequest = http.expectOne('/api/admin/queries');
+    expect(createRequest.request.body.databaseId).toBe(2);
+    createRequest.flush({ id: 305 });
+    await saving;
+    expect(admin.form.controls.databaseId.value).toBe(2);
+
+    const editing = admin.selectQuery(204);
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 0,
+      definition: { databaseId: 2, title: 'Existing report', sql: 'select 1', scheduled: false, roleIds: [], parameters: [] } });
+    await editing;
+    fixture.detectChanges();
+    expect(admin.form.controls.databaseId.value).toBe(2);
+    expect(fixture.nativeElement.querySelector('#query-database')).toBeNull();
+  });
+
+  it('keeps database selection available to maintainers with multiple team databases', async () => {
+    fixture.componentRef.setInput('mode', 'create');
+    fixture.componentRef.setInput('maintainerMode', true);
+    const multipleDatabases = { ...catalog, databases: [...catalog.databases,
+      { id: 3, title: 'Sales Archive', enabled: true, teamId: 2 }] };
+    const loading = admin.load();
+    http.expectOne('/api/admin/catalog').flush(multipleDatabases);
+    await loading;
+    fixture.detectChanges();
+    expect(admin.form.controls.databaseId.value).toBeNull();
+    expect(fixture.nativeElement.querySelector('#query-database')).not.toBeNull();
+  });
+
+  it('preselects current roles and saves the edited selection', async () => {
+    fixture.componentRef.setInput('mode', 'create');
+    const loading = admin.selectQuery(204);
+    http.expectOne('/api/admin/queries/204').flush({ id: 204, enabled: true, assignedRoles: 2,
+      definition: { databaseId: 2, title: 'Shared report', sql: 'select 1', scheduled: false, roleIds: [9, 10], parameters: [] } });
+    await loading;
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#query-role-9') as HTMLInputElement).checked).toBe(true);
+    expect((fixture.nativeElement.querySelector('#query-role-10') as HTMLInputElement).checked).toBe(true);
+    (fixture.nativeElement.querySelector('#query-role-10') as HTMLInputElement).click();
+
+    const saving = admin.createQuery();
+    const request = http.expectOne('/api/admin/queries/204');
+    expect(request.request.body.roleIds).toEqual([9]);
+    request.flush(null);
+    await saving;
+    expect(admin.editingQuery()?.assignedRoles).toBe(1);
   });
 
   it.each([false, true])('shows email attributes only while scheduled and retains them across toggles (editing: %s)', async editing => {

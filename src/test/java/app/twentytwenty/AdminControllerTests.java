@@ -188,6 +188,21 @@ class AdminControllerTests {
     }
 
     @Test
+    void createsAQueryAndGrantsItToEverySelectedQueryUserRole() throws Exception {
+        String definition = DEFINITION.replace("\"scheduled\":false", "\"scheduled\":false,\"roleIds\":[31,32]");
+        when(jdbc.queryForObject(startsWith("insert into \"query\""), eq(Long.class), any(Object[].class))).thenReturn(301L);
+        when(jdbc.query(contains("r.id in ("), any(RowMapper.class), any(Object[].class))).thenAnswer(invocation -> List.of(
+                queryRoleRow(invocation.getArgument(1), 31L, true), queryRoleRow(invocation.getArgument(1), 32L, true)));
+        when(jdbc.update(contains("insert into access(role_id"), any(Object[].class))).thenReturn(1);
+
+        mvc.perform(post("/api/admin/queries").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(definition))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(301));
+
+        verify(jdbc, times(2)).update(contains("insert into access(role_id, team_id, role_type, query_id"), any(Object[].class));
+    }
+
+    @Test
     void choiceParametersRequireAValidCommaSeparatedOptionList() throws Exception {
         var invalidDefinitions = List.of(
                 DEFINITION.replace("BOOLEAN", "STRING_SELECT_ONE_RADIO"),
@@ -469,6 +484,19 @@ class AdminControllerTests {
     }
 
     @Test
+    void queryDetailsIncludeRoleIdsForEditorPreselection() throws Exception {
+        var definition = new AdminController.NewQuery(2, "VIP clients", "", "select 1",
+                new Actions(true, false, false, false), false, null, 100, null, null, List.of());
+        when(jdbc.query(contains("as assigned_roles"), any(RowMapper.class), eq(204L)))
+                .thenReturn(List.of(new AdminController.QueryDetails(204L, true, 2, definition)));
+        when(jdbc.queryForList(contains("select role_id from access"), eq(Long.class), eq(204L)))
+                .thenReturn(List.of(31L, 32L));
+        mvc.perform(get("/api/admin/queries/204").with(user("root").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.definition.roleIds[0]").value(31))
+                .andExpect(jsonPath("$.definition.roleIds[1]").value(32));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void detailsDeriveActionsWithoutReadingRemovedColumns() throws Exception {
         var row = mock(ResultSet.class);
@@ -507,6 +535,21 @@ class AdminControllerTests {
         verify(jdbc, never()).update(startsWith("delete from access"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("update \"query\" set enabled"), any(Object[].class));
         verify(jdbc, never()).update(startsWith("insert into access"), any(Object[].class));
+    }
+
+    @Test
+    void savingRoleSelectionRemovesUncheckedGrantsAndPreservesSelectedGrants() throws Exception {
+        String definition = DEFINITION.replace("\"scheduled\":false", "\"scheduled\":false,\"roleIds\":[31]");
+        when(jdbc.query(contains("r.id in ("), any(RowMapper.class), any(Object[].class)))
+                .thenAnswer(invocation -> List.of(queryRoleRow(invocation.getArgument(1), 31L, true)));
+        when(jdbc.queryForList(contains("select role_id from access where query_id"), eq(Long.class), eq(204L)))
+                .thenReturn(List.of(31L, 32L));
+
+        mvc.perform(put("/api/admin/queries/204").with(user("root").roles("ADMIN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(definition)).andExpect(status().isNoContent());
+
+        verify(jdbc).update(contains("update access set removed_by"), eq("root"), eq(32L), eq(204L));
+        verify(jdbc, never()).update(contains("insert into access(role_id"), any(Object[].class));
     }
 
     @Test
@@ -828,6 +871,13 @@ class AdminControllerTests {
         when(rs.getObject("added_at", java.time.LocalDateTime.class)).thenReturn(java.time.LocalDateTime.parse("2026-12-01T10:00:00"));
         when(rs.getString("removed_by")).thenReturn("root");
         when(rs.getObject("removed_at", java.time.LocalDateTime.class)).thenReturn(java.time.LocalDateTime.parse("2026-12-02T10:00:00"));
+        return mapper.mapRow(rs, 0);
+    }
+
+    private Object queryRoleRow(RowMapper mapper, long id, boolean enabled) throws Exception {
+        var rs = mock(ResultSet.class);
+        when(rs.getLong("id")).thenReturn(id);
+        when(rs.getBoolean("enabled")).thenReturn(enabled);
         return mapper.mapRow(rs, 0);
     }
 }
