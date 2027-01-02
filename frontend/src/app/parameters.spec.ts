@@ -43,7 +43,7 @@ describe('Query parameter inputs', () => {
   });
 
   it.each([
-    ['YEAR', 'number', '2026'], ['YEAR_MONTH', 'month', '2026-02']
+    ['YEAR', 'number', '2026']
   ] as const)('renders and binds a %s picker', (type, inputType, value) => {
     render(type);
     const input = enter('#param-value', value);
@@ -56,6 +56,28 @@ describe('Query parameter inputs', () => {
     expect(control.value).toBe(value);
     expect(control.valid).toBe(true);
     expect(fixture.nativeElement.querySelector('label').htmlFor).toBe(input.id);
+  });
+
+  it('builds a YEAR_MONTH value from separate year and month controls', () => {
+    render('YEAR_MONTH');
+    const year = enter('#param-value-year', '2026');
+    const month: HTMLSelectElement = fixture.nativeElement.querySelector('#param-value-month');
+    expect(year.type).toBe('number');
+    expect(year.min).toBe('1');
+    expect(year.max).toBe('9999');
+    expect(month).not.toBeNull();
+    expect(Array.from(month.options, option => option.value)).toEqual([
+      '', ...Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0'))
+    ]);
+    expect(control.value).toBe('2026-');
+    expect(control.invalid).toBe(true);
+    month.value = '02';
+    month.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(control.value).toBe('2026-02');
+    expect(control.valid).toBe(true);
+    expect(fixture.nativeElement.querySelector('label[for="param-value-year"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('label[for="param-value-month"]')).not.toBeNull();
   });
 
   it('validates YEAR values against configured minimum and maximum bounds', () => {

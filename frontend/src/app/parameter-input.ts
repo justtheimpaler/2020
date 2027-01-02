@@ -166,6 +166,30 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
         <option value="" [disabled]="parameter().required">Select a month</option>
         @for (month of months; track month; let index = $index) { <option [value]="index + 1">{{ month }}</option> }
       </select>
+    } @else if (parameter().type === 'YEAR_MONTH') {
+      <fieldset class="year-month-fields" [attr.aria-describedby]="'hint-' + parameter().name"
+        [attr.aria-invalid]="error() ? 'true' : null" [disabled]="disabled()">
+        <legend>{{ parameter().label }} {{ parameter().required ? '*' : '(optional)' }}</legend>
+        <div>
+          <label [for]="'param-' + parameter().name + '-year'">Year</label>
+          <input #yearValue [id]="'param-' + parameter().name + '-year'" type="number"
+            [value]="yearMonthPart('year')" min="1" max="9999" step="1" [required]="parameter().required"
+            [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+            (input)="setYearMonthPart('year', yearValue.value)" (blur)="control().markAsTouched()">
+        </div>
+        <div>
+          <label [for]="'param-' + parameter().name + '-month'">Month</label>
+          <select #monthValue [id]="'param-' + parameter().name + '-month'" [value]="yearMonthPart('month')"
+            [required]="parameter().required" [attr.aria-invalid]="error() ? 'true' : null"
+            [attr.aria-describedby]="'hint-' + parameter().name"
+            (change)="setYearMonthPart('month', monthValue.value)">
+            <option value="" [disabled]="parameter().required">Select a month</option>
+            @for (month of months; track month; let index = $index) {
+              <option [value]="(index + 1).toString().padStart(2, '0')">{{ month }}</option>
+            }
+          </select>
+        </div>
+      </fieldset>
     } @else if (parameter().type === 'SET_OF_WEEKDAYS') {
       <fieldset [attr.aria-describedby]="'hint-' + parameter().name" [disabled]="disabled()"
         [attr.aria-invalid]="error() ? 'true' : null">
@@ -248,10 +272,15 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
     .datetime-endpoint { display: grid; gap: .4rem; border: 1px solid var(--border); border-radius: 4px; padding: .5rem; }
     .date-field, .time-selects > div { display: grid; gap: .25rem; }
     .time-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+    .year-month-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    .year-month-fields > div { display: grid; gap: .25rem; }
     .weekday-options { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
     .weekday-options label { margin: 0; }
     .choice-options { display: flex; flex-direction: column; gap: .25rem; }
+    .choice-checkboxes .choice-options { flex-direction: row; flex-wrap: wrap; gap: .5rem 1.25rem; }
+    .choice-radios .choice-options { flex-direction: row; flex-wrap: wrap; gap: .25rem .75rem; }
     .choice-options label { display: flex; align-items: center; gap: .45rem; margin: .15rem 0; font-weight: 400; }
+    .choice-radios .choice-options label { gap: .2rem; }
     .choice-options input[type=radio] { width: 1.1rem; height: 1.1rem; min-height: 1.1rem; flex: 0 0 auto; }
     .choice-checkboxes .choice-options label { cursor: pointer; }
   `]
@@ -275,6 +304,19 @@ export class ParameterInput {
   readonly minutes = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, '0'));
 
   choices(): string[] { return parseChoiceValues(this.parameter().optionValues, this.parameter().type); }
+
+  yearMonthPart(part: 'year' | 'month'): string {
+    const [year = '', month = ''] = String(this.control().value).split('-');
+    return part === 'year' ? year : month;
+  }
+
+  setYearMonthPart(part: 'year' | 'month', value: string): void {
+    if (this.disabled()) return;
+    const parts = { year: this.yearMonthPart('year'), month: this.yearMonthPart('month') };
+    parts[part] = value;
+    this.control().setValue(parts.year || parts.month ? `${parts.year}-${parts.month}` : '');
+    this.control().markAsDirty();
+  }
 
   selectedChoice(choice: string): boolean { return this.selectedChoices().includes(choice); }
 
