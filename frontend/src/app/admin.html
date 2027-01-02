@@ -66,7 +66,7 @@
     }
   } @else {
     <h1 id="create-title">Manage Queries</h1>
-    <p class="muted">Team maintainers author SQL queries that are executed using the predefined read-only database connection. The queries can be added to existing roles.</p>
+    <p class="muted">Author SQL queries that are executed in the database(s). Each queries can be used by one or more user roles.</p>
     <label for="edit-query">Create or edit a query</label>
     <select #querySelect id="edit-query" [value]="editingQuery()?.id ?? ''" [disabled]="busy() || !loaded()" (change)="selectQuery(+querySelect.value); querySelect.value = (editingQuery()?.id ?? '').toString()">
       <option value="">--- New query ---</option>
