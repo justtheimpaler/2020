@@ -1151,8 +1151,14 @@ describe('20/20', () => {
       maxLength: ['DATE_RANGE', 'DATE_TIME_RANGE', 'TIME', 'TIME_RANGE'].includes(type) ? 1 : null,
       minimum: null, maximum: null,
       optionValues: type === 'STRING_SELECT_MANY' ? 'Open,Pending' : type === 'NUMERIC_SELECT_MANY' ? '1,2.5,10' : null })) }, 'preview');
-    const parameters = Object.fromEntries(values.map(([, value], index) => [`filter${index}`, value]));
-    app.parameterForm.setValue(parameters);
+    const formValues = Object.fromEntries(values.map(([, value], index) => [`filter${index}`, value]));
+    app.parameterForm.setValue(formValues);
+    const parameters = {
+      filter0: values[0][1], filter1: values[1][1], filter2: values[2][1],
+      filter3_year: '2026', filter3_month: '12', filter4: values[4][1],
+      filter5_from_year: '2026', filter5_from_month: '01', filter5_to_year: '2026', filter5_to_month: '12',
+      filter6: values[6][1], filter7: values[7][1], filter8: values[8][1], filter9: values[9][1], filter10: values[10][1]
+    };
     const run = app.run();
     const request = http.expectOne('/api/queries/102/preview');
     expect(request.request.body).toEqual({ parameters });

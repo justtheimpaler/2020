@@ -31,17 +31,20 @@ public class ParameterValidator {
         var values = submitted == null ? Map.<String, String>of() : submitted;
         var errors = new LinkedHashMap<String, String>();
         var bindings = new MapSqlParameterSource();
-        values.keySet().stream().filter(name -> definitions.stream().noneMatch(p -> p.name().equals(name)))
+        values.keySet().stream().filter(name -> definitions.stream().noneMatch(parameter ->
+                        parameter.type() == ParameterType.YEAR_MONTH || parameter.type() == ParameterType.YEAR_MONTH_RANGE
+                                ? parameter.type().bindingNames(parameter.name()).contains(name)
+                                : parameter.name().equals(name)))
                 .forEach(name -> errors.put(name, "Unknown parameter"));
         for (var parameter : definitions) {
-            String value = values.get(parameter.name());
+            String value = submittedValue(parameter, values);
             int sqlType = switch (parameter.type()) {
                 case STRING, STRING_SELECT_ONE_RADIO, STRING_SELECT_ONE_DROPDOWN, STRING_SELECT_MANY -> Types.VARCHAR;
                 case NUMERIC, NUMERIC_SELECT_ONE_RADIO, NUMERIC_SELECT_ONE_DROPDOWN, NUMERIC_SELECT_MANY -> Types.NUMERIC;
-                case DATE, DATE_RANGE, YEAR_MONTH, YEAR_MONTH_RANGE -> Types.DATE;
+                case DATE, DATE_RANGE -> Types.DATE;
                 case DATETIME, DATE_TIME_RANGE -> Types.TIMESTAMP;
                 case BOOLEAN -> Types.BOOLEAN;
-                case YEAR, YEAR_RANGE, SET_OF_WEEKDAYS, WEEKDAY, MONTH -> Types.INTEGER;
+                case YEAR, YEAR_MONTH, YEAR_MONTH_RANGE, YEAR_RANGE, SET_OF_WEEKDAYS, WEEKDAY, MONTH -> Types.INTEGER;
                 case TIME, TIME_RANGE -> Types.TIME;
             };
             if (value == null || value.isBlank()) {
@@ -102,8 +105,23 @@ public class ParameterValidator {
                     Comparable<?> from = temporal(parameter.type(), endpoints[0]);
                     Comparable<?> to = temporal(parameter.type(), endpoints[1]);
                     if (compare(from, to) > 0) throw new IllegalArgumentException("From must not exceed To");
-                    bindings.addValue(parameter.name() + "_from", from, sqlType);
-                    bindings.addValue(parameter.name() + "_to", to, sqlType);
+                    if (parameter.type() == ParameterType.YEAR_MONTH_RANGE) {
+                        YearMonth fromYearMonth = YearMonth.from((LocalDate) from);
+                        YearMonth toYearMonth = YearMonth.from((LocalDate) to);
+                        bindings.addValue(parameter.name() + "_from_year", fromYearMonth.getYear(), sqlType);
+                        bindings.addValue(parameter.name() + "_from_month", fromYearMonth.getMonthValue(), sqlType);
+                        bindings.addValue(parameter.name() + "_to_year", toYearMonth.getYear(), sqlType);
+                        bindings.addValue(parameter.name() + "_to_month", toYearMonth.getMonthValue(), sqlType);
+                    } else {
+                        bindings.addValue(parameter.name() + "_from", from, sqlType);
+                        bindings.addValue(parameter.name() + "_to", to, sqlType);
+                    }
+                    continue;
+                }
+                if (parameter.type() == ParameterType.YEAR_MONTH) {
+                    LocalDate yearMonth = (LocalDate) temporal(parameter.type(), value);
+                    bindings.addValue(parameter.name() + "_year", yearMonth.getYear(), sqlType);
+                    bindings.addValue(parameter.name() + "_month", yearMonth.getMonthValue(), sqlType);
                     continue;
                 }
                 Object typed = switch (parameter.type()) {
@@ -116,7 +134,7 @@ public class ParameterValidator {
                             throw new IllegalArgumentException("Maximum value is " + parameter.maximum());
                         yield number;
                     }
-                    case DATE, DATETIME, YEAR_MONTH, TIME -> temporal(parameter.type(), value);
+                    case DATE, DATETIME, TIME -> temporal(parameter.type(), value);
                     case YEAR -> {
                         int year = (Integer) temporal(parameter.type(), value);
                         BigDecimal minimum = parameter.minimum() == null ? DEFAULT_YEAR_MINIMUM : parameter.minimum();
@@ -146,6 +164,26 @@ public class ParameterValidator {
         }
         if (!errors.isEmpty()) throw new InvalidParameters(errors);
         return bindings;
+    }
+
+    private static String submittedValue(Parameter parameter, Map<String, String> values) {
+        return switch (parameter.type()) {
+            case YEAR_MONTH -> yearMonthValue(values, parameter.name());
+            case YEAR_MONTH_RANGE -> {
+                String from = yearMonthValue(values, parameter.name() + "_from");
+                String to = yearMonthValue(values, parameter.name() + "_to");
+                yield from.isBlank() && to.isBlank() ? "" : from + "/" + to;
+            }
+            default -> values.get(parameter.name());
+        };
+    }
+
+    private static String yearMonthValue(Map<String, String> values, String prefix) {
+        String year = values.get(prefix + "_year");
+        String month = values.get(prefix + "_month");
+        year = year == null ? "" : year;
+        month = month == null ? "" : month;
+        return year.isBlank() && month.isBlank() ? "" : year + "-" + month;
     }
 
     private static Comparable<?> temporal(ParameterType type, String value) {

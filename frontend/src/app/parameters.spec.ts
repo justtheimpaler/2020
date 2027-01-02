@@ -37,7 +37,8 @@ describe('Query parameter inputs', () => {
       expect(supportsMaxLength(type)).toBe(false);
     });
 
-  it.each(['TIME', 'TIME_RANGE', 'WEEKDAY', 'MONTH'] as const)('does not support regex or maximum length for %s parameters', type => {
+  it.each(['TIME', 'TIME_RANGE', 'WEEKDAY', 'MONTH', 'YEAR', 'YEAR_MONTH', 'SET_OF_WEEKDAYS', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'] as const)
+    ('does not support regex or maximum length for %s parameters', type => {
     expect(supportsPattern(type)).toBe(false);
     expect(supportsMaxLength(type)).toBe(false);
   });
@@ -109,8 +110,7 @@ describe('Query parameter inputs', () => {
 
   it.each([
     ['DATE_RANGE', 'date', '2024-02-29', '2026-12-31'],
-    ['YEAR_RANGE', 'number', '2025', '2026'],
-    ['YEAR_MONTH_RANGE', 'month', '2026-01', '2026-12']
+    ['YEAR_RANGE', 'number', '2025', '2026']
   ] as const)('renders paired %s inputs and validates both endpoints', (type, inputType, from, to) => {
     render(type, false);
     expect(control.valid).toBe(true);
@@ -134,6 +134,31 @@ describe('Query parameter inputs', () => {
     enter('#param-value-to', '');
     expect(control.value).toBe('');
     expect(control.valid).toBe(true);
+  });
+
+  it('builds YEAR_MONTH_RANGE from separate year and month endpoint controls', () => {
+    render('YEAR_MONTH_RANGE', false);
+    const chooseMonth = (selector: string, value: string): void => {
+      const month: HTMLSelectElement = fixture.nativeElement.querySelector(selector);
+      month.value = value;
+      month.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    const fromYear = enter('#param-value-from-year', '2026');
+    expect(fromYear.type).toBe('number');
+    expect(control.invalid).toBe(true);
+    chooseMonth('#param-value-from-month', '01');
+    expect(control.value).toBe('2026-01/');
+    enter('#param-value-to-year', '2026');
+    chooseMonth('#param-value-to-month', '12');
+    fixture.detectChanges();
+    expect(control.value).toBe('2026-01/2026-12');
+    expect(control.valid).toBe(true);
+    expect(fixture.nativeElement.querySelector('label[for="param-value-from-year"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('label[for="param-value-from-month"]')).not.toBeNull();
+    chooseMonth('#param-value-from-month', '12');
+    chooseMonth('#param-value-to-month', '01');
+    expect(control.getError('parameterValue')).toContain('From must not exceed To');
   });
 
   it('renders TIME as hour and minute dropdowns and binds HH:mm', () => {

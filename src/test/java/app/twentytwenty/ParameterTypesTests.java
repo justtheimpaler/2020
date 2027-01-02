@@ -27,6 +27,21 @@ class ParameterTypesTests {
         return new Parameter(1, "value", "Value", type, required, null, null, null, null, choices);
     }
 
+    private Map<String, String> submitted(ParameterType type, String value) {
+        if (type == ParameterType.YEAR_MONTH) {
+            String[] parts = value.split("-", -1);
+            return Map.of("value_year", parts[0], "value_month", parts.length > 1 ? parts[1] : "");
+        }
+        if (type == ParameterType.YEAR_MONTH_RANGE) {
+            String[] endpoints = value.split("/", -1);
+            String[] from = endpoints[0].split("-", -1);
+            String[] to = (endpoints.length > 1 ? endpoints[1] : "").split("-", -1);
+            return Map.of("value_from_year", from[0], "value_from_month", from.length > 1 ? from[1] : "",
+                    "value_to_year", to[0], "value_to_month", to.length > 1 ? to[1] : "");
+        }
+        return Map.of("value", value);
+    }
+
     static Stream<Arguments> supportedValues() {
         return Stream.of(
                 Arguments.of(ParameterType.NUMERIC, "42.75", Types.NUMERIC, new java.math.BigDecimal("42.75"), null),
@@ -35,7 +50,6 @@ class ParameterTypesTests {
                         LocalDateTime.of(2026, 3, 14, 9, 26), null),
                 Arguments.of(ParameterType.YEAR, "2026", Types.INTEGER, 2026, null),
                 Arguments.of(ParameterType.YEAR, "1900", Types.INTEGER, 1900, null),
-                Arguments.of(ParameterType.YEAR_MONTH, "2026-02", Types.DATE, LocalDate.of(2026, 2, 1), null),
                 Arguments.of(ParameterType.TIME, "08:30:15", Types.TIME, LocalTime.of(8, 30, 15), null),
                 Arguments.of(ParameterType.WEEKDAY, "1", Types.INTEGER, 1, null),
                 Arguments.of(ParameterType.WEEKDAY, "7", Types.INTEGER, 7, null),
@@ -46,8 +60,6 @@ class ParameterTypesTests {
                 Arguments.of(ParameterType.DATE_TIME_RANGE, "2026-01-01T08:30/2026-01-02T09:45", Types.TIMESTAMP,
                         LocalDateTime.of(2026, 1, 1, 8, 30), LocalDateTime.of(2026, 1, 2, 9, 45)),
                 Arguments.of(ParameterType.YEAR_RANGE, "1/9999", Types.INTEGER, 1, 9999),
-                Arguments.of(ParameterType.YEAR_MONTH_RANGE, "2026-01/2026-12", Types.DATE,
-                        LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 1)),
                 Arguments.of(ParameterType.TIME_RANGE, "08:30/17:00", Types.TIME,
                         LocalTime.of(8, 30), LocalTime.of(17, 0)),
                 Arguments.of(ParameterType.TIME_RANGE, "00:00/00:00", Types.TIME,
@@ -84,11 +96,42 @@ class ParameterTypesTests {
         }
     }
 
+    @Test
+    void bindsYearMonthValuesUsingSeparateIntegerPlaceholders() {
+        var single = validator.validate(List.of(parameter(ParameterType.YEAR_MONTH, true)),
+                Map.of("value_year", "2026", "value_month", "02"));
+        assertEquals(2026, single.getValue("value_year"));
+        assertEquals(2, single.getValue("value_month"));
+        assertEquals(Types.INTEGER, single.getSqlType("value_year"));
+        assertEquals(Types.INTEGER, single.getSqlType("value_month"));
+        assertFalse(single.hasValue("value"));
+
+        var singleSql = NamedParameterUtils.parseSqlStatement("select :value_year, :value_month");
+        assertEquals("select ?, ?", NamedParameterUtils.substituteNamedParameters(singleSql, single));
+        assertArrayEquals(new Object[] { 2026, 2 }, java.util.Arrays.stream(
+                NamedParameterUtils.buildValueArray(singleSql, single, null))
+                .map(argument -> ((SqlParameterValue) argument).getValue()).toArray());
+
+        var range = validator.validate(List.of(parameter(ParameterType.YEAR_MONTH_RANGE, true)), Map.of(
+                "value_from_year", "2026", "value_from_month", "01",
+                "value_to_year", "2026", "value_to_month", "12"));
+        assertEquals(2026, range.getValue("value_from_year"));
+        assertEquals(1, range.getValue("value_from_month"));
+        assertEquals(2026, range.getValue("value_to_year"));
+        assertEquals(12, range.getValue("value_to_month"));
+        var rangeSql = NamedParameterUtils.parseSqlStatement(
+                "select :value_from_year, :value_from_month, :value_to_year, :value_to_month");
+        assertEquals("select ?, ?, ?, ?", NamedParameterUtils.substituteNamedParameters(rangeSql, range));
+
+        assertThrows(ParameterValidator.InvalidParameters.class, () -> validator.validate(
+                List.of(parameter(ParameterType.YEAR_MONTH, true)), Map.of("value_year", "2026")));
+    }
+
     @ParameterizedTest
     @EnumSource(ParameterType.class)
     void preservesRequiredAndOptionalSemantics(ParameterType type) {
         var definitions = List.of(parameter(type, false));
-        for (var values : List.of(Map.<String, String>of(), Map.of("value", ""), Map.of("value", "   "))) {
+        for (var values : List.of(Map.<String, String>of(), submitted(type, ""), submitted(type, "   "))) {
             var bindings = validator.validate(definitions, values);
             for (String name : type.bindingNames("value")) {
                 assertTrue(bindings.hasValue(name));
@@ -144,6 +187,33 @@ class ParameterTypesTests {
         var definition = new Parameter(1, "value", "Value", type, true, "^never-matches$", 1, null, null);
 
         var bindings = validator.validate(List.of(definition), Map.of("value", value));
+
+        assertTrue(type.bindingNames("value").stream().allMatch(bindings::hasValue));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {"YEAR", "YEAR_MONTH"})
+    void ignoresCustomPatternsAndMaximumLengthForYearTypes(ParameterType type) {
+        String value = type == ParameterType.YEAR ? "2026" : "2026-03";
+        var definition = new Parameter(1, "value", "Value", type, true, "^never-matches$", 1, null, null);
+
+        var bindings = validator.validate(List.of(definition), submitted(type, value));
+
+        assertTrue(type.bindingNames("value").stream().allMatch(bindings::hasValue));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ParameterType.class, names = {"SET_OF_WEEKDAYS", "YEAR_RANGE", "YEAR_MONTH_RANGE"})
+    void ignoresCustomPatternsAndMaximumLengthForWeekdayAndYearRanges(ParameterType type) {
+        String value = switch (type) {
+            case SET_OF_WEEKDAYS -> "1,3,7";
+            case YEAR_RANGE -> "2026/2027";
+            case YEAR_MONTH_RANGE -> "2026-01/2026-12";
+            default -> throw new IllegalArgumentException("Unexpected parameter type");
+        };
+        var definition = new Parameter(1, "value", "Value", type, true, "^never-matches$", 1, null, null);
+
+        var bindings = validator.validate(List.of(definition), submitted(type, value));
 
         assertTrue(type.bindingNames("value").stream().allMatch(bindings::hasValue));
     }
@@ -243,7 +313,7 @@ class ParameterTypesTests {
     void rejectsMalformedValuesAndPartialOrReversedRanges(ParameterType type, String value) {
         for (boolean required : List.of(false, true)) {
             assertTrue(assertThrows(ParameterValidator.InvalidParameters.class,
-                    () -> validator.validate(List.of(parameter(type, required)), Map.of("value", value)))
+                    () -> validator.validate(List.of(parameter(type, required)), submitted(type, value)))
                     .errors().containsKey("value"));
         }
     }
@@ -326,12 +396,14 @@ class ParameterTypesTests {
     @Test
     void keepsRangeRulesAndRejectsUnknownSubmittedBindings() {
         var parameter = new Parameter(1, "value", "Value", ParameterType.YEAR_RANGE, true, "[0-9]{4}/[0-9]{4}", 9, null, null);
+        var fullRange = validator.validate(List.of(parameter), Map.of("value", "1/9999"));
+        assertEquals(1, fullRange.getValue("value_from"));
+        assertEquals(9999, fullRange.getValue("value_to"));
         assertThrows(ParameterValidator.InvalidParameters.class,
-                () -> validator.validate(List.of(parameter), Map.of("value", "1/9999")));
+                () -> validator.validate(List.of(parameter), Map.of("value", "2027/2026")));
         assertThrows(ParameterValidator.InvalidParameters.class,
                 () -> validator.validate(List.of(parameter), Map.of("value", "2026/2027", "value_from", "2025")));
         var shortValue = new Parameter(1, "value", "Value", ParameterType.YEAR_RANGE, true, null, 3, null, null);
-        assertThrows(ParameterValidator.InvalidParameters.class,
-                () -> validator.validate(List.of(shortValue), Map.of("value", "2026/2027")));
+        assertEquals(2026, validator.validate(List.of(shortValue), Map.of("value", "2026/2027")).getValue("value_from"));
     }
 }

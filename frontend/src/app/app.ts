@@ -398,8 +398,25 @@ export class App implements OnInit {
     // Run this timer alongside the request, rather than delaying query execution.
     const minimumDuration = selection.action === 'preview' ? 500 : 1000;
     const minimumRunningTime = new Promise<void>(resolve => setTimeout(resolve, minimumDuration));
-    const body = { parameters: Object.fromEntries(Object.entries(this.parameterForm.getRawValue())
-      .map(([name, value]) => [name, typeof value === 'boolean' ? String(value) : value])) };
+    const formValues = this.parameterForm.getRawValue();
+    const parameters = Object.fromEntries(selection.query.parameters.flatMap(parameter => {
+      const value = String(formValues[parameter.name]);
+      if (parameter.type === 'YEAR_MONTH') {
+        const [year = '', month = ''] = value.split('-');
+        return [[`${parameter.name}_year`, year], [`${parameter.name}_month`, month]];
+      }
+      if (parameter.type === 'YEAR_MONTH_RANGE') {
+        const [from = '', to = ''] = value.split('/');
+        const [fromYear = '', fromMonth = ''] = from.split('-');
+        const [toYear = '', toMonth = ''] = to.split('-');
+        return [[`${parameter.name}_from_year`, fromYear], [`${parameter.name}_from_month`, fromMonth],
+          [`${parameter.name}_to_year`, toYear], [`${parameter.name}_to_month`, toMonth]];
+      }
+      const serializedValue = typeof formValues[parameter.name] === 'boolean'
+        ? String(formValues[parameter.name]) : value;
+      return [[parameter.name, serializedValue]];
+    }));
+    const body = { parameters };
     const url = `/api/queries/${selection.query.id}/${selection.action}`;
     try {
       if (selection.action === 'preview') {

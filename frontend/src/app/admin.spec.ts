@@ -1337,6 +1337,37 @@ describe('Administration', () => {
     expect(admin.form.controls.title.value).toBe('');
   });
 
+  it('reports unused parameter bindings and SQL placeholders without definitions', () => {
+    prepareQuery();
+    expect(fixture.nativeElement.querySelector('.field-error[role="status"]')).toBeNull();
+
+    admin.form.controls.sql.setValue("select ':quoted_out', :missing -- :commented_out");
+    fixture.detectChanges();
+    let warnings: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('.field-error[role="status"]');
+    expect(warnings).toHaveLength(2);
+    expect(Array.from(warnings[0].querySelectorAll('li'), item => item.textContent?.trim())).toEqual([':vip']);
+    expect(Array.from(warnings[1].querySelectorAll('li'), item => item.textContent?.trim())).toEqual([':missing']);
+    expect(warnings[1].textContent).not.toContain(':quoted_out');
+    expect(warnings[1].textContent).not.toContain(':commented_out');
+
+    admin.form.controls.sql.setValue('select :vip');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.field-error[role="status"]')).toBeNull();
+
+    admin.parameters.at(0).patchValue({ name: 'period', type: 'YEAR_MONTH_RANGE' });
+    admin.form.controls.sql.setValue('select :period_from_year, :period_from_month, :period_to_year, :period_to_month');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.field-error[role="status"]')).toBeNull();
+    admin.form.controls.sql.setValue('select :period_from_year, :undefined');
+    fixture.detectChanges();
+    warnings = fixture.nativeElement.querySelectorAll('.field-error[role="status"]');
+    expect(warnings).toHaveLength(2);
+    expect(Array.from(warnings[0].querySelectorAll('li'), item => item.textContent?.trim())).toEqual([
+      ':period_from_month', ':period_to_year', ':period_to_month'
+    ]);
+    expect(Array.from(warnings[1].querySelectorAll('li'), item => item.textContent?.trim())).toEqual([':undefined']);
+  });
+
   it('offers every parameter type and shows range and weekday SQL bindings', () => {
     prepareQuery();
     const options: NodeListOf<HTMLOptionElement> = fixture.nativeElement.querySelectorAll('#parameter-type-0 option');
@@ -1358,6 +1389,17 @@ describe('Administration', () => {
     admin.parameters.at(0).controls.type.setValue('MONTH');
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('as a month number');
+    admin.parameters.at(0).controls.type.setValue('YEAR_MONTH');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(':vip_year (year) and :vip_month (month number, 1–12), both as integers.');
+    admin.parameters.at(0).controls.type.setValue('YEAR_MONTH_RANGE');
+    fixture.detectChanges();
+    const yearMonthRangeHint = fixture.nativeElement.querySelector('.parameter-editor .field-hint').parentElement.textContent;
+    expect(yearMonthRangeHint).toContain(':vip_from_year');
+    expect(yearMonthRangeHint).toContain(':vip_from_month');
+    expect(yearMonthRangeHint).toContain(':vip_to_year');
+    expect(yearMonthRangeHint).toContain(':vip_to_month');
+    expect(yearMonthRangeHint).not.toContain(':vip_from and :vip_to');
     admin.parameters.at(0).controls.type.setValue('STRING_SELECT_MANY');
     admin.parameters.at(0).controls.pattern.setValue('invalid regex [');
     admin.parameters.at(0).controls.maxLength.setValue(3);
@@ -1407,6 +1449,20 @@ describe('Administration', () => {
     expect(admin.parameters.length).toBe(0);
   });
 
+  it.each(['SET_OF_WEEKDAYS', 'YEAR_RANGE', 'YEAR_MONTH_RANGE'] as const)
+    ('omits regex and maximum-length controls for %s parameters', type => {
+      prepareQuery();
+      const parameter = admin.parameters.at(0);
+      parameter.patchValue({ type, pattern: '^never-matches$', maxLength: 1 });
+      admin.changeType(0);
+      fixture.detectChanges();
+
+      expect(parameter.controls.pattern.value).toBe('');
+      expect(parameter.controls.maxLength.value).toBeNull();
+      expect(fixture.nativeElement.querySelector('#parameter-pattern-0')).toBeNull();
+      expect(fixture.nativeElement.querySelector('#parameter-length-0')).toBeNull();
+    });
+
   it('defaults YEAR definition bounds and renders integer number controls', () => {
     prepareQuery();
     const parameter = admin.parameters.at(0);
@@ -1425,6 +1481,13 @@ describe('Administration', () => {
     expect(maximum.required).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Minimum year');
     expect(fixture.nativeElement.textContent).toContain('Maximum year');
+    expect(fixture.nativeElement.querySelector('#parameter-pattern-0')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#parameter-length-0')).toBeNull();
+    parameter.controls.type.setValue('YEAR_MONTH');
+    admin.changeType(0);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#parameter-pattern-0')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#parameter-length-0')).toBeNull();
     parameter.controls.type.setValue('NUMERIC');
     admin.changeType(0);
     expect(parameter.controls.minimum.value).toBeNull();

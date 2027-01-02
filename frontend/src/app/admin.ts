@@ -56,6 +56,62 @@ const emailList: ValidatorFn = control => {
 const scheduledRecipients: ValidatorFn = control => control.get('scheduled')?.value
   && !control.get('emailTo')?.value?.trim() ? { emailToRequired: true } : null;
 
+function sqlParameterNames(sql: string): Set<string> {
+  const names = new Set<string>();
+  let index = 0;
+  while (index < sql.length) {
+    const current = sql[index];
+    const next = sql[index + 1];
+    if (current === '-' && next === '-') {
+      index += 2;
+      while (index < sql.length && sql[index] !== '\n' && sql[index] !== '\r') index++;
+    } else if (current === '/' && next === '*') {
+      index += 2;
+      let depth = 1;
+      while (index < sql.length && depth) {
+        if (sql[index] === '/' && sql[index + 1] === '*') { depth++; index += 2; }
+        else if (sql[index] === '*' && sql[index + 1] === '/') { depth--; index += 2; }
+        else index++;
+      }
+    } else if (current === '#') {
+      index++;
+      while (index < sql.length && sql[index] !== '\n' && sql[index] !== '\r') index++;
+    } else if (current === "'" || current === '"' || current === '`' || current === '[') {
+      const closing = current === '[' ? ']' : current;
+      index++;
+      while (index < sql.length) {
+        if (sql[index] === '\\' && closing !== ']') index += 2;
+        else if (sql[index] === closing && sql[index + 1] === closing) index += 2;
+        else if (sql[index++] === closing) break;
+      }
+    } else if (current === '$') {
+      const delimiter = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(index))?.[0];
+      if (delimiter) {
+        const end = sql.indexOf(delimiter, index + delimiter.length);
+        index = end < 0 ? sql.length : end + delimiter.length;
+      } else index++;
+    } else if ((current === ':' || current === '&') && !(current === ':' && (next === ':' || sql[index - 1] === ':'))) {
+      if (next === '{') {
+        const end = sql.indexOf('}', index + 2);
+        const name = end < 0 ? '' : sql.slice(index + 2, end);
+        if (/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) names.add(name);
+        index = end < 0 ? sql.length : end + 1;
+      } else if (/[A-Za-z]/.test(next ?? '')) {
+        const start = ++index;
+        while (index < sql.length && /[A-Za-z0-9_]/.test(sql[index])) index++;
+        names.add(sql.slice(start, index));
+      } else index++;
+    } else index++;
+  }
+  return names;
+}
+
+function parameterBindingNames(name: string, type: ParameterType): string[] {
+  if (type === 'YEAR_MONTH') return [`${name}_year`, `${name}_month`];
+  if (type === 'YEAR_MONTH_RANGE') return [`${name}_from_year`, `${name}_from_month`, `${name}_to_year`, `${name}_to_month`];
+  return isRange(type) ? [`${name}_from`, `${name}_to`] : [name];
+}
+
 const wholeYearBound: ValidatorFn = control => control.value == null || Number.isInteger(control.value)
   ? null : { wholeYear: true };
 
@@ -140,6 +196,19 @@ export class Admin implements OnInit {
     emailSubject: ['', Validators.maxLength(200)],
     parameters: this.parameters
   }, { validators: scheduledRecipients });
+
+  parameterUsageIssues(): { missing: string[]; undefined: string[] } {
+    const sqlNames = sqlParameterNames(this.form.controls.sql.value);
+    const definitionNames = new Set(this.parameters.controls.flatMap(parameter => {
+      const name = parameter.controls.name.value;
+      return /^[A-Za-z][A-Za-z0-9_]{0,99}$/.test(name)
+        ? parameterBindingNames(name, parameter.controls.type.value) : [];
+    }));
+    return {
+      missing: [...definitionNames].filter(name => !sqlNames.has(name)).map(name => `:${name}`),
+      undefined: [...sqlNames].filter(name => !definitionNames.has(name)).map(name => `:${name}`)
+    };
+  }
 
   constructor() {
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.closePreview());

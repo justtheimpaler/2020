@@ -470,7 +470,7 @@ where :currentyear
    or extract(isodow from requested_on) = :dow
    or extract(year from requested_on) = :year
    or extract(month from requested_on) = :month
-   or requested_on = :ym',
+   or (extract(year from requested_on) = :ym_year and extract(month from requested_on) = :ym_month)',
    10000,false,null,null,'XLSX',null,null,null,null,null,3,{ts '2027-01-01 17:37:07.257573'},null,null,true);
 
 INSERT INTO parameter (id,query_id,query_scheduled,position,name,label,type,required,validation_pattern,max_length,minimum,maximum,option_values) VALUES (30,218,false,1,'currentyear','Current Year? BOOLEAN','BOOLEAN',true,null,null,null,null,null);
@@ -492,7 +492,8 @@ where requested_on between :dr_from and :dr_to
    or fulfilled_at between :tsr_from and :tsr_to
    or extract(isodow from requested_on) in (:dows)
    or extract(year from requested_on) between :yr_from and :yr_to
-   or requested_on between :ymr_from and :ymr_to',
+   or (requested_on >= make_date(:ymr_from_year, :ymr_from_month, 1)
+       and requested_on < make_date(:ymr_to_year, :ymr_to_month, 1) + interval ''1 month'')',
    10000,false,null,null,'XLSX',null,null,null,null,null,3,{ts '2027-01-01 17:42:38.806943'},null,null,true);
    
 

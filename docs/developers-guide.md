@@ -235,16 +235,16 @@ The username field receives focus when the login page appears, including after l
 
 ### Additional parameter types
 
-The query editor and execution form also support the following types. The run request remains a `parameters` object mapping each **definition name** to a string. Ranges submit a single `from/to` string and expose two typed SQL bindings, `:name_from` and `:name_to`; do not create separate definitions for these generated names. Both placeholders must appear in SQL, and they must not collide with another parameter's bindings.
+The query editor and execution form also support the following types. The run request is a `parameters` object; most types map each **definition name** to a string. `YEAR_MONTH` expands to `<name>_year` and `<name>_month`, while `YEAR_MONTH_RANGE` expands each endpoint into `<name>_from_year`, `<name>_from_month`, `<name>_to_year`, and `<name>_to_month`. Other ranges submit one `from/to` string and expose two SQL bindings, `:name_from` and `:name_to`. Do not create separate definitions for generated names. Every generated placeholder must appear in SQL, and generated names must not collide with another parameter's bindings.
 
 | Type | Input / request value | JDBC binding |
 | --- | --- | --- |
 | `DATE_RANGE` | Two dates, e.g. `2026-01-01/2026-12-31` | `_from` and `_to`: `DATE` |
 | `DATE_TIME_RANGE` | Two local date/times, e.g. `2026-01-01T08:30/2026-01-02T17:00` | `_from` and `_to`: `TIMESTAMP` |
 | `YEAR` | Whole year spinner; configurable inclusive bounds default to `1900`–`2100`, e.g. `2026` | `INTEGER` |
-| `YEAR_MONTH` | Month picker, e.g. `2026-02` | `DATE`, first day of that month (`2026-02-01`) |
+| `YEAR_MONTH` | Separate year and month controls, e.g. December 2026 | `_year` and `_month`: `INTEGER` |
 | `YEAR_RANGE` | Two years, e.g. `2025/2026` | `_from` and `_to`: `INTEGER` |
-| `YEAR_MONTH_RANGE` | Two months, e.g. `2026-01/2026-12` | `_from` and `_to`: `DATE`, first day of each month |
+| `YEAR_MONTH_RANGE` | Separate From/To years and months | `_from_year`, `_from_month`, `_to_year`, `_to_month`: `INTEGER` |
 | `SET_OF_WEEKDAYS` | Monday–Sunday checkboxes, e.g. `1,3,7` (ISO Monday=1, Sunday=7) | List of `INTEGER` values for `IN (:name)` |
 | `STRING_SELECT_MANY` | Checkboxes for configured text choices; request value is comma-separated | List of `VARCHAR` values for `IN (:name)` |
 | `NUMERIC_SELECT_MANY` | Checkboxes for configured numeric choices; request value is comma-separated | List of `NUMERIC` values for `IN (:name)` |
@@ -253,9 +253,9 @@ The query editor and execution form also support the following types. The run re
 
 The API and editor use `TIME` and `TIME_RANGE`. Legacy catalog values `HOUR` and `HOUR_RANGE` are mapped to their renamed types when read; new definitions are stored as `TIME` and `TIME_RANGE`.
 
-Ranges require both endpoints together, with From ≤ To; equal endpoints are valid. Overnight time ranges are not implicit: `23:00/01:00` is rejected. Blank optional ranges bind **both** endpoints to typed SQL NULLs; partial ranges are invalid even when optional. Empty optional weekday sets and multi-selects bind SQL NULL; required sets need at least one selection. Unknown, duplicate, or out-of-range weekday values and unknown or duplicate multi-select choices are rejected. Regex and maximum-length rules apply to the complete serialized value only for parameter types that support them; numeric minimum/maximum rules apply to `NUMERIC`, and whole-year bounds apply to `YEAR` (defaulting to 1900–2100).
+Ranges require both endpoints together, with From ≤ To; equal endpoints are valid. Overnight time ranges are not implicit: `23:00/01:00` is rejected. Blank optional ranges bind **both** endpoints to typed SQL NULLs; partial ranges are invalid even when optional. Empty optional weekday sets and multi-selects bind SQL NULL; required sets need at least one selection. Unknown, duplicate, or out-of-range weekday values and unknown or duplicate multi-select choices are rejected. Regex and maximum-length rules apply to the complete serialized value only for parameter types that support them; `YEAR` and `YEAR_MONTH` use built-in validation and do not support either rule. Numeric minimum/maximum rules apply to `NUMERIC`, and whole-year bounds apply to `YEAR` (defaulting to 1900–2100).
 
-SQL determines inclusivity. For a `DATE_RANGE` definition named `period`, a date column can use `report_date between :period_from and :period_to`; timestamp columns may need `< :period_to + interval '1 day'` to include the final date. For a `YEAR_MONTH_RANGE`, an inclusive month filter can use `created_at >= :period_from and created_at < :period_to + interval '1 month'`. A weekday filter can use `extract(isodow from created_at) in (:days)` for a definition named `days`. Lists and endpoints remain prepared-statement values, never SQL text substitutions. Times are local, without a timezone conversion; SQL authors choose the relevant report timezone explicitly.
+SQL determines inclusivity. For a `DATE_RANGE` definition named `period`, a date column can use `report_date between :period_from and :period_to`; timestamp columns may need `< :period_to + interval '1 day'` to include the final date. For `YEAR_MONTH`, compare against `:period_year` and `:period_month`; for `YEAR_MONTH_RANGE`, build the first day of each endpoint month from its integer year/month values, then use an exclusive upper bound at the month after To to include the full final month. A weekday filter can use `extract(isodow from created_at) in (:days)` for a definition named `days`. Lists and endpoints remain prepared-statement values, never SQL text substitutions. Times are local, without a timezone conversion; SQL authors choose the relevant report timezone explicitly.
 
 ## Query execution history
 

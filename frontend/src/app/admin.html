@@ -112,6 +112,19 @@
         <label for="query-sql">SQL *</label>
         <textarea id="query-sql" class="sql-editor" formControlName="sql" rows="8" maxlength="100000" spellcheck="false" required aria-describedby="sql-hint"></textarea>
         <p id="sql-hint" class="field-hint">Use SELECT or WITH and named value placeholders such as :minimum_amount. Ranges use :name_from and :name_to for one parameter definition named name. WEEKDAY is a single ISO weekday (Monday=1 through Sunday=7); MONTH is a month number (January=1 through December=12). Weekday sets use IN (:name). Do not use parameters for table names or SQL fragments.</p>
+        @let parameterUsage = parameterUsageIssues();
+        @if (parameterUsage.missing.length) {
+          <div class="field-error" role="status">
+            <p>There are no parameters declared for the following placeholder(s) included in the SQL query:</p>
+            <ul>@for (placeholder of parameterUsage.missing; track placeholder) { <li>{{ placeholder }}</li> }</ul>
+          </div>
+        }
+        @if (parameterUsage.undefined.length) {
+          <div class="field-error" role="status">
+            <p>The SQL query must use all parameters but it does not use the parameter definition(s):</p>
+            <ul>@for (parameter of parameterUsage.undefined; track parameter) { <li>{{ parameter }}</li> }</ul>
+          </div>
+        }
         <p class="field-hint">Preview, CSV and XLSX are always available to users with query access. Send email is available only for scheduled queries.</p>
         <label for="preview-limit">Preview row limit *</label>
         <input id="preview-limit" type="number" formControlName="previewLimit" min="1" max="20000" required>
@@ -182,7 +195,7 @@
       </fieldset>
       <fieldset [disabled]="busy() || !loaded()">
         <legend>Parameters</legend>
-        <p class="muted">Parameters appear in the order added. Ranges have From/To inputs; WEEKDAY and MONTH are single-value dropdowns; SET_OF_WEEKDAYS and multi-choice types use checkboxes. Multi-choice types bind lists for SQL such as IN (:name). YEAR_MONTH values bind to the first day of the selected month. TIME values are local times (HH:mm). BOOLEAN checkboxes submit false when unchecked.</p>
+        <p class="muted">Parameters appear in the order added. Ranges have From/To inputs; WEEKDAY and MONTH are single-value dropdowns; SET_OF_WEEKDAYS and multi-choice types use checkboxes. Multi-choice types bind lists for SQL such as IN (:name). YEAR_MONTH supplies integer :name_year and :name_month values; YEAR_MONTH_RANGE supplies the corresponding _from/_to year and month values. TIME values are local times (HH:mm). BOOLEAN checkboxes submit false when unchecked.</p>
         @if (form.controls.scheduled.value && parameters.length) {
           <p class="notice warning">Remove the parameters below or turn off Scheduled query before saving.</p>
         }
@@ -200,8 +213,14 @@
                 </div>
                 <label class="checkbox-label"><input type="checkbox" formControlName="required"> Required value (false is valid for BOOLEAN)</label>
               </div>
-              @if (isRange(parameter.controls.type.value)) {
+              @if (isRange(parameter.controls.type.value) && parameter.controls.type.value !== 'YEAR_MONTH_RANGE') {
                 <p class="field-hint">SQL bindings: :{{ parameter.controls.name.value || 'name' }}_from and :{{ parameter.controls.name.value || 'name' }}_to. Both endpoints are required together and From must not exceed To.</p>
+              }
+              @if (parameter.controls.type.value === 'YEAR_MONTH_RANGE') {
+                <p class="field-hint">SQL bindings: :{{ parameter.controls.name.value || 'name' }}_from_year (year), :{{ parameter.controls.name.value || 'name' }}_from_month (month number, 1–12), :{{ parameter.controls.name.value || 'name' }}_to_year (year), and :{{ parameter.controls.name.value || 'name' }}_to_month (month number, 1–12), all as integers. Both endpoints are required together and From must not exceed To.</p>
+              }
+              @if (parameter.controls.type.value === 'YEAR_MONTH') {
+                <p class="field-hint">SQL bindings: :{{ parameter.controls.name.value || 'name' }}_year (year) and :{{ parameter.controls.name.value || 'name' }}_month (month number, 1–12), both as integers.</p>
               }
               @if (parameter.controls.type.value === 'SET_OF_WEEKDAYS') {
                 <p class="field-hint">SQL binding: IN (:{{ parameter.controls.name.value || 'name' }}). ISO weekdays: Monday=1 through Sunday=7.</p>

@@ -94,9 +94,9 @@ Use the report labels and any displayed rules. Required values must be supplied;
 | `DATE_RANGE` | From and To dates | Both endpoints must be supplied together. |
 | `DATE_TIME_RANGE` | From and To local dates/times | Both endpoints must be supplied together. |
 | `YEAR` | Whole-year number spinner | Example: `2026`; minimum and maximum default to 1900 and 2100 and can be changed in the query definition. |
-| `YEAR_MONTH` | Month picker | Example: December 2026; SQL receives its first day. |
+| `YEAR_MONTH` | Separate year number and month dropdown | Example: December 2026; SQL receives the year and month number separately. |
 | `YEAR_RANGE` | From and To years | Example: 2025 through 2026. |
-| `YEAR_MONTH_RANGE` | From and To months | SQL receives the first day of each endpoint month. |
+| `YEAR_MONTH_RANGE` | Separate From/To years and months | Each endpoint's year and month number are bound separately. |
 | `SET_OF_WEEKDAYS` | Monday–Sunday checkboxes | Select at least one if required. |
 | `TIME` | Hour and minute dropdowns | Example: `08:30`; no time-zone conversion. |
 | `TIME_RANGE` | From and To hour/minute dropdowns | Example: `08:30` through `17:00`. |
@@ -171,9 +171,10 @@ Parameters appear in the order added; use **Remove** to delete an unwanted defin
 
 - An ordinary definition named `minimum_amount` supplies `:minimum_amount`.
 - One range definition named `period` supplies **both** `:period_from` and `:period_to`. Both must occur in SQL; do not create separate definitions for these generated names, or collide with them in another definition.
+- A `YEAR_MONTH` definition named `period` supplies `:period_year` and `:period_month`, as integer values (month 1–12).
+- A `YEAR_MONTH_RANGE` definition named `period` supplies `:period_from_year`, `:period_from_month`, `:period_to_year`, and `:period_to_month`, all as integers. SQL must deliberately implement the desired whole-month filtering.
 - A weekday set named `days` is used as `IN (:days)` with Monday=1 through Sunday=7.
 - A single-choice definition named `status` supplies one value to `:status`; its selected value must match one of the configured choices.
-- YEAR_MONTH and its range endpoints bind to the first day of the selected month. SQL must deliberately implement the desired whole-month filtering.
 - Date/time range inclusivity is an SQL design choice. To include the whole final calendar day in a timestamp report, use an appropriate exclusive next-day upper bound for that database.
 
 Optional blank values bind typed NULLs; write SQL to handle them deliberately. Named parameters are prepared-statement values, never SQL string replacement or identifiers. Scheduled queries must have **no parameter definitions and no user-value placeholders**.

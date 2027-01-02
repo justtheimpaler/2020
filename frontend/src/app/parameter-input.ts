@@ -76,6 +76,36 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
               </div>
             }
           </div>
+        } @else if (baseType(parameter().type) === 'YEAR_MONTH') {
+          <div class="range-fields">
+            @for (endpoint of endpoints; track endpoint; let index = $index) {
+              <div class="year-month-endpoint">
+                <strong>{{ index === 0 ? 'From' : 'To' }}</strong>
+                <div class="year-month-fields">
+                  <div>
+                    <label [for]="'param-' + parameter().name + '-' + endpoint + '-year'">Year</label>
+                    <input #rangeYear [id]="'param-' + parameter().name + '-' + endpoint + '-year'" type="number"
+                      [value]="yearMonthPart('year', index)" min="1" max="9999" step="1"
+                      [required]="parameter().required" [attr.aria-invalid]="error() ? 'true' : null"
+                      [attr.aria-describedby]="'hint-' + parameter().name"
+                      (input)="setYearMonthPart('year', rangeYear.value, index)" (blur)="control().markAsTouched()">
+                  </div>
+                  <div>
+                    <label [for]="'param-' + parameter().name + '-' + endpoint + '-month'">Month</label>
+                    <select #rangeMonth [id]="'param-' + parameter().name + '-' + endpoint + '-month'"
+                      [value]="yearMonthPart('month', index)" [required]="parameter().required"
+                      [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="'hint-' + parameter().name"
+                      (change)="setYearMonthPart('month', rangeMonth.value, index)">
+                      <option value="" [disabled]="parameter().required">Select a month</option>
+                      @for (month of months; track month; let monthIndex = $index) {
+                        <option [value]="(monthIndex + 1).toString().padStart(2, '0')">{{ month }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
         } @else {
           <div class="range-fields">
             @for (endpoint of endpoints; track endpoint; let index = $index) {
@@ -270,6 +300,7 @@ import { baseType, defaultYearMaximum, defaultYearMinimum, isChoice, isMultiChoi
     .range-fields input { min-width: 0; }
     .date-time-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: .6rem; }
     .datetime-endpoint { display: grid; gap: .4rem; border: 1px solid var(--border); border-radius: 4px; padding: .5rem; }
+    .year-month-endpoint { display: grid; gap: .4rem; border: 1px solid var(--border); border-radius: 4px; padding: .5rem; }
     .date-field, .time-selects > div { display: grid; gap: .25rem; }
     .time-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
     .year-month-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
@@ -305,17 +336,23 @@ export class ParameterInput {
 
   choices(): string[] { return parseChoiceValues(this.parameter().optionValues, this.parameter().type); }
 
-  yearMonthPart(part: 'year' | 'month'): string {
-    const [year = '', month = ''] = String(this.control().value).split('-');
+  yearMonthPart(part: 'year' | 'month', index: number | null = null): string {
+    const value = index === null ? String(this.control().value) : this.rangeValue(index);
+    const [year = '', month = ''] = value.split('-');
     return part === 'year' ? year : month;
   }
 
-  setYearMonthPart(part: 'year' | 'month', value: string): void {
+  setYearMonthPart(part: 'year' | 'month', value: string, index: number | null = null): void {
     if (this.disabled()) return;
-    const parts = { year: this.yearMonthPart('year'), month: this.yearMonthPart('month') };
+    const parts = { year: this.yearMonthPart('year', index), month: this.yearMonthPart('month', index) };
     parts[part] = value;
-    this.control().setValue(parts.year || parts.month ? `${parts.year}-${parts.month}` : '');
-    this.control().markAsDirty();
+    const yearMonth = parts.year || parts.month ? `${parts.year}-${parts.month}` : '';
+    if (index === null) {
+      this.control().setValue(yearMonth);
+      this.control().markAsDirty();
+    } else {
+      this.setRange(index, yearMonth);
+    }
   }
 
   selectedChoice(choice: string): boolean { return this.selectedChoices().includes(choice); }

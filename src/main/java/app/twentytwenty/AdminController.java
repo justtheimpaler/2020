@@ -534,7 +534,7 @@ public class AdminController {
             if (parameter.type() == null) errors.put(key + ".type", "Select a parameter type");
             else if (parameter.name() != null) {
                 for (String name : parameter.type().bindingNames(parameter.name())) {
-                    if (!bindingNames.add(name)) errors.put(key + ".name", "SQL binding names must be unique, including range _from/_to names");
+                    if (!bindingNames.add(name)) errors.put(key + ".name", "SQL binding names must be unique, including expanded range and year-month names");
                 }
             }
             if ((parameter.type() == null || parameter.type().supportsMaxLength()) && parameter.maxLength() != null
@@ -577,7 +577,7 @@ public class AdminController {
                 var placeholders = new LinkedHashSet<String>();
                 var named = NamedParameterUtils.buildSqlParameterList(parsed, new MapSqlParameterSource());
                 named.forEach(parameter -> placeholders.add(parameter.getName()));
-                if (!placeholders.equals(bindingNames)) errors.put("parameters", "Parameter definitions must match the named SQL placeholders exactly (ranges use name_from and name_to)");
+                if (!placeholders.equals(bindingNames)) errors.put("parameters", "Parameter definitions must match the named SQL placeholders exactly (ranges use _from/_to; year-month values use _year/_month)");
                 var bindings = new MapSqlParameterSource();
                 bindingNames.forEach(name -> bindings.addValue(name, null));
                 if (NamedParameterUtils.buildValueArray(parsed, bindings, null).length != named.size())

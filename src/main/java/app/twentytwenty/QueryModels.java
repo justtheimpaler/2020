@@ -53,7 +53,8 @@ public final class QueryModels {
 
         public boolean supportsPattern() {
             return switch (this) {
-                case DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, TIME, TIME_RANGE, WEEKDAY, MONTH,
+                case DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, TIME, TIME_RANGE, WEEKDAY, MONTH, YEAR, YEAR_MONTH,
+                        YEAR_RANGE, YEAR_MONTH_RANGE, SET_OF_WEEKDAYS,
                         STRING_SELECT_ONE_RADIO, NUMERIC_SELECT_ONE_RADIO,
                         STRING_SELECT_ONE_DROPDOWN, NUMERIC_SELECT_ONE_DROPDOWN,
                         STRING_SELECT_MANY, NUMERIC_SELECT_MANY -> false;
@@ -63,7 +64,8 @@ public final class QueryModels {
 
         public boolean supportsMaxLength() {
             return switch (this) {
-                case BOOLEAN, DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, TIME, TIME_RANGE, WEEKDAY, MONTH -> false;
+                case BOOLEAN, DATE, DATE_RANGE, DATETIME, DATE_TIME_RANGE, TIME, TIME_RANGE, WEEKDAY, MONTH, YEAR, YEAR_MONTH,
+                        YEAR_RANGE, YEAR_MONTH_RANGE, SET_OF_WEEKDAYS -> false;
                 default -> !selectChoice();
             };
         }
@@ -76,6 +78,9 @@ public final class QueryModels {
         }
 
         public List<String> bindingNames(String name) {
+            if (this == YEAR_MONTH) return List.of(name + "_year", name + "_month");
+            if (this == YEAR_MONTH_RANGE) return List.of(name + "_from_year", name + "_from_month",
+                    name + "_to_year", name + "_to_month");
             return range() ? List.of(name + "_from", name + "_to") : List.of(name);
         }
     }

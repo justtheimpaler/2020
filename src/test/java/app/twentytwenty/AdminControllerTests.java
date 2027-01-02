@@ -271,9 +271,17 @@ class AdminControllerTests {
             "STRING_SELECT_ONE_DROPDOWN", "NUMERIC_SELECT_ONE_DROPDOWN",
             "STRING_SELECT_MANY", "NUMERIC_SELECT_MANY"})
     void createsAndUpdatesEveryNewParameterType(ParameterType type) throws Exception {
-        String sql = type.range() ? "select :vip_from, :vip_to" : "select :vip";
+        String sql = switch (type) {
+            case YEAR_MONTH -> "select :vip_year, :vip_month";
+            case YEAR_MONTH_RANGE -> "select :vip_from_year, :vip_from_month, :vip_to_year, :vip_to_month";
+            default -> type.range() ? "select :vip_from, :vip_to" : "select :vip";
+        };
         String definition = DEFINITION.replace("select id from clients where vip = :vip", sql)
                 .replace("BOOLEAN", type.name());
+        if (type == ParameterType.YEAR || type == ParameterType.YEAR_MONTH) {
+            definition = definition.replace("\"required\":true}",
+                    "\"required\":true,\"pattern\":\"^never-matches$\",\"maxLength\":1}");
+        }
         String choices = type.selectChoice() ? (type.numericSelectChoice() ? "1,2.5,10" : "Open,Closed,Pending") : null;
         if (choices != null) definition = definition.replace("\"type\":\"" + type.name() + "\"",
                 "\"type\":\"" + type.name() + "\",\"optionValues\":\"" + choices + "\"");

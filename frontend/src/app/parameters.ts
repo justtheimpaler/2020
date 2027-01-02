@@ -10,6 +10,7 @@ export const defaultYearMinimum = 1900;
 export const defaultYearMaximum = 2100;
 
 const patternlessTypes: ParameterType[] = ['DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'TIME_RANGE', 'WEEKDAY', 'MONTH',
+  'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE', 'SET_OF_WEEKDAYS',
   'STRING_SELECT_ONE_RADIO', 'NUMERIC_SELECT_ONE_RADIO',
   'STRING_SELECT_ONE_DROPDOWN', 'NUMERIC_SELECT_ONE_DROPDOWN',
   'STRING_SELECT_MANY', 'NUMERIC_SELECT_MANY'];
@@ -21,7 +22,8 @@ export function isChoice(type: ParameterType): boolean { return choiceTypes.incl
 export function isRadioChoice(type: ParameterType): boolean { return type.endsWith('_RADIO'); }
 export function isMultiChoice(type: ParameterType): boolean { return type.endsWith('_MANY'); }
 export function supportsMaxLength(type: ParameterType): boolean {
-  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'TIME_RANGE', 'WEEKDAY', 'MONTH'].includes(type)
+  return !['BOOLEAN', 'DATE', 'DATE_RANGE', 'DATETIME', 'DATE_TIME_RANGE', 'TIME', 'TIME_RANGE', 'WEEKDAY', 'MONTH',
+    'YEAR', 'YEAR_MONTH', 'YEAR_RANGE', 'YEAR_MONTH_RANGE', 'SET_OF_WEEKDAYS'].includes(type)
     && !isChoice(type);
 }
 export function isNumericChoice(type: ParameterType): boolean { return type.startsWith('NUMERIC_'); }
