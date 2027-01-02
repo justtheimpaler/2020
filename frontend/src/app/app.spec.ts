@@ -103,6 +103,47 @@ describe('20/20', () => {
     expect(fixture.nativeElement.querySelector('.header-badge')).toBeNull();
   });
 
+  it('opens the rendered User Manual in an accessible icon-button dialog', async () => {
+    showCatalog();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.user-manual-button');
+    expect(button.getAttribute('aria-label')).toBe('User Manual');
+    expect(button.title).toBe('User Manual');
+    expect(button.textContent?.trim()).toBe('');
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(button.nextElementSibling?.textContent?.trim()).toBe('alice');
+
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    const loading = app.openUserManual();
+    const request = http.expectOne('/assets/USER_MANUAL.md');
+    expect(request.request.method).toBe('GET');
+    expect(fixture.nativeElement.querySelector('.user-manual-panel[role="dialog"][aria-modal="true"]')).not.toBeNull();
+    request.flush('# Getting Started\n\nRead **this manual** and [installation details](INSTALLATION_MANUAL.md).');
+    await loading;
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.user-manual-panel');
+    expect(panel.getAttribute('aria-labelledby')).toBe('user-manual-title');
+    expect(panel.querySelector('.markdown-content h1')?.textContent).toBe('Getting Started');
+    expect(panel.querySelector('.markdown-content strong')?.textContent).toBe('this manual');
+    expect(panel.querySelector<HTMLAnchorElement>('.markdown-content a')?.getAttribute('href'))
+      .toBe('/assets/INSTALLATION_MANUAL.md');
+    expect(document.activeElement).toBe(panel);
+
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.user-manual-panel')).toBeNull();
+    expect(document.activeElement).toBe(button);
+
+    button.click();
+    fixture.detectChanges();
+    http.expectNone('/assets/USER_MANUAL.md');
+    fixture.nativeElement.querySelector('.user-manual-backdrop').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.user-manual-panel')).toBeNull();
+  });
+
   it('only exposes administration navigation and screens to administrators', async () => {
     showCatalog();
     expect(fixture.nativeElement.querySelector('.admin-navigation')).toBeNull();

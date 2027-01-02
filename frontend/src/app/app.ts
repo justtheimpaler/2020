@@ -72,6 +72,8 @@ export class App implements OnInit {
   private readonly usernameInput = viewChild<ElementRef<HTMLInputElement>>('usernameInput');
   private readonly parameterPanel = viewChild<ElementRef<HTMLElement>>('parameterPanel');
   private readonly previewPanel = viewChild<ElementRef<HTMLElement>>('previewPanel');
+  private readonly userManualPanel = viewChild<ElementRef<HTMLElement>>('userManualPanel');
+  private readonly userManualButton = viewChild<ElementRef<HTMLButtonElement>>('userManualButton');
   private previewTrigger: HTMLElement | null = null;
   readonly groups = signal<DatabaseGroup[]>([]);
   readonly searchTerm = signal('');
@@ -88,6 +90,12 @@ export class App implements OnInit {
   });
   readonly busy = signal(false);
   readonly initializing = signal(true);
+  readonly userManualOpen = signal(false);
+  readonly userManualLoading = signal(false);
+  readonly userManualError = signal('');
+  readonly userManualHtml = signal('');
+  private readonly userManualLoaded = signal(false);
+  private userManualLoad: Promise<void> | null = null;
   readonly error = signal('');
   readonly message = signal('');
   readonly fieldErrors = signal<Record<string, string>>({});
@@ -130,6 +138,9 @@ export class App implements OnInit {
       if (this.result()) this.previewPanel()?.nativeElement.focus();
       else if (selection && !selection.query.scheduled && selection.query.parameters.length)
         this.parameterPanel()?.nativeElement.focus();
+    });
+    afterRenderEffect(() => {
+      if (this.userManualOpen()) this.userManualPanel()?.nativeElement.focus();
     });
   }
 
@@ -189,6 +200,61 @@ export class App implements OnInit {
       await this.showError(error);
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  openUserManual(): Promise<void> {
+    this.userManualOpen.set(true);
+    if (this.userManualLoaded()) return Promise.resolve();
+    this.userManualLoad ??= this.loadUserManual();
+    return this.userManualLoad;
+  }
+
+  retryUserManual(): Promise<void> {
+    this.userManualLoaded.set(false);
+    return this.openUserManual();
+  }
+
+  closeUserManual(): void {
+    this.userManualOpen.set(false);
+    this.userManualButton()?.nativeElement.focus();
+  }
+
+  userManualKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeUserManual();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const panel = this.userManualPanel()?.nativeElement;
+    const focusable = panel?.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
+    if (!focusable?.length) { event.preventDefault(); panel?.focus(); return; }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault(); first.focus();
+    }
+  }
+
+  private async loadUserManual(): Promise<void> {
+    this.userManualLoading.set(true);
+    this.userManualError.set('');
+    try {
+      const [{ marked }, markdown] = await Promise.all([
+        import('marked'), firstValueFrom(this.http.get('/assets/USER_MANUAL.md', { responseType: 'text' }))
+      ]);
+      const html = await marked.parse(markdown);
+      this.userManualHtml.set(html.replaceAll('href="INSTALLATION_MANUAL.md"', 'href="/assets/INSTALLATION_MANUAL.md"'));
+      this.userManualLoaded.set(true);
+    } catch {
+      this.userManualError.set('Unable to load the User Manual. Check your connection and try again.');
+    } finally {
+      this.userManualLoading.set(false);
+      this.userManualLoad = null;
     }
   }
 

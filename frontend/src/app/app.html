@@ -3,7 +3,17 @@
   <span class="tagline">Interactive Query Library</span>
   @if (appBadge().trim()) { <span class="header-badge">{{ appBadge().trim() }}</span> }
   @if (user(); as currentUser) {
-    <div class="account"><span>{{ currentUser.username }}</span><button class="secondary" (click)="logout()" [disabled]="busy()">Sign out</button></div>
+    <div class="account">
+      <button #userManualButton type="button" class="secondary user-manual-button" aria-label="User Manual" title="User Manual"
+        (click)="openUserManual()" [disabled]="busy()">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H12v17H5.5A2.5 2.5 0 0 0 3 22.5zM21 5.5A2.5 2.5 0 0 0 18.5 3H12v17h6.5a2.5 2.5 0 0 1 2.5 2.5z" />
+        </svg>
+      </button>
+      <span>{{ currentUser.username }}</span>
+      <button class="secondary" (click)="logout()" [disabled]="busy()">Sign out</button>
+    </div>
   }
 </header>
 
@@ -329,4 +339,32 @@
       </section>
     </div>
   }
+}
+
+@if (userManualOpen()) {
+  <div class="modal-backdrop user-manual-backdrop" (click)="$event.target === $event.currentTarget && closeUserManual()">
+    <section #userManualPanel class="user-manual-panel" role="dialog" aria-modal="true" aria-labelledby="user-manual-title"
+      tabindex="-1" (keydown)="userManualKeydown($event)">
+      <div class="user-manual-heading">
+        <h2 id="user-manual-title">User Manual</h2>
+        <button type="button" class="secondary user-manual-close" aria-label="Close User Manual" title="Close User Manual"
+          (click)="closeUserManual()">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        </button>
+      </div>
+      <div class="user-manual-body">
+        @if (userManualLoading()) {
+          <p role="status" class="muted">Loading User Manual…</p>
+        } @else if (userManualError()) {
+          <div class="notice error" role="alert">
+            <p>{{ userManualError() }}</p>
+            <button type="button" class="secondary" (click)="retryUserManual()">Retry</button>
+          </div>
+        } @else {
+          <article class="markdown-content" [innerHTML]="userManualHtml()"></article>
+        }
+      </div>
+    </section>
+  </div>
 }

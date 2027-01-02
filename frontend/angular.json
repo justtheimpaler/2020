@@ -14,7 +14,11 @@
             "browser": "src/main.ts",
             "index": "src/index.html",
             "tsConfig": "tsconfig.json",
-            "assets": [{ "glob": "favicon.svg", "input": "src", "output": "/" }],
+            "assets": [
+              { "glob": "favicon.svg", "input": "src", "output": "/" },
+              { "glob": "USER_MANUAL.md", "input": "generated-manual-assets", "output": "/assets" },
+              { "glob": "INSTALLATION_MANUAL.md", "input": "generated-manual-assets", "output": "/assets" }
+            ],
             "styles": ["src/styles.css"],
             "outputPath": "dist/twenty-twenty"
           },
